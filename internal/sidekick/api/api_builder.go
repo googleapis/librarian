@@ -50,28 +50,28 @@ func NewAPIBuilderFrom(a *API) *APIBuilder {
 		return b
 	}
 	b.a = API{
-		Name:                a.Name,
-		PackageName:         a.PackageName,
-		Title:               a.Title,
-		Description:         a.Description,
-		Revision:            a.Revision,
-		Services:            slices.Clone(a.Services),
-		Messages:            slices.Clone(a.Messages),
-		ExternalMessages:    slices.Clone(a.ExternalMessages),
-		Enums:               slices.Clone(a.Enums),
-		ExternalEnums:       slices.Clone(a.ExternalEnums),
-		ResourceDefinitions: slices.Clone(a.ResourceDefinitions),
-		QuickstartService:   a.QuickstartService,
-		Codec:               a.Codec,
+		name:                a.name,
+		packageName:         a.packageName,
+		title:               a.title,
+		description:         a.description,
+		revision:            a.revision,
+		services:            slices.Clone(a.services),
+		messages:            slices.Clone(a.messages),
+		externalMessages:    slices.Clone(a.externalMessages),
+		enums:               slices.Clone(a.enums),
+		externalEnums:       slices.Clone(a.externalEnums),
+		resourceDefinitions: slices.Clone(a.resourceDefinitions),
+		quickstartService:   a.quickstartService,
+		codec:               a.codec,
 		serviceByID:         maps.Clone(a.serviceByID),
 		methodByID:          maps.Clone(a.methodByID),
 		messageByID:         maps.Clone(a.messageByID),
 		enumByID:            maps.Clone(a.enumByID),
 		resourceByType:      maps.Clone(a.resourceByType),
 		mapByID:             maps.Clone(a.mapByID),
-		RubyPackage:         a.RubyPackage,
-		PhpNamespace:        a.PhpNamespace,
-		CsharpNamespace:     a.CsharpNamespace,
+		rubyPackage:         a.rubyPackage,
+		phpNamespace:        a.phpNamespace,
+		csharpNamespace:     a.csharpNamespace,
 	}
 	if b.a.serviceByID == nil {
 		b.a.serviceByID = make(map[string]*Service)
@@ -96,203 +96,203 @@ func NewAPIBuilderFrom(a *API) *APIBuilder {
 
 // NewAnnotatedAPI creates a minimal [API] whose Codec field is set to codec.
 func NewAnnotatedAPI(codec any) *API {
-	return &API{Codec: codec}
+	return &API{codec: codec}
 }
 
 // WithName sets the API name.
 func (b *APIBuilder) WithName(name string) *APIBuilder {
-	b.a.Name = name
+	b.a.name = name
 	return b
 }
 
 // Name returns the API name currently set on the builder.
 func (b *APIBuilder) Name() string {
-	return b.a.Name
+	return b.a.name
 }
 
 // WithPackageName sets the API package name.
 func (b *APIBuilder) WithPackageName(packageName string) *APIBuilder {
-	b.a.PackageName = packageName
+	b.a.packageName = packageName
 	return b
 }
 
 // PackageName returns the API package name currently set on the builder.
 func (b *APIBuilder) PackageName() string {
-	return b.a.PackageName
+	return b.a.packageName
 }
 
 // WithTitle sets the API title.
 func (b *APIBuilder) WithTitle(title string) *APIBuilder {
-	b.a.Title = title
+	b.a.title = title
 	return b
 }
 
 // Title returns the API title currently set on the builder.
 func (b *APIBuilder) Title() string {
-	return b.a.Title
+	return b.a.title
 }
 
 // WithDescription sets the API description.
 func (b *APIBuilder) WithDescription(description string) *APIBuilder {
-	b.a.Description = description
+	b.a.description = description
 	return b
 }
 
 // Description returns the API description currently set on the builder.
 func (b *APIBuilder) Description() string {
-	return b.a.Description
+	return b.a.description
 }
 
 // WithRevision sets the API revision.
 func (b *APIBuilder) WithRevision(revision string) *APIBuilder {
-	b.a.Revision = revision
+	b.a.revision = revision
 	return b
 }
 
 // WithServices sets the services slice.
 func (b *APIBuilder) WithServices(services ...*Service) *APIBuilder {
-	b.a.Services = services
+	b.a.services = services
 	return b
 }
 
 // AppendService appends a service to the services slice.
 func (b *APIBuilder) AppendService(services ...*Service) *APIBuilder {
-	b.a.Services = append(b.a.Services, services...)
+	b.a.services = append(b.a.services, services...)
 	return b
 }
 
 // Services returns the services slice currently set on the builder.
 func (b *APIBuilder) Services() []*Service {
-	return slices.Clone(b.a.Services)
+	return slices.Clone(b.a.services)
 }
 
 // SortServices sorts the services slice using cmpFunc.
 func (b *APIBuilder) SortServices(cmpFunc func(a, b *Service) int) *APIBuilder {
-	slices.SortStableFunc(b.a.Services, cmpFunc)
+	slices.SortStableFunc(b.a.services, cmpFunc)
 	return b
 }
 
 // WithMessages sets the messages slice.
 func (b *APIBuilder) WithMessages(messages ...*Message) *APIBuilder {
 	if len(messages) == 0 {
-		b.a.Messages = make([]*Message, 0)
+		b.a.messages = make([]*Message, 0)
 	} else {
-		b.a.Messages = messages
+		b.a.messages = messages
 	}
 	return b
 }
 
 // AppendMessage appends a message to the messages slice.
 func (b *APIBuilder) AppendMessage(messages ...*Message) *APIBuilder {
-	b.a.Messages = append(b.a.Messages, messages...)
+	b.a.messages = append(b.a.messages, messages...)
 	return b
 }
 
 // Messages returns the messages slice currently set on the builder.
 func (b *APIBuilder) Messages() []*Message {
-	return slices.Clone(b.a.Messages)
+	return slices.Clone(b.a.messages)
 }
 
 // SortMessages sorts the messages slice using cmpFunc.
 func (b *APIBuilder) SortMessages(cmpFunc func(a, b *Message) int) *APIBuilder {
-	slices.SortStableFunc(b.a.Messages, cmpFunc)
+	slices.SortStableFunc(b.a.messages, cmpFunc)
 	return b
 }
 
 // WithExternalMessages sets the external messages slice.
 func (b *APIBuilder) WithExternalMessages(messages ...*Message) *APIBuilder {
-	b.a.ExternalMessages = messages
+	b.a.externalMessages = messages
 	return b
 }
 
 // WithEnums sets the enums slice.
 func (b *APIBuilder) WithEnums(enums ...*Enum) *APIBuilder {
-	b.a.Enums = enums
+	b.a.enums = enums
 	return b
 }
 
 // AppendEnum appends an enum to the enums slice.
 func (b *APIBuilder) AppendEnum(enums ...*Enum) *APIBuilder {
-	b.a.Enums = append(b.a.Enums, enums...)
+	b.a.enums = append(b.a.enums, enums...)
 	return b
 }
 
 // Enums returns the enums slice currently set on the builder.
 func (b *APIBuilder) Enums() []*Enum {
-	return slices.Clone(b.a.Enums)
+	return slices.Clone(b.a.enums)
 }
 
 // WithExternalEnums sets the external enums slice.
 func (b *APIBuilder) WithExternalEnums(enums ...*Enum) *APIBuilder {
-	b.a.ExternalEnums = enums
+	b.a.externalEnums = enums
 	return b
 }
 
 // WithResourceDefinitions sets the resource definitions slice.
 func (b *APIBuilder) WithResourceDefinitions(resources ...*Resource) *APIBuilder {
-	b.a.ResourceDefinitions = resources
+	b.a.resourceDefinitions = resources
 	return b
 }
 
 // AppendResourceDefinitions appends resources to the resource definitions slice.
 func (b *APIBuilder) AppendResourceDefinitions(resources ...*Resource) *APIBuilder {
-	b.a.ResourceDefinitions = append(b.a.ResourceDefinitions, resources...)
+	b.a.resourceDefinitions = append(b.a.resourceDefinitions, resources...)
 	return b
 }
 
 // ResourceDefinitions returns the resource definitions currently set on the builder.
 func (b *APIBuilder) ResourceDefinitions() []*Resource {
-	return slices.Clone(b.a.ResourceDefinitions)
+	return slices.Clone(b.a.resourceDefinitions)
 }
 
 // WithQuickstartService sets the quickstart service.
 func (b *APIBuilder) WithQuickstartService(s *Service) *APIBuilder {
-	b.a.QuickstartService = s
+	b.a.quickstartService = s
 	return b
 }
 
 // WithRubyPackage sets the Ruby package override.
 func (b *APIBuilder) WithRubyPackage(pkg string) *APIBuilder {
-	b.a.RubyPackage = pkg
+	b.a.rubyPackage = pkg
 	return b
 }
 
 // RubyPackage returns the Ruby package override currently set on the builder.
 func (b *APIBuilder) RubyPackage() string {
-	return b.a.RubyPackage
+	return b.a.rubyPackage
 }
 
 // WithPhpNamespace sets the PHP namespace override.
 func (b *APIBuilder) WithPhpNamespace(ns string) *APIBuilder {
-	b.a.PhpNamespace = ns
+	b.a.phpNamespace = ns
 	return b
 }
 
 // PhpNamespace returns the PHP namespace override currently set on the builder.
 func (b *APIBuilder) PhpNamespace() string {
-	return b.a.PhpNamespace
+	return b.a.phpNamespace
 }
 
 // WithCsharpNamespace sets the C# namespace override.
 func (b *APIBuilder) WithCsharpNamespace(ns string) *APIBuilder {
-	b.a.CsharpNamespace = ns
+	b.a.csharpNamespace = ns
 	return b
 }
 
 // CsharpNamespace returns the C# namespace override currently set on the builder.
 func (b *APIBuilder) CsharpNamespace() string {
-	return b.a.CsharpNamespace
+	return b.a.csharpNamespace
 }
 
 // LoadWellKnownTypes populates well-known types into the symbol tables.
 func (b *APIBuilder) LoadWellKnownTypes() *APIBuilder {
-	b.a.LoadWellKnownTypes()
+	b.a.loadWellKnownTypes()
 	return b
 }
 
 // AddService registers a service in the symbol table.
 func (b *APIBuilder) AddService(s *Service) *APIBuilder {
-	b.a.AddService(s)
+	b.a.addService(s)
 	return b
 }
 
@@ -303,7 +303,7 @@ func (b *APIBuilder) Service(id string) *Service {
 
 // AddMethod registers a method in the symbol table.
 func (b *APIBuilder) AddMethod(m *Method) *APIBuilder {
-	b.a.AddMethod(m)
+	b.a.addMethod(m)
 	return b
 }
 
@@ -314,7 +314,7 @@ func (b *APIBuilder) Method(id string) *Method {
 
 // AddMessage registers a message in the symbol table.
 func (b *APIBuilder) AddMessage(m *Message) *APIBuilder {
-	b.a.AddMessage(m)
+	b.a.addMessage(m)
 	return b
 }
 
@@ -325,7 +325,7 @@ func (b *APIBuilder) Message(id string) *Message {
 
 // AddEnum registers an enum in the symbol table.
 func (b *APIBuilder) AddEnum(e *Enum) *APIBuilder {
-	b.a.AddEnum(e)
+	b.a.addEnum(e)
 	return b
 }
 
@@ -336,7 +336,7 @@ func (b *APIBuilder) Enum(id string) *Enum {
 
 // AddResource registers a resource in the symbol table.
 func (b *APIBuilder) AddResource(r *Resource) *APIBuilder {
-	b.a.AddResource(r)
+	b.a.addResource(r)
 	return b
 }
 
@@ -347,14 +347,14 @@ func (b *APIBuilder) AllResources() iter.Seq[*Resource] {
 
 // AddMap registers a map in the symbol table.
 func (b *APIBuilder) AddMap(m *Map) *APIBuilder {
-	b.a.AddMap(m)
+	b.a.addMap(m)
 	return b
 }
 
 // WithMaps registers multiple maps in the symbol table.
 func (b *APIBuilder) WithMaps(maps ...*Map) *APIBuilder {
 	for _, m := range maps {
-		b.a.AddMap(m)
+		b.a.addMap(m)
 	}
 	return b
 }
@@ -372,15 +372,15 @@ func (b *APIBuilder) AllMaps() iter.Seq[*Map] {
 // UpdatePackageName sets the package name from the first service, message, or
 // enum if it is not already set.
 func (b *APIBuilder) UpdatePackageName() *APIBuilder {
-	if b.a.PackageName != "" {
+	if b.a.packageName != "" {
 		return b
 	}
-	if len(b.a.Services) > 0 {
-		b.a.PackageName = b.a.Services[0].Package()
-	} else if len(b.a.Messages) > 0 {
-		b.a.PackageName = b.a.Messages[0].Package()
-	} else if len(b.a.Enums) > 0 {
-		b.a.PackageName = b.a.Enums[0].Package()
+	if len(b.a.services) > 0 {
+		b.a.packageName = b.a.services[0].Package()
+	} else if len(b.a.messages) > 0 {
+		b.a.packageName = b.a.messages[0].Package()
+	} else if len(b.a.enums) > 0 {
+		b.a.packageName = b.a.enums[0].Package()
 	}
 	return b
 }
@@ -449,13 +449,13 @@ func (b *APIBuilder) Build() (*API, error) {
 		return nil, err
 	}
 	if b.override.Name != "" {
-		model.Name = b.override.Name
+		model.name = b.override.Name
 	}
 	if b.override.Title != "" {
-		model.Title = b.override.Title
+		model.title = b.override.Title
 	}
 	if b.override.Description != "" {
-		model.Description = b.override.Description
+		model.description = b.override.Description
 	}
 	return model, nil
 }

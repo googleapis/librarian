@@ -22,8 +22,9 @@ import (
 
 // Validate verifies the model satisfies the requires to be used by Codecs.
 func Validate(model *API) error {
+	pkgName := model.PackageName()
 	validatePkg := func(newPackage, elementName string) error {
-		if model.PackageName == newPackage {
+		if pkgName == newPackage {
 			return nil
 		}
 		// Special exceptions for mixin services
@@ -33,20 +34,20 @@ func Validate(model *API) error {
 			return nil
 		}
 		return fmt.Errorf("sidekick requires all top-level elements to be in the same package want=%q, got=%q for %q",
-			model.PackageName, newPackage, elementName)
+			pkgName, newPackage, elementName)
 	}
 
-	for _, s := range model.Services {
+	for _, s := range model.Services() {
 		if err := validatePkg(s.Package(), s.ID()); err != nil {
 			return err
 		}
 	}
-	for _, m := range model.Messages {
+	for _, m := range model.Messages() {
 		if err := validatePkg(m.Package(), m.ID()); err != nil {
 			return err
 		}
 	}
-	for _, e := range model.Enums {
+	for _, e := range model.Enums() {
 		if err := validatePkg(e.Package(), e.ID()); err != nil {
 			return err
 		}
