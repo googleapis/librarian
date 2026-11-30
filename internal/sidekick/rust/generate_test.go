@@ -890,7 +890,10 @@ func TestGenerateRedactedDebugFieldsTemplates(t *testing.T) {
 		req := api.NewTestMessage("Request").
 			WithPackage("test.v1").
 			WithFields(api.NewTestField("name").WithType(api.TypezString))
-		model := api.NewTestAPI([]*api.Message{req}, nil, nil).
+		svc := api.NewTestService("TestService").
+			WithPackage("test.v1").
+			WithMethods(api.NewTestMethod("Get").WithInput(req).WithOutput(req))
+		model := api.NewTestAPI([]*api.Message{req}, nil, []*api.Service{svc}).
 			WithPackageName("test.v1")
 		if err := api.CrossReference(model); err != nil {
 			t.Fatal(err)
@@ -898,17 +901,21 @@ func TestGenerateRedactedDebugFieldsTemplates(t *testing.T) {
 		return model
 	}
 
-	t.Run("exempt template ignores unknown redacted_debug_fields", func(t *testing.T) {
-		cfg := &parser.ModelConfig{
-			SpecificationFormat: libconfig.SpecProtobuf,
-			Codec: map[string]string{
-				"package:wkt":           "source=google.protobuf,package=google-cloud-wkt",
-				"template-override":     "templates/convert-prost",
-				"redacted-debug-fields": ".test.v1.Request.nonexistent_field",
-			},
-		}
-		if err := Generate(t.Context(), newModel(), t.TempDir(), cfg); err != nil {
-			t.Fatalf("expected convert-prost to ignore redacted-debug-fields, got %v", err)
+	t.Run("exempt templates ignore unknown redacted_debug_fields", func(t *testing.T) {
+		for _, tmpl := range []string{"templates/convert-prost", "templates/grpc-mock"} {
+			t.Run(tmpl, func(t *testing.T) {
+				cfg := &parser.ModelConfig{
+					SpecificationFormat: libconfig.SpecProtobuf,
+					Codec: map[string]string{
+						"package:wkt":           "source=google.protobuf,package=google-cloud-wkt",
+						"template-override":     tmpl,
+						"redacted-debug-fields": ".test.v1.Request.nonexistent_field",
+					},
+				}
+				if err := Generate(t.Context(), newModel(), t.TempDir(), cfg); err != nil {
+					t.Fatalf("expected %s to ignore redacted-debug-fields, got %v", tmpl, err)
+				}
+			})
 		}
 	})
 

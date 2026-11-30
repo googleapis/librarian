@@ -164,7 +164,7 @@ func generateVeneer(ctx context.Context, pc *config.Protoc, library *config.Libr
 			return fmt.Errorf("redacted_debug_fields is not supported for template %q in module %q", module.Template, module.Output)
 		}
 		if module.Template == "storage" {
-			if err := generateRustStorage(ctx, pc, library, module.Output, sources, matchedCrateFields); err != nil {
+			if err := generateRustStorage(ctx, pc, library, module.Output, sources); err != nil {
 				return err
 			}
 			return validateMatchedCrateRedactedFields(library, matchedCrateFields)
@@ -237,7 +237,7 @@ func validateMatchedCrateRedactedFields(library *config.Library, matchedCrateFie
 	}
 	for _, id := range library.Rust.RedactedDebugFields {
 		if !matchedCrateFields[id] {
-			return fmt.Errorf("redacted_debug_fields %q did not match any generated module package in library %q", id, library.Name)
+			return fmt.Errorf("%w: %q did not match any generated field or oneof in library %q", sidekickrust.ErrRedactedDebugFieldNotFound, id, library.Name)
 		}
 	}
 	return nil
@@ -301,7 +301,7 @@ func DefaultOutput(api, defaultOutput string) string {
 //
 // The StorageControl client depends on multiple specification sources.
 // We load them both here, and pass them along to `rust.GenerateStorage` which will merge them appropriately.
-func generateRustStorage(ctx context.Context, pc *config.Protoc, library *config.Library, moduleOutput string, sources *sources.Sources, matchedCrateFields map[string]bool) error {
+func generateRustStorage(ctx context.Context, pc *config.Protoc, library *config.Library, moduleOutput string, sources *sources.Sources) error {
 	output := "src/storage/src/generated/gapic"
 	storageModule := findModuleByOutput(library, output)
 	if storageModule == nil {
@@ -315,7 +315,6 @@ func generateRustStorage(ctx context.Context, pc *config.Protoc, library *config
 	if err != nil {
 		return fmt.Errorf("failed to create storage model: %w", err)
 	}
-	scopeModuleRedactedDebugFields(library, storageModule, storageModel, storageConfig, matchedCrateFields)
 
 	output = "src/storage/src/generated/gapic_control"
 	controlModule := findModuleByOutput(library, "src/storage/src/generated/gapic_control")
@@ -330,7 +329,6 @@ func generateRustStorage(ctx context.Context, pc *config.Protoc, library *config
 	if err != nil {
 		return fmt.Errorf("failed to create control model: %w", err)
 	}
-	scopeModuleRedactedDebugFields(library, controlModule, controlModel, controlConfig, matchedCrateFields)
 
 	return sidekickrust.GenerateStorage(ctx, moduleOutput, storageModel, storageConfig, controlModel, controlConfig)
 }

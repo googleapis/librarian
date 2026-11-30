@@ -35,30 +35,36 @@ import (
 	"github.com/googleapis/librarian/internal/testhelper"
 )
 
-func TestGenerateVeneer(t *testing.T) {
+func testVeneerSourcesAndDeps(t *testing.T) (*sources.Sources, []*config.RustPackageDependency) {
+	t.Helper()
 	testhelper.RequireCommand(t, "protoc")
-	outDir := t.TempDir()
-	module1Dir := filepath.Join(outDir, "src", "generated", "v1")
-	module2Dir := filepath.Join(outDir, "src", "generated", "v1beta")
 	googleapisDir, err := filepath.Abs("../../testdata/googleapis")
 	if err != nil {
 		t.Fatal(err)
 	}
+	srcs := &sources.Sources{Googleapis: googleapisDir}
+	deps := []*config.RustPackageDependency{
+		{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
+		{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
+		{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
+		{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
+		{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
+	}
+	return srcs, deps
+}
+
+func TestGenerateVeneer(t *testing.T) {
+	srcs, deps := testVeneerSourcesAndDeps(t)
+	outDir := t.TempDir()
+	module1Dir := filepath.Join(outDir, "src", "generated", "v1")
+	module2Dir := filepath.Join(outDir, "src", "generated", "v1beta")
 
 	library := &config.Library{
 		Name:          "test-veneer",
 		Output:        outDir,
 		CopyrightYear: "2025",
 		Rust: &config.RustCrate{
-			RustDefault: config.RustDefault{
-				PackageDependencies: []*config.RustPackageDependency{
-					{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-					{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-					{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
-					{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
-					{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
-				},
-			},
+			RustDefault: config.RustDefault{PackageDependencies: deps},
 			Modules: []*config.RustModule{
 				{
 					APIPath:  "google/cloud/secretmanager/v1",
@@ -73,10 +79,7 @@ func TestGenerateVeneer(t *testing.T) {
 			},
 		},
 	}
-	sources := &sources.Sources{
-		Googleapis: googleapisDir,
-	}
-	if err := Generate(t.Context(), &config.Config{Language: "rust", Repo: "google-cloud-rust"}, library, sources); err != nil {
+	if err := Generate(t.Context(), &config.Config{Language: "rust", Repo: "google-cloud-rust"}, library, srcs); err != nil {
 		t.Fatal(err)
 	}
 
@@ -728,19 +731,7 @@ func TestCreateRepoMetadata(t *testing.T) {
 }
 
 func TestGenerateVeneerRedactedDebugFields(t *testing.T) {
-	testhelper.RequireCommand(t, "protoc")
-	googleapisDir, err := filepath.Abs("../../testdata/googleapis")
-	if err != nil {
-		t.Fatal(err)
-	}
-	srcs := &sources.Sources{Googleapis: googleapisDir}
-	deps := []*config.RustPackageDependency{
-		{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-		{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-		{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
-		{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
-		{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
-	}
+	srcs, deps := testVeneerSourcesAndDeps(t)
 
 	t.Run("crate level scopes across multi-package modules", func(t *testing.T) {
 		outDir := t.TempDir()
@@ -806,7 +797,7 @@ func TestGenerateVeneerRedactedDebugFields(t *testing.T) {
 			},
 			checkErr: func(t *testing.T, err error) {
 				t.Helper()
-				if !strings.Contains(err.Error(), ".google.cloud.secretmanager.v99.Secret.name") || !strings.Contains(err.Error(), "did not match") {
+				if !errors.Is(err, sidekickrust.ErrRedactedDebugFieldNotFound) || !strings.Contains(err.Error(), ".google.cloud.secretmanager.v99.Secret.name") {
 					t.Errorf("unexpected error: %v", err)
 				}
 			},
@@ -1179,7 +1170,7 @@ func TestValidateMatchedCrateRedactedFields(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected error, got nil")
 			}
-			if !strings.Contains(err.Error(), test.wantErr) || !strings.Contains(err.Error(), "did not match") {
+			if !errors.Is(err, sidekickrust.ErrRedactedDebugFieldNotFound) || !strings.Contains(err.Error(), test.wantErr) {
 				t.Errorf("unexpected error: %v", err)
 			}
 		})
@@ -1199,7 +1190,7 @@ func TestGenerateVeneerNoModulesRedactedDebugFields(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
-		if !strings.Contains(err.Error(), ".google.cloud.secretmanager.v1.Secret.name") || !strings.Contains(err.Error(), "did not match") {
+		if !errors.Is(err, sidekickrust.ErrRedactedDebugFieldNotFound) || !strings.Contains(err.Error(), ".google.cloud.secretmanager.v1.Secret.name") {
 			t.Errorf("unexpected error: %v", err)
 		}
 	})
@@ -1240,19 +1231,7 @@ func TestGenerateNonVeneerUnsupportedTemplateRedactedDebugFields(t *testing.T) {
 }
 
 func TestGenerateTracingTarget(t *testing.T) {
-	testhelper.RequireCommand(t, "protoc")
-	googleapisDir, err := filepath.Abs("../../testdata/googleapis")
-	if err != nil {
-		t.Fatal(err)
-	}
-	srcs := &sources.Sources{Googleapis: googleapisDir}
-	deps := []*config.RustPackageDependency{
-		{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-		{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-		{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
-		{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
-		{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
-	}
+	srcs, deps := testVeneerSourcesAndDeps(t)
 
 	outDir := t.TempDir()
 	crateTargetDir := filepath.Join(outDir, "crate_target")
@@ -1306,70 +1285,86 @@ func TestGenerateTracingTarget(t *testing.T) {
 }
 
 func TestGenerateStorageTemplateRedactedDebugFields(t *testing.T) {
-	testhelper.RequireCommand(t, "protoc")
-	googleapisDir, err := filepath.Abs("../../testdata/googleapis")
-	if err != nil {
-		t.Fatal(err)
-	}
-	srcs := &sources.Sources{Googleapis: googleapisDir}
-	deps := []*config.RustPackageDependency{
-		{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-		{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-		{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
-		{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
-		{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
-	}
+	srcs, deps := testVeneerSourcesAndDeps(t)
 
-	t.Run("matched crate field succeeds", func(t *testing.T) {
-		outDir := t.TempDir()
-		storageOut := filepath.Join(outDir, "storage")
-		library := &config.Library{
-			Name:          "test-storage",
-			Output:        outDir,
-			CopyrightYear: "2025",
-			Rust: &config.RustCrate{
-				RustDefault:         config.RustDefault{PackageDependencies: deps},
-				RedactedDebugFields: []string{".google.cloud.secretmanager.v1.Secret.name"},
-				Modules: []*config.RustModule{
-					{Output: storageOut, Template: "storage"},
-					{APIPath: "google/cloud/secretmanager/v1", Output: "src/storage/src/generated/gapic", Template: "grpc-client"},
-					{APIPath: "google/cloud/location", Output: "src/storage/src/generated/gapic_control", Template: "grpc-client"},
-				},
-			},
-		}
-		if err := Generate(t.Context(), &config.Config{Language: "rust", Repo: "google-cloud-rust"}, library, srcs); err != nil {
-			t.Fatal(err)
-		}
-		for _, name := range []string{"client.rs", "stub.rs"} {
-			if _, err := os.Stat(filepath.Join(storageOut, name)); err != nil {
-				t.Errorf("expected %s to exist: %v", name, err)
+	for _, test := range []struct {
+		name         string
+		fields       []string
+		storageFirst bool
+		wantErrField string
+	}{
+		{
+			name:   "matched crate field after gapic modules succeeds",
+			fields: []string{".google.cloud.secretmanager.v1.Secret.name"},
+		},
+		{
+			name:         "unmatched crate field fails",
+			fields:       []string{".google.cloud.secretmanager.v99.Secret.name"},
+			wantErrField: ".google.cloud.secretmanager.v99.Secret.name",
+		},
+		{
+			name:         "storage before debug modules fails for crate field",
+			fields:       []string{".google.cloud.secretmanager.v1.Secret.name"},
+			storageFirst: true,
+			wantErrField: ".google.cloud.secretmanager.v1.Secret.name",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			outDir := t.TempDir()
+			t.Chdir(outDir)
+			storageOut := filepath.Join(outDir, "storage")
+			storageMod := &config.RustModule{Output: storageOut, Template: "storage"}
+			gapicMod := &config.RustModule{
+				APIPath:  "google/cloud/secretmanager/v1",
+				Output:   "src/storage/src/generated/gapic",
+				Template: "grpc-client",
 			}
-		}
-	})
+			controlMod := &config.RustModule{
+				APIPath:  "google/cloud/location",
+				Output:   "src/storage/src/generated/gapic_control",
+				Template: "grpc-client",
+			}
+			modules := []*config.RustModule{gapicMod, controlMod, storageMod}
+			if test.storageFirst {
+				modules = []*config.RustModule{storageMod, gapicMod, controlMod}
+			}
 
-	t.Run("unmatched crate field fails", func(t *testing.T) {
-		outDir := t.TempDir()
-		storageOut := filepath.Join(outDir, "storage")
-		library := &config.Library{
-			Name:          "test-storage",
-			Output:        outDir,
-			CopyrightYear: "2025",
-			Rust: &config.RustCrate{
-				RustDefault:         config.RustDefault{PackageDependencies: deps},
-				RedactedDebugFields: []string{".google.cloud.secretmanager.v99.Secret.name"},
-				Modules: []*config.RustModule{
-					{Output: storageOut, Template: "storage"},
-					{APIPath: "google/cloud/secretmanager/v1", Output: "src/storage/src/generated/gapic", Template: "grpc-client"},
-					{APIPath: "google/cloud/location", Output: "src/storage/src/generated/gapic_control", Template: "grpc-client"},
+			library := &config.Library{
+				Name:          "test-storage",
+				Output:        outDir,
+				CopyrightYear: "2025",
+				Rust: &config.RustCrate{
+					RustDefault:         config.RustDefault{PackageDependencies: deps},
+					RedactedDebugFields: test.fields,
+					Modules:             modules,
 				},
-			},
-		}
-		err := Generate(t.Context(), &config.Config{Language: "rust", Repo: "google-cloud-rust"}, library, srcs)
-		if err == nil {
-			t.Fatal("expected error, got nil")
-		}
-		if !strings.Contains(err.Error(), ".google.cloud.secretmanager.v99.Secret.name") || !strings.Contains(err.Error(), "did not match") {
-			t.Errorf("unexpected error: %v", err)
-		}
-	})
+			}
+			err := Generate(t.Context(), &config.Config{Language: "rust", Repo: "google-cloud-rust"}, library, srcs)
+			if test.wantErrField != "" {
+				if err == nil {
+					t.Fatal("expected error, got nil")
+				}
+				if !errors.Is(err, sidekickrust.ErrRedactedDebugFieldNotFound) || !strings.Contains(err.Error(), test.wantErrField) {
+					t.Errorf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"client.rs", "stub.rs"} {
+				if _, err := os.Stat(filepath.Join(storageOut, name)); err != nil {
+					t.Errorf("expected %s to exist: %v", name, err)
+				}
+			}
+			debugBytes, err := os.ReadFile(filepath.Join(outDir, gapicMod.Output, "model", "debug.rs"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			secretImpl := extractRustBlock(t, string(debugBytes), "impl std::fmt::Debug for super::Secret {", "\n}")
+			if !strings.Contains(secretImpl, `debug_struct.field("name", &"[censored]");`) {
+				t.Errorf("expected Secret.name to be redacted in:\n%s", secretImpl)
+			}
+		})
+	}
 }
