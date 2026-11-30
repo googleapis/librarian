@@ -478,19 +478,17 @@ func packageToModuleName(p string) string {
 	return strings.Join(components, "::")
 }
 
-func validateRedactedDebugFields(model *api.API, codec *codec) error {
-	if len(codec.redactedDebugFields) == 0 {
-		return nil
-	}
-	switch codec.templateOverride {
-	case "templates/convert-prost", "templates/grpc-mock":
-		return nil
-	case "templates/bigquery":
-		return fmt.Errorf("redacted_debug_fields is not supported for template %q", codec.templateOverride)
-	}
+// CollectDebugFieldIDs returns all non-placeholder field and oneof IDs in model.
+func CollectDebugFieldIDs(model *api.API) map[string]bool {
 	known := make(map[string]bool)
+	if model == nil {
+		return known
+	}
 	var collect func(m *api.Message)
 	collect = func(m *api.Message) {
+		if m == nil {
+			return
+		}
 		if !m.ServicePlaceholder() {
 			for _, f := range m.Fields() {
 				known[f.ID()] = true
@@ -499,15 +497,30 @@ func validateRedactedDebugFields(model *api.API, codec *codec) error {
 				known[o.ID()] = true
 			}
 		}
-		if language.HasNestedTypes(m) {
-			for _, child := range m.Messages() {
-				collect(child)
-			}
+		for _, child := range m.Messages() {
+			collect(child)
 		}
 	}
 	for _, m := range model.Messages {
 		collect(m)
 	}
+	return known
+}
+
+func validateRedactedDebugFields(model *api.API, codec *codec) error {
+	if len(codec.redactedDebugFields) == 0 {
+		return nil
+	}
+	switch codec.templateOverride {
+	case "templates/convert-prost", "templates/grpc-mock":
+		// Hybrid prost crates forward the crate codec into convert-prost with a
+		// filtered model. Neither template generates Debug impls, and
+		// librarian/rust already rejects explicit config on them.
+		return nil
+	case "templates/bigquery":
+		return fmt.Errorf("redacted_debug_fields is not supported for template %q", codec.templateOverride)
+	}
+	known := CollectDebugFieldIDs(model)
 	for _, id := range codec.redactedDebugFields {
 		if !known[id] {
 			return fmt.Errorf("%w: %q not found in package %q", ErrRedactedDebugFieldNotFound, id, model.PackageName)

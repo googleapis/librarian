@@ -218,10 +218,14 @@ type RustModule struct {
 	// ExtensibleBuilders is a list of method IDs whose generated request builders expose pub(crate) internals.
 	ExtensibleBuilders []string `yaml:"extensible_builders,omitempty"`
 
-	// RedactedDebugFields is a list of proto field or oneof IDs whose values are redacted in generated Debug implementations.
+	// RedactedDebugFields lists fully qualified proto field or oneof IDs starting
+	// with "." (like ".google.example.v1.Message.field") to redact in generated
+	// Debug implementations. Entries merge with crate-level redacted_debug_fields.
 	RedactedDebugFields []string `yaml:"redacted_debug_fields,omitempty"`
 
-	// TracingTarget overrides the target attribute on #[tracing::instrument] spans in generated tracing stubs.
+	// TracingTarget sets the target attribute on #[tracing::instrument] spans in
+	// generated tracing stubs to a Rust path like "my_crate::tracing". It
+	// overrides the crate-level setting.
 	TracingTarget string `yaml:"tracing_target,omitempty"`
 
 	// ModulePath is the Rust module path for converters
@@ -317,10 +321,15 @@ type RustCrate struct {
 	// ExtensibleBuilders is a list of method IDs whose generated request builders expose pub(crate) internals.
 	ExtensibleBuilders []string `yaml:"extensible_builders,omitempty"`
 
-	// RedactedDebugFields is a list of proto field or oneof IDs whose values are redacted in generated Debug implementations.
+	// RedactedDebugFields lists fully qualified proto field or oneof IDs starting
+	// with "." (like ".google.example.v1.Message.field") to redact in generated
+	// Debug implementations. For veneers, entries merge with module-level
+	// redacted_debug_fields.
 	RedactedDebugFields []string `yaml:"redacted_debug_fields,omitempty"`
 
-	// TracingTarget overrides the target attribute on #[tracing::instrument] spans in generated tracing stubs.
+	// TracingTarget sets the target attribute on #[tracing::instrument] spans in
+	// generated tracing stubs to a Rust path like "my_crate::tracing".
+	// Module-level tracing_target overrides this setting.
 	TracingTarget string `yaml:"tracing_target,omitempty"`
 
 	// HasVeneer indicates whether the crate has a veneer.

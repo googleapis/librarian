@@ -207,38 +207,10 @@ func moduleGeneratesDebug(template string) bool {
 	}
 }
 
-func collectModelDebugFieldIDs(model *api.API) map[string]bool {
-	known := make(map[string]bool)
-	if model == nil {
-		return known
-	}
-	var collect func(m *api.Message)
-	collect = func(m *api.Message) {
-		if m == nil {
-			return
-		}
-		if !m.ServicePlaceholder() {
-			for _, f := range m.Fields() {
-				known[f.ID()] = true
-			}
-			for _, o := range m.OneOfs() {
-				known[o.ID()] = true
-			}
-		}
-		for _, child := range m.Messages() {
-			collect(child)
-		}
-	}
-	for _, m := range model.Messages {
-		collect(m)
-	}
-	return known
-}
-
 func scopeModuleRedactedDebugFields(library *config.Library, module *config.RustModule, model *api.API, modelConfig *parser.ModelConfig, matchedCrateFields map[string]bool) {
 	var crateFields []string
 	if library.Rust != nil && len(library.Rust.RedactedDebugFields) > 0 {
-		known := collectModelDebugFieldIDs(model)
+		known := sidekickrust.CollectDebugFieldIDs(model)
 		for _, id := range library.Rust.RedactedDebugFields {
 			if known[id] {
 				crateFields = append(crateFields, id)

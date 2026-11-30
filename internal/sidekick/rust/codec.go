@@ -188,7 +188,8 @@ func newCodec(specificationFormat string, options map[string]string) (*codec, er
 		case key == "redacted-debug-fields":
 			fields := splitOption(definition)
 			for _, id := range fields {
-				if !strings.HasPrefix(id, ".") || len(strings.Split(strings.TrimPrefix(id, "."), ".")) < 2 {
+				parts := strings.Split(strings.TrimPrefix(id, "."), ".")
+				if !strings.HasPrefix(id, ".") || len(parts) < 2 || slices.Contains(parts, "") {
 					return nil, fmt.Errorf("invalid `redacted-debug-fields` entry %q, expected fully qualified proto field or oneof ID starting with '.'", id)
 				}
 			}
