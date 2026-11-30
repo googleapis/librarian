@@ -93,10 +93,8 @@ ARG PHP_PNPM_VERSION=7.33.7
 # 4.0. 3.4.9 is the latest Ruby 3.4 release when pinned.
 ARG RUBY_VERSION=3.4.9
 ARG RUBY_CHECKSUM=4231c54072601a171faed1699f105985e9971c94cd382b78feb4eb44eec2dd1a
-# Headers that Ruby builds against.
+# Headers that Ruby and native gem extensions build against.
 ARG RUBY_DEV_LIBRARIES="libffi-dev libssl-dev libyaml-dev zlib1g-dev"
-# Shared libraries the compiled Ruby needs at run time.
-ARG RUBY_RUNTIME_LIBRARIES="libffi8 libssl3 libyaml-0-2 zlib1g"
 
 # Swift dependency versions
 # google-cloud-swift needs Swift 6.2 or later, as its Package.swift says, and
@@ -456,11 +454,11 @@ RUN --mount=type=tmpfs,target=/home/librarian --mount=type=tmpfs,target=/usr/loc
 # ============== Ruby Stage ==============
 FROM base AS ruby
 ARG RUBY_VERSION
-ARG RUBY_RUNTIME_LIBRARIES
+ARG RUBY_DEV_LIBRARIES
 
-# build-essential lets gems build native extensions against the Ruby headers.
+# build-essential and the -dev headers let gems build native extensions.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential ${RUBY_RUNTIME_LIBRARIES} \
+    build-essential ${RUBY_DEV_LIBRARIES} \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=ruby-runtime /opt/ruby /opt/ruby
 ENV PATH=/opt/ruby/bin:${PATH}
@@ -485,11 +483,12 @@ RUN --mount=type=tmpfs,target=/home/librarian \
 # ============== Swift Stage ==============
 FROM base AS swift
 
-# Libraries and tools the Swift toolchain needs to compile and link.
+# Libraries and tools the Swift toolchain needs to compile and link, including
+# zlib1g-dev for packages that link against -lz (such as NIOHTTPCompression).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     binutils gcc libc6-dev libcurl4-openssl-dev libedit-dev libicu-dev \
     libncurses-dev libsqlite3-dev libstdc++-12-dev libxml2-dev pkg-config \
-    tzdata uuid-dev \
+    tzdata uuid-dev zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=swift-runtime /opt/swift /opt/swift
 # Swift Build finds the toolchain only in its usr layout, so the toolchain
