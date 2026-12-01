@@ -21,10 +21,6 @@ limitations under the License.
 {{- end }}
 
 import Foundation
-{{- /* On Linux we need this additional import for `URLSession`. */}}
-#if canImport(FoundationNetworking)
-  import FoundationNetworking
-#endif
 @_spi(GoogleCloudInternal) import GoogleGax
 
 // Defines concrete implementations of the client protocols.
