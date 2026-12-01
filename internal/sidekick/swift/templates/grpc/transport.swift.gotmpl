@@ -24,7 +24,6 @@ limitations under the License.
 #if {{ .Codec.Name }}
 {{- end }}
 import Foundation
-import GoogleAuth
 @_spi(GoogleCloudInternal) import GoogleGax
 @_spi(GoogleCloudInternal) import GoogleGaxGRPC
 {{- range .Codec.ServiceImports }}

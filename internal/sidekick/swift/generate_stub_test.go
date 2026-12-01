@@ -298,6 +298,7 @@ func TestGenerateStub_Grpc(t *testing.T) {
 	}
 	swiftPkg := swiftConfig(t, []config.SwiftDependency{
 		{Name: "GoogleLongRunning", ApiPackage: "google.longrunning"},
+		{Name: "GoogleAuth", RequiredByServices: true},
 	})
 	swiftPkg.PackageNameOverride = "GoogleCloudStorage"
 	swiftPkg.LibraryNameOverride = "GoogleCloudStorage"
@@ -336,6 +337,9 @@ func TestGenerateStub_Grpc(t *testing.T) {
 	}
 	if !strings.Contains(transportStr, "internal import StorageControlProtos") {
 		t.Errorf("transport missing internal import StorageControlProtos:\n%s", transportStr)
+	}
+	if strings.Contains(transportStr, "import GoogleAuth") {
+		t.Errorf("transport unexpectedly contains import GoogleAuth:\n%s", transportStr)
 	}
 
 	// Check gRPC Transport class definition and inner client
