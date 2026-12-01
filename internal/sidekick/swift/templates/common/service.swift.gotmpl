@@ -28,10 +28,6 @@ public import Foundation
 {{- else }}
 import Foundation
 {{- end }}
-{{- /* On Linux we need this additional import for `URLSession`. */}}
-#if canImport(FoundationNetworking)
-  import FoundationNetworking
-#endif
 {{- range .Codec.PublicServiceImports }}
 @_spi(GoogleCloudInternal) public import {{ . }}
 {{- end }}

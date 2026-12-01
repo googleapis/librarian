@@ -21,9 +21,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
 	"github.com/googleapis/librarian/internal/sources"
 )
@@ -95,5 +97,49 @@ func TestFromProtobuf(t *testing.T) {
 func TestValidateTemplates(t *testing.T) {
 	if err := parsedTemplates.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestGenerate_NoFoundationNetworking(t *testing.T) {
+	outDir := t.TempDir()
+	request := api.NewTestMessage("Request").WithPackage("google.cloud.test.v1")
+	response := api.NewTestMessage("Response").WithPackage("google.cloud.test.v1")
+	service := api.NewTestService("TestService").
+		WithPackage("google.cloud.test.v1").
+		WithMethods(
+			api.NewTestMethod("DoSomething").
+				WithInput(request).
+				WithOutput(response).
+				WithVerb("GET").
+				WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("action").Build()),
+		)
+	model := api.NewTestAPI([]*api.Message{request, response}, nil, []*api.Service{service}).
+		WithPackageName("google.cloud.test.v1")
+	library := &config.Library{
+		Swift: swiftConfig(t, nil),
+	}
+	if err := Generate(t.Context(), model, outDir, library, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name string
+		file string
+	}{
+		{name: "clients", file: "Clients.swift"},
+		{name: "service", file: "TestService.swift"},
+		{name: "logging", file: "TestService+Logging.swift"},
+		{name: "retry", file: "TestService+Retry.swift"},
+		{name: "transport", file: "TestService+Transport.swift"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", test.file)
+			content, err := os.ReadFile(filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(content), "FoundationNetworking") {
+				t.Errorf("unexpected FoundationNetworking import in %s:\n%s", test.file, string(content))
+			}
+		})
 	}
 }

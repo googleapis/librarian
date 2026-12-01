@@ -24,10 +24,6 @@ limitations under the License.
 #if {{ .Codec.Name }}
 {{- end }}
 import Foundation
-{{- /* On Linux we need this additional import for `URLSession`. */}}
-#if canImport(FoundationNetworking)
-  import FoundationNetworking
-#endif
 {{- range .Codec.ServiceImports }}
 import {{ . }}
 {{- end }}
