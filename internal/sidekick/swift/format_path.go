@@ -291,18 +291,13 @@ func (c *codec) resolveRoutingFieldPath(message *api.Message, fieldPath []string
 // annotations, without annotating unrelated sibling fields on external
 // intermediate messages.
 func (c *codec) ensureRoutingFieldAnnotated(field *api.Field, modelAnn *modelAnnotations) (*fieldAnnotations, error) {
-	fieldAnn, ok := field.Codec().(*fieldAnnotations)
-	if !ok {
-		if c.Model == nil {
-			return nil, fmt.Errorf("internal error: field %s does not have swift fieldAnnotations", field.ID())
-		}
-		var err error
-		fieldAnn, err = c.annotateField(field, modelAnn)
-		if err != nil {
-			return nil, err
-		}
+	if fieldAnn, ok := field.Codec().(*fieldAnnotations); ok {
+		return fieldAnn, nil
 	}
-	return fieldAnn, nil
+	if c.Model == nil {
+		return nil, fmt.Errorf("internal error: field %s does not have swift fieldAnnotations", field.ID())
+	}
+	return c.annotateField(field, modelAnn)
 }
 
 func (c *codec) lookupRoutingNextMessage(field *api.Field) (*api.Message, error) {
