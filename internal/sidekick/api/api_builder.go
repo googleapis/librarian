@@ -415,9 +415,14 @@ func (b *APIBuilder) WithCommentOverrides(overrides []DocumentationOverride) *AP
 	return b
 }
 
-// BuildSyntaxTree returns the constructed [API] without running cross-referencing
-// or validation passes.
-func (b *APIBuilder) BuildSyntaxTree() *API {
+// BuildWithoutValidations returns the constructed [API] without running
+// cross-referencing, skipping, or validation passes.
+//
+// Prefer [APIBuilder.Build] for complete models. Use BuildWithoutValidations
+// when constructing an intermediate syntax tree (before `parser.CreateModel`
+// runs `Build`), performing mid-parse symbol lookups on a partial model, or
+// adding extra types to an already-built [API] without re-running validation.
+func (b *APIBuilder) BuildWithoutValidations() *API {
 	return &NewAPIBuilderFrom(&b.a).a
 }
 
@@ -425,7 +430,7 @@ func (b *APIBuilder) BuildSyntaxTree() *API {
 // target resource identification, element skipping, documentation patching,
 // validation, and model overrides, and returns the finalized [API].
 func (b *APIBuilder) Build() (*API, error) {
-	model := b.BuildSyntaxTree()
+	model := b.BuildWithoutValidations()
 	UpdateMethodPagination(b.paginationOverrides, model)
 	LabelRecursiveFields(model)
 	if err := CrossReference(model); err != nil {

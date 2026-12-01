@@ -1576,7 +1576,7 @@ func (annotate *annotateModel) registerMissingWkt() {
 		}
 	}
 	if changed {
-		annotate.model = ab.BuildSyntaxTree()
+		annotate.model = ab.BuildWithoutValidations()
 	}
 }
 

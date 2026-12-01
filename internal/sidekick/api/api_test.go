@@ -52,7 +52,7 @@ func TestAPIBuilder(t *testing.T) {
 		AddEnum(en).
 		AddService(svc).
 		AddResource(r1).
-		BuildSyntaxTree()
+		BuildWithoutValidations()
 
 	got.Codec = "api-codec"
 
@@ -84,7 +84,7 @@ func TestAPIBuilder(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	a2 := NewAPIBuilderFrom(got).WithName("test2").BuildSyntaxTree()
+	a2 := NewAPIBuilderFrom(got).WithName("test2").BuildWithoutValidations()
 	if a2.Name != "test2" || len(a2.Messages) != 2 || a2.Message(".test.Msg1") != msg1 {
 		t.Errorf("NewAPIBuilderFrom should copy maps and slices: %+v", a2)
 	}

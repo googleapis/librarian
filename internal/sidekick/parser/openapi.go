@@ -115,7 +115,8 @@ func makeAPIForOpenAPI(serviceConfig *serviceconfig.Service, model *libopenapi.D
 	if err != nil {
 		return nil, err
 	}
-	apiModel := result.BuildSyntaxTree()
+	// TODO(https://github.com/googleapis/librarian/issues/7979): move ResolveAutoPopulatedFields into APIBuilder.Build().
+	apiModel := result.BuildWithoutValidations()
 	updateAutoPopulatedFields(serviceConfig, apiModel)
 	return apiModel, nil
 }

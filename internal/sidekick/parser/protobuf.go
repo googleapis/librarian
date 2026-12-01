@@ -453,7 +453,8 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		result.WithName(strings.TrimSuffix(serviceConfig.Name, ".googleapis.com"))
 	}
 	updatePackageName(result)
-	apiModel := result.BuildSyntaxTree()
+	// TODO(https://github.com/googleapis/librarian/issues/7979): move ResolveAutoPopulatedFields into APIBuilder.Build().
+	apiModel := result.BuildWithoutValidations()
 	updateAutoPopulatedFields(serviceConfig, apiModel)
 	return apiModel, nil
 }
@@ -583,7 +584,8 @@ func processService(model *api.APIBuilder, s *descriptorpb.ServiceDescriptorProt
 }
 
 func processMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, packagez, serviceID, apiVersion, doc string) (*api.Method, error) {
-	pathInfo, err := parsePathInfo(m, model.BuildSyntaxTree())
+	// TODO(https://github.com/googleapis/librarian/issues/7981): avoid BuildWithoutValidations for mid-parse lookups.
+	pathInfo, err := parsePathInfo(m, model.BuildWithoutValidations())
 	if err != nil {
 		return nil, fmt.Errorf("unsupported http method for %q: %w", mFQN, err)
 	}
@@ -591,7 +593,8 @@ func processMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto,
 }
 
 func processMixinMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, originalFQN, packagez, serviceID, apiVersion string, mixin *api.Service, serviceConfig *serviceconfig.Service) (*api.Method, error) {
-	st := model.BuildSyntaxTree()
+	// TODO(https://github.com/googleapis/librarian/issues/7981): avoid BuildWithoutValidations for mid-parse lookups.
+	st := model.BuildWithoutValidations()
 	defaultPathInfo, err := parsePathInfo(m, st)
 	if err != nil {
 		return nil, fmt.Errorf("unsupported http method for %q: %w", mFQN, err)

@@ -94,7 +94,7 @@ func NewAPI(serviceConfig *serviceconfig.Service, contents []byte, discoveryConf
 		return nil, err
 	}
 
-	return result.BuildSyntaxTree(), nil
+	return result.BuildWithoutValidations(), nil
 }
 
 // A document is an API discovery document.
