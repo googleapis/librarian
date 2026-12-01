@@ -21,7 +21,6 @@ limitations under the License.
 {{- end }}
 
 import Foundation
-import GoogleAuth
 @_spi(GoogleCloudInternal) public import GoogleGax
 {{- range .Codec.ServiceImports }}
 public import {{ . }}

@@ -209,6 +209,9 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 	if !strings.Contains(protocolStr, "public import GoogleGax") {
 		t.Errorf("StorageControlProtocol.swift missing public import GoogleGax:\n%s", protocolStr)
 	}
+	if strings.Contains(protocolStr, "import GoogleAuth") {
+		t.Errorf("StorageControlProtocol.swift unexpectedly contains import GoogleAuth:\n%s", protocolStr)
+	}
 	if !strings.Contains(protocolStr, "func createBucket(request: CreateBucketRequest) async throws") {
 		t.Errorf("StorageControlProtocol.swift missing convenience overload without options:\n%s", protocolStr)
 	}
@@ -253,6 +256,9 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 	}
 	if !strings.Contains(clientStr, "@_spi(GoogleCloudInternal) public import GoogleIAMV1") {
 		t.Errorf("StorageControlClient.swift missing @_spi(GoogleCloudInternal) public import GoogleIAMV1:\n%s", clientStr)
+	}
+	if strings.Contains(clientStr, "import GoogleAuth") {
+		t.Errorf("StorageControlClient.swift unexpectedly contains import GoogleAuth:\n%s", clientStr)
 	}
 	if !strings.Contains(clientStr, "private let storage: any Clients.StorageStub") ||
 		!strings.Contains(clientStr, "private let control: any Clients.StorageControlStub") {
@@ -330,6 +336,9 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 		!strings.Contains(storageTransportStr, `path: "/google.storage.v2.Storage/CreateBucket"`) {
 		t.Errorf("Storage+Transport.swift missing gRPC transport details:\n%s", storageTransportStr)
 	}
+	if strings.Contains(storageTransportStr, "import GoogleAuth") {
+		t.Errorf("Storage+Transport.swift unexpectedly contains import GoogleAuth:\n%s", storageTransportStr)
+	}
 
 	// 4. Verify StorageControl+Stub.swift and StorageControl+Transport.swift generated in Control/
 	controlStubPath := filepath.Join(outDir, "Control", "StorageControl+Stub.swift")
@@ -340,6 +349,16 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 	controlStubStr := string(controlStubContent)
 	if !strings.Contains(controlStubStr, "protocol StorageControlStub") {
 		t.Errorf("StorageControl+Stub.swift missing StorageControlStub:\n%s", controlStubStr)
+	}
+
+	controlTransportPath := filepath.Join(outDir, "Control", "StorageControl+Transport.swift")
+	controlTransportContent, err := os.ReadFile(controlTransportPath)
+	if err != nil {
+		t.Fatalf("StorageControl+Transport.swift not generated: %v", err)
+	}
+	controlTransportStr := string(controlTransportContent)
+	if strings.Contains(controlTransportStr, "import GoogleAuth") {
+		t.Errorf("StorageControl+Transport.swift unexpectedly contains import GoogleAuth:\n%s", controlTransportStr)
 	}
 
 	// 5. Verify Storage+Retry.swift contains idempotency hook call
