@@ -20,7 +20,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
-func TestAPIBuilder(t *testing.T) {
+func TestAPI(t *testing.T) {
 	msg1 := NewMessageBuilder().WithName("Msg1").WithID(".test.Msg1").Build()
 	msg2 := NewMessageBuilder().WithName("Msg2").WithID(".test.Msg2").Build()
 	extMsg := NewMessageBuilder().WithName("ExtMsg").WithID(".ext.Msg").Build()
@@ -54,44 +54,66 @@ func TestAPIBuilder(t *testing.T) {
 		AddResource(r1).
 		BuildWithoutValidations()
 
-	got.Codec = "api-codec"
+	got.SetAnnotations("api-codec")
 
 	want := &API{
-		Name:                "test",
-		PackageName:         "testpkg",
-		Title:               "Test API",
-		Description:         "Test description.",
-		Revision:            "v1",
-		RubyPackage:         "Test::V1",
-		PhpNamespace:        "Test\\V1",
-		CsharpNamespace:     "Test.V1",
-		Messages:            []*Message{msg1, msg2},
-		ExternalMessages:    []*Message{extMsg},
-		Enums:               []*Enum{en},
-		ExternalEnums:       []*Enum{extEn},
-		Services:            []*Service{svc},
-		ResourceDefinitions: []*Resource{r1, r2},
-		QuickstartService:   svc,
-		serviceByID:         map[string]*Service{".test.Svc": svc},
-		methodByID:          map[string]*Method{},
+		name:                "test",
+		packageName:         "testpkg",
+		title:               "Test API",
+		description:         "Test description.",
+		revision:            "v1",
+		rubyPackage:         "Test::V1",
+		phpNamespace:        "Test\\V1",
+		csharpNamespace:     "Test.V1",
+		messages:            []*Message{msg1, msg2},
+		externalMessages:    []*Message{extMsg},
+		enums:               []*Enum{en},
+		externalEnums:       []*Enum{extEn},
+		services:            []*Service{svc},
+		resourceDefinitions: []*Resource{r1, r2},
+		quickstartService:   svc,
 		messageByID:         map[string]*Message{".test.Msg1": msg1},
 		enumByID:            map[string]*Enum{".test.En": en},
+		serviceByID:         map[string]*Service{".test.Svc": svc},
+		methodByID:          map[string]*Method{},
 		resourceByType:      map[string]*Resource{"test.googleapis.com/R1": r1},
 		mapByID:             map[string]*Map{},
-		Codec:               "api-codec",
+		codec:               "api-codec",
 	}
 	if diff := cmp.Diff(want, got, allowUnexported()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
+	if got.Name() != want.name || got.PackageName() != want.packageName || got.Title() != want.title || got.Description() != want.description || got.Revision() != want.revision || got.RubyPackage() != want.rubyPackage || got.PhpNamespace() != want.phpNamespace || got.CsharpNamespace() != want.csharpNamespace || got.QuickstartService() != svc || got.Codec() != "api-codec" {
+		t.Errorf("unexpected API fields: %+v", got)
+	}
+	msgs := got.Messages()
+	extMsgs := got.ExternalMessages()
+	enums := got.Enums()
+	extEnums := got.ExternalEnums()
+	svcs := got.Services()
+	resDefs := got.ResourceDefinitions()
+	if len(msgs) != 2 || msgs[0] != msg1 || msgs[1] != msg2 || len(extMsgs) != 1 || extMsgs[0] != extMsg || len(enums) != 1 || enums[0] != en || len(extEnums) != 1 || extEnums[0] != extEn || len(svcs) != 1 || svcs[0] != svc || len(resDefs) != 2 || resDefs[0] != r1 || resDefs[1] != r2 {
+		t.Errorf("API slice inputs were not cloned")
+	}
+
+	msgs[0] = nil
+	extMsgs[0] = nil
+	enums[0] = nil
+	extEnums[0] = nil
+	svcs[0] = nil
+	resDefs[0] = nil
+	if got.Messages()[0] != msg1 || got.ExternalMessages()[0] != extMsg || got.Enums()[0] != en || got.ExternalEnums()[0] != extEn || got.Services()[0] != svc || got.ResourceDefinitions()[0] != r1 {
+		t.Errorf("API slice getters should return defensive copies")
+	}
 
 	a2 := NewAPIBuilderFrom(got).WithName("test2").BuildWithoutValidations()
-	if a2.Name != "test2" || len(a2.Messages) != 2 || a2.Message(".test.Msg1") != msg1 {
+	if a2.Name() != "test2" || len(a2.Messages()) != 2 || a2.Message(".test.Msg1") != msg1 {
 		t.Errorf("NewAPIBuilderFrom should copy maps and slices: %+v", a2)
 	}
 
 	ann := NewAnnotatedAPI("only-codec")
-	if ann.Codec != "only-codec" {
-		t.Errorf("NewAnnotatedAPI().Codec = %v, want %q", ann.Codec, "only-codec")
+	if ann.Codec() != "only-codec" {
+		t.Errorf("NewAnnotatedAPI().Codec() = %v, want %q", ann.Codec(), "only-codec")
 	}
 }
 
@@ -110,7 +132,7 @@ func TestAPIBuilder_UpdatePackageNameAndBuild(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build() failed: %v", err)
 	}
-	if built.PackageName != "test.v1" || built.Name != "books" || built.Title != "Books API" || built.Description != "Books API docs." {
+	if built.PackageName() != "test.v1" || built.Name() != "books" || built.Title() != "Books API" || built.Description() != "Books API docs." {
 		t.Errorf("unexpected built API metadata: %+v", built)
 	}
 }
