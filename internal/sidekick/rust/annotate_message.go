@@ -68,6 +68,11 @@ func (a *messageAnnotation) SingleFeatureGate() bool {
 // are also annotated.
 // Basic annotations are useful for annotating external messages with information used in samples.
 func (c *codec) annotateMessage(m *api.Message, model *api.API, full bool) error {
+	// Messages may be visited more than once (e.g., via model.Messages(),
+	// method InputType/OutputType, or during prost hybrid generation).
+	if m.Codec() != nil {
+		return nil
+	}
 	qualifiedName, err := c.fullyQualifiedMessageName(m, model.PackageName())
 	if err != nil {
 		return err

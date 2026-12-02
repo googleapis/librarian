@@ -61,9 +61,10 @@ func (o *OneOf) Codec() any {
 
 // SetAnnotations sets the language-specific codec annotations on the one-of.
 //
-// Note: the Rust codec sets the attribute twice.
-// TODO(https://github.com/googleapis/librarian/issues/7911): clean up the
-// callers and change this to panic if called more than once.
+// It panics if the annotations have already been set.
 func (o *OneOf) SetAnnotations(codec any) {
+	if o.codec != nil {
+		panic("OneOf.SetAnnotations called more than once")
+	}
 	o.codec = codec
 }

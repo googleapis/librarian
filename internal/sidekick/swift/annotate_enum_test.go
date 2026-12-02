@@ -202,7 +202,8 @@ func TestAnnotateEnum_NestedModulePath(t *testing.T) {
 			api.NewTestEnumValue("INNER_ENUM_UNSPECIFIED", 0),
 			api.NewTestEnumValue("INNER_ENUM_VALUE_A", 1),
 		)
-	model := api.NewTestAPI([]*api.Message{parent}, []*api.Enum{enum}, nil)
+	parent.WithEnums(enum)
+	model := api.NewTestAPI([]*api.Message{parent}, nil, nil)
 	codec, err := newCodec(model, &config.Library{}, &config.SwiftModule{ModulePath: "TestProtos"}, ".")
 	if err != nil {
 		t.Fatal(err)

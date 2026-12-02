@@ -276,12 +276,16 @@ func TestModelAnnotations_Gating(t *testing.T) {
 }
 
 func TestQuickstartServiceOverride(t *testing.T) {
-	service1 := api.NewTestService("Service1").WithPackage("test.pkg")
-	service2 := api.NewTestService("Service2").WithPackage("test.pkg")
-	model := api.NewTestAPI(nil, nil, []*api.Service{service1, service2}).
-		WithPackageName("test.pkg")
+	newModel := func() (*api.API, *api.Service, *api.Service) {
+		service1 := api.NewTestService("Service1").WithPackage("test.pkg")
+		service2 := api.NewTestService("Service2").WithPackage("test.pkg")
+		model := api.NewTestAPI(nil, nil, []*api.Service{service1, service2}).
+			WithPackageName("test.pkg")
+		return model, service1, service2
+	}
 
 	t.Run("defaults to first service when no override", func(t *testing.T) {
+		model, service1, service2 := newModel()
 		m := api.NewAPIBuilderFrom(model).WithServices(service1, service2).WithQuickstartService(nil).BuildWithoutValidations()
 		codec := newTestCodec(t, m, nil)
 		if err := codec.annotateModel(); err != nil {
@@ -294,6 +298,7 @@ func TestQuickstartServiceOverride(t *testing.T) {
 	})
 
 	t.Run("uses model.QuickstartService when set", func(t *testing.T) {
+		model, service1, service2 := newModel()
 		m := api.NewAPIBuilderFrom(model).WithServices(service1, service2).WithQuickstartService(service2).BuildWithoutValidations()
 		codec := newTestCodec(t, m, nil)
 		if err := codec.annotateModel(); err != nil {
@@ -306,6 +311,7 @@ func TestQuickstartServiceOverride(t *testing.T) {
 	})
 
 	t.Run("overrides quickstart service by service name", func(t *testing.T) {
+		model, service1, service2 := newModel()
 		m := api.NewAPIBuilderFrom(model).WithServices(service1, service2).WithQuickstartService(nil).BuildWithoutValidations()
 		lib := &config.Library{
 			Swift: &config.SwiftPackage{QuickstartServiceOverride: "Service2"},
@@ -321,6 +327,7 @@ func TestQuickstartServiceOverride(t *testing.T) {
 	})
 
 	t.Run("overrides quickstart service by client name", func(t *testing.T) {
+		model, service1, service2 := newModel()
 		m := api.NewAPIBuilderFrom(model).WithServices(service1, service2).WithQuickstartService(nil).BuildWithoutValidations()
 		lib := &config.Library{
 			Swift: &config.SwiftPackage{QuickstartServiceOverride: "Service2Client"},
@@ -336,6 +343,7 @@ func TestQuickstartServiceOverride(t *testing.T) {
 	})
 
 	t.Run("returns error when override not found", func(t *testing.T) {
+		model, service1, service2 := newModel()
 		m := api.NewAPIBuilderFrom(model).WithServices(service1, service2).WithQuickstartService(nil).BuildWithoutValidations()
 		lib := &config.Library{
 			Swift: &config.SwiftPackage{QuickstartServiceOverride: "NonExistentService"},

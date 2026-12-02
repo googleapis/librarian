@@ -151,9 +151,13 @@ func TestGenerateReadme_WithTraits(t *testing.T) {
 	service := api.NewTestService("Service").
 		WithPackage(pkg).
 		WithMethods(method)
+	method2 := api.NewTestMethod("Get2").
+		WithInput(inputType).
+		WithOutput(outputType).
+		WithVerb("GET").WithPathTemplate(api.NewPathTemplateBuilder().Build())
 	service2 := api.NewTestService("OtherService").
 		WithPackage(pkg).
-		WithMethods(method)
+		WithMethods(method2)
 	model := api.NewTestAPI([]*api.Message{inputType, outputType}, nil, []*api.Service{service, service2}).
 		WithPackageName(pkg).
 		WithTitle("Example API")
@@ -360,9 +364,13 @@ func TestGenerateReadme_QuickstartServiceOverride(t *testing.T) {
 	service1 := api.NewTestService("Service1").
 		WithPackage(pkg).
 		WithMethods(method)
+	method2 := api.NewTestMethod("Get2").
+		WithInput(inputType).
+		WithOutput(outputType).
+		WithVerb("GET").WithPathTemplate(api.NewPathTemplateBuilder().Build())
 	service2 := api.NewTestService("Service2").
 		WithPackage(pkg).
-		WithMethods(method)
+		WithMethods(method2)
 	model := api.NewTestAPI([]*api.Message{inputType, outputType}, nil, []*api.Service{service1, service2}).
 		WithPackageName(pkg).
 		WithTitle("Example API")

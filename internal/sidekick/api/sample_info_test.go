@@ -56,3 +56,14 @@ func TestSampleInfo(t *testing.T) {
 		t.Errorf("unexpected SampleInfo getters: %+v", gotSI)
 	}
 }
+
+func TestSampleInfoSetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
+	si := NewSampleInfoBuilder().Build()
+	si.SetAnnotations("first")
+	defer func() {
+		if r := recover(); r == nil {
+			t.Errorf("expected panic when calling SetAnnotations a second time, got none")
+		}
+	}()
+	si.SetAnnotations("second")
+}
