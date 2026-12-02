@@ -69,3 +69,14 @@ func TestOneOf(t *testing.T) {
 		t.Errorf("Fields() should return a defensive copy")
 	}
 }
+
+func TestOneOfSetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
+	o := NewOneOfBuilder().Build()
+	o.SetAnnotations("first")
+	defer func() {
+		if r := recover(); r == nil {
+			t.Errorf("expected panic when calling SetAnnotations a second time, got none")
+		}
+	}()
+	o.SetAnnotations("second")
+}

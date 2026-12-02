@@ -691,3 +691,22 @@ func TestAnnotateField_Encoding(t *testing.T) {
 		})
 	}
 }
+
+func TestAnnotateField_SharedMapEntry(t *testing.T) {
+	sharedMap := api.NewTestMapWithFields(
+		"$map<string, string>",
+		api.NewTestField("key").WithType(api.TypezString),
+		api.NewTestField("value").WithType(api.TypezString),
+	)
+	labels := api.NewTestField("labels").WithMapType(sharedMap)
+	annotations := api.NewTestField("annotations").WithMapType(sharedMap)
+	msg := api.NewTestMessage("Message").WithFields(labels, annotations)
+	model := api.NewTestAPI([]*api.Message{msg}, nil, nil).WithMaps(sharedMap)
+	codec := newTestCodec(t, model, nil)
+	if err := codec.annotateModel(); err != nil {
+		t.Fatal(err)
+	}
+	if sharedMap.Key().Codec() == nil || sharedMap.Value().Codec() == nil {
+		t.Errorf("expected shared map key and value fields to be annotated")
+	}
+}
