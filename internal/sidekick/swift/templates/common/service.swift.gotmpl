@@ -25,7 +25,7 @@ limitations under the License.
 {{- end }}
 {{- if .Codec.HasData }}
 public import Foundation
-{{- else }}
+{{- else if .Codec.HasAutoPopulatedFields }}
 import Foundation
 {{- end }}
 {{- range .Codec.PublicServiceImports }}

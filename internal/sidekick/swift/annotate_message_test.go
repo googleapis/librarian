@@ -859,3 +859,47 @@ func TestAnnotateMessage_DiagnosePagination(t *testing.T) {
 		})
 	}
 }
+
+func TestMessageAnnotations_HasImports(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		ann  *messageAnnotations
+		want bool
+	}{
+		{
+			name: "no data and no dependencies",
+			ann:  &messageAnnotations{},
+			want: false,
+		},
+		{
+			name: "data only",
+			ann:  &messageAnnotations{HasData: true},
+			want: true,
+		},
+		{
+			name: "dependencies only",
+			ann: &messageAnnotations{
+				DependsOn: map[string]*Dependency{
+					"GoogleWKT": {SwiftDependency: config.SwiftDependency{Name: "GoogleWKT"}},
+				},
+			},
+			want: true,
+		},
+		{
+			name: "data and dependencies",
+			ann: &messageAnnotations{
+				HasData: true,
+				DependsOn: map[string]*Dependency{
+					"GoogleWKT": {SwiftDependency: config.SwiftDependency{Name: "GoogleWKT"}},
+				},
+			},
+			want: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := test.ann.HasImports(); got != test.want {
+				t.Errorf("HasImports() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}

@@ -19,8 +19,10 @@ limitations under the License.
 {{- range .Codec.BoilerPlate }}
 //{{ . }}
 {{- end }}
-
+{{- "\n" }}
+{{- if .Codec.HasAutoPopulatedFields }}
 import Foundation
+{{- end }}
 @_spi(GoogleCloudInternal) public import GoogleGax
 @_spi(GoogleCloudInternal) import GoogleGaxGRPC
 {{- range .Codec.ServiceImports }}

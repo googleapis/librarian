@@ -143,3 +143,59 @@ func TestGenerate_NoFoundationNetworking(t *testing.T) {
 		})
 	}
 }
+
+func TestGenerate_FoundationImports(t *testing.T) {
+	outDir := t.TempDir()
+	request := api.NewTestMessage("Request").WithPackage("google.cloud.test.v1")
+	response := api.NewTestMessage("Response").WithPackage("google.cloud.test.v1")
+	httpService := api.NewTestService("HttpService").
+		WithPackage("google.cloud.test.v1").
+		WithMethods(
+			api.NewTestMethod("DoSomething").
+				WithInput(request).
+				WithOutput(response).
+				WithVerb("GET").
+				WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("action").Build()),
+		)
+	emptyService := api.NewTestService("EmptyService").
+		WithPackage("google.cloud.test.v1").
+		WithMethods(
+			api.NewTestMethod("Unbound").
+				WithInput(request).
+				WithOutput(response).
+				WithPathInfo(nil),
+		)
+	model := api.NewTestAPI([]*api.Message{request, response}, nil, []*api.Service{httpService, emptyService}).
+		WithPackageName("google.cloud.test.v1")
+	library := &config.Library{
+		Swift: swiftConfig(t, nil),
+	}
+	if err := Generate(t.Context(), model, outDir, library, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name           string
+		file           string
+		wantFoundation bool
+	}{
+		{name: "clients", file: "Clients.swift", wantFoundation: false},
+		{name: "stub", file: "HttpService+Stub.swift", wantFoundation: false},
+		{name: "retry", file: "HttpService+Retry.swift", wantFoundation: false},
+		{name: "logging", file: "HttpService+Logging.swift", wantFoundation: true},
+		{name: "http transport with methods", file: "HttpService+Transport.swift", wantFoundation: true},
+		{name: "http transport without methods", file: "EmptyService+Transport.swift", wantFoundation: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", test.file)
+			content, err := os.ReadFile(filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hasFoundation := strings.Contains(string(content), "Foundation")
+			if hasFoundation != test.wantFoundation {
+				t.Errorf("%s: contains Foundation = %v, want %v\n%s", test.file, hasFoundation, test.wantFoundation, string(content))
+			}
+		})
+	}
+}

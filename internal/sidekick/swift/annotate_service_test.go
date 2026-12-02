@@ -739,3 +739,86 @@ func TestAnnotateService_HTTPBodyRequestImports(t *testing.T) {
 		t.Errorf("PublicServiceImports() mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestAnnotateService_HasAutoPopulatedFields(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		buildMethods func(req, resp *api.Message, requestID *api.Field) []*api.Method
+		want         bool
+	}{
+		{
+			name: "no methods",
+			buildMethods: func(_, _ *api.Message, _ *api.Field) []*api.Method {
+				return nil
+			},
+			want: false,
+		},
+		{
+			name: "plain unary",
+			buildMethods: func(req, resp *api.Message, _ *api.Field) []*api.Method {
+				return []*api.Method{
+					api.NewTestMethod("Get").
+						WithInput(req).
+						WithOutput(resp).
+						WithVerb("GET").
+						WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("get").Build()),
+				}
+			},
+			want: false,
+		},
+		{
+			name: "unary auto-populated",
+			buildMethods: func(req, resp *api.Message, requestID *api.Field) []*api.Method {
+				return []*api.Method{
+					api.NewTestMethod("Create").
+						WithInput(req).
+						WithOutput(resp).
+						WithVerb("POST").
+						WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("create").Build()).
+						WithAutoPopulated(requestID),
+				}
+			},
+			want: true,
+		},
+		{
+			name: "skipped streaming auto-populated",
+			buildMethods: func(req, resp *api.Message, requestID *api.Field) []*api.Method {
+				plainMethod := api.NewTestMethod("Get").
+					WithInput(req).
+					WithOutput(resp).
+					WithVerb("GET").
+					WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("get").Build())
+				skippedStreamingAuto := api.NewTestMethod("StreamCreate").
+					WithInput(req).
+					WithOutput(resp).
+					WithVerb("POST").
+					WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("stream").Build()).
+					WithServerSideStreaming().
+					WithAutoPopulated(requestID)
+				return []*api.Method{plainMethod, skippedStreamingAuto}
+			},
+			want: false,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			requestID := api.NewTestField("request_id").WithType(api.TypezString).WithAutoPopulated()
+			req := api.NewTestMessage("Request").WithPackage("test").WithFields(requestID)
+			resp := api.NewTestMessage("Response").WithPackage("test")
+			service := api.NewTestService("TestService").
+				WithPackage("test").
+				WithMethods(test.buildMethods(req, resp, requestID)...)
+			model := api.NewTestAPI([]*api.Message{req, resp}, nil, []*api.Service{service}).WithPackageName("test")
+			if err := api.CrossReference(model); err != nil {
+				t.Fatal(err)
+			}
+			codec := newTestCodec(t, model, nil)
+			if err := codec.annotateModel(); err != nil {
+				t.Fatal(err)
+			}
+			annotations := service.Codec().(*serviceAnnotations)
+			if got := annotations.HasAutoPopulatedFields(); got != test.want {
+				t.Errorf("HasAutoPopulatedFields() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
