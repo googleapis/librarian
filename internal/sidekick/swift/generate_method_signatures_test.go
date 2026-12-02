@@ -272,13 +272,11 @@ func newModelWithSignatures(t *testing.T) *api.API {
 	service := api.NewTestService("TestService").
 		WithPackage("test").
 		WithMethods(simpleMethod, paginationMethod, lroMethod, discoveryLroMethod)
-	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{
+	model := api.NewTestAPI([]*api.Message{
 		requestType, responseType, itemType, paginationResponseType,
 		operationType, lroResultType, lroMetadataType,
 	}, nil, []*api.Service{service}).
-		WithPackageName("test")).
-		AddMessage(getOperationInputType).
-		AddMessage(operationType).
-		BuildWithoutValidations()
+		WithPackageName("test").
+		WithRegisteredMessages(getOperationInputType)
 	return model
 }

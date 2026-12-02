@@ -200,12 +200,12 @@ func lroAnyTwoServiceTestModel(t *testing.T) *api.API {
 		WithPackage("google.storage.control.v2").
 		WithMethods(method)
 
-	model = api.NewAPIBuilderFrom(model).
-		AppendMessage(managedFolder).
-		AddMessage(managedFolder).
-		AppendService(service).
-		AddService(service).
-		BuildWithoutValidations()
+	base := lroAnyTestModel(t)
+	model = api.NewTestAPI(
+		append(base.Messages(), managedFolder),
+		base.Enums(),
+		append(base.Services(), service),
+	).WithPackageName(base.PackageName())
 	if err := api.CrossReference(model); err != nil {
 		t.Fatal(err)
 	}

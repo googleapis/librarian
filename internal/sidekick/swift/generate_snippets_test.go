@@ -115,10 +115,9 @@ func TestGenerateSnippets(t *testing.T) {
 				WithOutput(thing).
 				WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("one").Build())
 			testService := api.NewTestService("TestService").WithMethods(getThing)
-			model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{thing, getThingRequest}, nil, []*api.Service{testService}).
-				WithPackageName("test")).
-				AddResource(thingResource).
-				BuildWithoutValidations()
+			model := api.NewTestAPI([]*api.Message{thing, getThingRequest}, nil, []*api.Service{testService}).
+				WithPackageName("test").
+				WithRegisteredResources(thingResource)
 			if err := api.CrossReference(model); err != nil {
 				t.Fatal(err)
 			}
@@ -199,10 +198,9 @@ func TestGenerateSnippets_Diagnose(t *testing.T) {
 			testService := api.NewTestService("TestService").
 				WithDeprecated(test.serviceDeprecated).
 				WithMethods(getThing)
-			model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{thing, getThingRequest}, nil, []*api.Service{testService}).
-				WithPackageName("test")).
-				AddResource(thingResource).
-				BuildWithoutValidations()
+			model := api.NewTestAPI([]*api.Message{thing, getThingRequest}, nil, []*api.Service{testService}).
+				WithPackageName("test").
+				WithRegisteredResources(thingResource)
 			if err := api.CrossReference(model); err != nil {
 				t.Fatal(err)
 			}
@@ -255,11 +253,9 @@ func TestGenerateSnippets_UpdateMask(t *testing.T) {
 		WithOutput(thing).
 		WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("things").Build())
 	testService := api.NewTestService("TestService").WithMethods(updateThing)
-	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{thing, updateThingRequest}, nil, []*api.Service{testService}).
-		WithPackageName("test")).
-		AddResource(thingResource).
-		LoadWellKnownTypes().
-		BuildWithoutValidations()
+	model := api.NewTestAPI([]*api.Message{thing, updateThingRequest}, nil, []*api.Service{testService}).
+		WithPackageName("test").
+		WithRegisteredResources(thingResource)
 	if err := api.CrossReference(model); err != nil {
 		t.Fatal(err)
 	}

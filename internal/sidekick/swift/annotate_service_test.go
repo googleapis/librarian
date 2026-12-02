@@ -382,11 +382,10 @@ func TestAnnotateService_MapPagination(t *testing.T) {
 
 	service := api.NewTestService("TestService").WithMethods(list)
 
-	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{inputType, outputType}, nil, []*api.Service{service}).
+	model := api.NewTestAPI([]*api.Message{inputType, outputType}, nil, []*api.Service{service}).
 		WithPackageName("test").
-		WithMaps(mapType)).
-		AddMessage(itemType).
-		BuildWithoutValidations()
+		WithMaps(mapType).
+		WithRegisteredMessages(itemType)
 	if err := api.CrossReference(model); err != nil {
 		t.Fatal(err)
 	}
@@ -456,10 +455,9 @@ func TestAnnotateService_MethodSignatures(t *testing.T) {
 				WithVerb("POST").
 				WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("things").Build())
 			service := api.NewTestService("TestService").WithMethods(create)
-			model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{inputType, outputType}, nil, []*api.Service{service}).
-				WithPackageName("test")).
-				AddMessage(thing).
-				BuildWithoutValidations()
+			model := api.NewTestAPI([]*api.Message{inputType, outputType}, nil, []*api.Service{service}).
+				WithPackageName("test").
+				WithRegisteredMessages(thing)
 			if err := api.CrossReference(model); err != nil {
 				t.Fatal(err)
 			}
@@ -713,10 +711,9 @@ func TestAnnotateService_HTTPBodyRequestImports(t *testing.T) {
 		WithVerb("POST").
 		WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("webhook").Build())
 	service := api.NewTestService("TestService").WithMethods(method)
-	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{req, resp}, nil, []*api.Service{service}).
-		WithPackageName("test")).
-		AddMessage(httpBodyMsg).
-		BuildWithoutValidations()
+	model := api.NewTestAPI([]*api.Message{req, resp}, nil, []*api.Service{service}).
+		WithPackageName("test").
+		WithRegisteredMessages(httpBodyMsg)
 	if err := api.CrossReference(model); err != nil {
 		t.Fatal(err)
 	}

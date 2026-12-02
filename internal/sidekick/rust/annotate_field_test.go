@@ -352,8 +352,9 @@ func TestSameTypeNameFieldAnnotations(t *testing.T) {
 		WithOneOfs(group).
 		WithFields(repeatedField, messageField)
 
-	model := api.NewTestAPI([]*api.Message{message}, nil, nil).WithMaps(mapType)
-	model = api.NewAPIBuilderFrom(model).AddMessage(innerMessage).BuildWithoutValidations()
+	model := api.NewTestAPI([]*api.Message{message}, nil, nil).
+		WithMaps(mapType).
+		WithRegisteredMessages(innerMessage)
 	api.CrossReference(model)
 	api.LabelRecursiveFields(model)
 	codec := newTestCodec(t, libconfig.SpecProtobuf, "test", map[string]string{})
