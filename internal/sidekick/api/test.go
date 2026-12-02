@@ -190,15 +190,21 @@ func (a *API) WithRegisteredMessages(messages ...*Message) *API {
 func (a *API) WithRegisteredEnums(enums ...*Enum) *API {
 	for _, e := range enums {
 		a.enumByID[e.ID()] = e
+		for _, ev := range e.Values() {
+			ev.parent = e
+		}
 	}
 	return a
 }
 
-// WithRegisteredServices registers services in the symbol table without adding
-// them to Services().
+// WithRegisteredServices registers services and their methods in the symbol
+// table without adding them to Services().
 func (a *API) WithRegisteredServices(services ...*Service) *API {
 	for _, s := range services {
 		a.serviceByID[s.ID()] = s
+		for _, m := range s.Methods() {
+			a.methodByID[m.ID()] = m
+		}
 	}
 	return a
 }
