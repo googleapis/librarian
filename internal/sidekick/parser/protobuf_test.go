@@ -1118,7 +1118,7 @@ func TestProtobuf_AutoPopulated(t *testing.T) {
 		},
 		Apis: []*apipb.Api{
 			{
-				Name: "test.googleapis.com.TestService",
+				Name: "test.TestService",
 			},
 		},
 		Publishing: &annotations.Publishing{
@@ -1145,6 +1145,12 @@ func TestProtobuf_AutoPopulated(t *testing.T) {
 	test, err := makeAPIForProtobuf(serviceConfig, newTestCodeGeneratorRequest(t, "auto_populated.proto"))
 	if err != nil {
 		t.Fatalf("Failed to make API for Protobuf %v", err)
+	}
+	test, err = api.NewAPIBuilderFrom(test).
+		WithAutoPopulatedFields(autoPopulatedFields(serviceConfig)).
+		Build()
+	if err != nil {
+		t.Fatalf("Build() failed: %v", err)
 	}
 	for _, service := range test.Services() {
 		if service.ID() == ".google.longrunning.Operations" {
@@ -1187,6 +1193,7 @@ func TestProtobuf_AutoPopulated(t *testing.T) {
 				WithDocumentation("Required. A [Foo][test.Foo] with initial field values.").
 				WithType(api.TypezMessage).
 				WithTypezID(".test.Foo").
+				WithMessageType(test.Message(".test.Foo")).
 				WithOptional().
 				WithBehavior(api.FieldBehaviorRequired),
 			requestID,

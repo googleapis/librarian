@@ -24,6 +24,7 @@ import (
 type APIBuilder struct {
 	a                     API
 	paginationOverrides   []PaginationOverride
+	autoPopulatedFields   map[string][]string
 	resourceNameHeuristic bool
 	override              ModelOverride
 	commentOverrides      []DocumentationOverride
@@ -397,6 +398,13 @@ func (b *APIBuilder) WithPaginationOverrides(overrides []PaginationOverride) *AP
 	return b
 }
 
+// WithAutoPopulatedFields configures auto-populated field names per method ID
+// for [APIBuilder.Build].
+func (b *APIBuilder) WithAutoPopulatedFields(methodFields map[string][]string) *APIBuilder {
+	b.autoPopulatedFields = methodFields
+	return b
+}
+
 // WithResourceNameHeuristic configures heuristic target resource identification for [APIBuilder.Build].
 func (b *APIBuilder) WithResourceNameHeuristic(enabled bool) *APIBuilder {
 	b.resourceNameHeuristic = enabled
@@ -432,6 +440,9 @@ func (b *APIBuilder) BuildWithoutValidations() *API {
 func (b *APIBuilder) Build() (*API, error) {
 	model := b.BuildWithoutValidations()
 	UpdateMethodPagination(b.paginationOverrides, model)
+	if len(b.autoPopulatedFields) > 0 {
+		model.ResolveAutoPopulatedFields(b.autoPopulatedFields)
+	}
 	LabelRecursiveFields(model)
 	if err := CrossReference(model); err != nil {
 		return nil, err

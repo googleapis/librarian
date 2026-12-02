@@ -763,6 +763,12 @@ func TestOpenAPI_AutoPopulated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
+	test, err = api.NewAPIBuilderFrom(test).
+		WithAutoPopulatedFields(autoPopulatedFields(serviceConfig)).
+		Build()
+	if err != nil {
+		t.Fatalf("Build() failed: %v", err)
+	}
 
 	requestID := api.NewTestField("requestId").
 		WithDocumentation("Test-only Description").
