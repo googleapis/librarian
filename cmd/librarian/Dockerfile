@@ -153,7 +153,7 @@ ARG GO_RUNTIME_VERSION
 ARG GO_RUNTIME_CHECKSUM
 
 # Install Go from the official binaries.
-RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/go.tar.gz \
+RUN curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/go.tar.gz \
         https://go.dev/dl/go${GO_RUNTIME_VERSION}.linux-amd64.tar.gz && \
     echo "${GO_RUNTIME_CHECKSUM} /tmp/go.tar.gz" | sha256sum -c - && \
     tar -C /usr/local -xzf /tmp/go.tar.gz && \
@@ -207,7 +207,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # into CARGO_HOME, because librarianops executes the docker image as the
 # current user. The chmod runs in the same layer, so the files are not copied
 # again.
-RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/rustup-init \
+RUN curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/rustup-init \
         https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init && \
     echo "${RUSTUP_CHECKSUM} /tmp/rustup-init" | sha256sum -c - && \
     chmod +x /tmp/rustup-init && \
@@ -243,7 +243,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # The test suite and static libraries are not needed at run time, so they are
 # removed in the same layer as `make install`.
-RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/python.tar.xz \
+RUN curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/python.tar.xz \
         https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tar.xz && \
     echo "${PYTHON_CHECKSUM} /tmp/python.tar.xz" | sha256sum -c - && \
     mkdir /tmp/python && \
@@ -271,7 +271,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libssl-dev libxml2-dev libzip-dev zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/php.tar.xz \
+RUN curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/php.tar.xz \
         https://www.php.net/distributions/php-${PHP_VERSION}.tar.xz && \
     echo "${PHP_CHECKSUM} /tmp/php.tar.xz" | sha256sum -c - && \
     mkdir /tmp/php && \
@@ -289,7 +289,7 @@ RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/php.tar.xz \
 # Composer update does not compile PHP again.
 ARG PHP_COMPOSER_VERSION
 ARG PHP_COMPOSER_CHECKSUM
-RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/composer.phar \
+RUN curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/composer.phar \
         https://getcomposer.org/download/${PHP_COMPOSER_VERSION}/composer.phar && \
     echo "${PHP_COMPOSER_CHECKSUM} /tmp/composer.phar" | sha256sum -c - && \
     install -m 755 /tmp/composer.phar /opt/php/bin/composer && \
@@ -307,7 +307,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ${RUBY_DEV_LIBRARIES} \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/ruby.tar.xz \
+RUN curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/ruby.tar.xz \
         https://cache.ruby-lang.org/pub/ruby/${RUBY_VERSION%.*}/ruby-${RUBY_VERSION}.tar.xz && \
     echo "${RUBY_CHECKSUM} /tmp/ruby.tar.xz" | sha256sum -c - && \
     mkdir /tmp/ruby && \
@@ -331,9 +331,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dirmngr gnupg \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/swift.tar.gz \
+RUN curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/swift.tar.gz \
         https://download.swift.org/swift-${SWIFT_VERSION}-release/debian12/swift-${SWIFT_VERSION}-RELEASE/swift-${SWIFT_VERSION}-RELEASE-debian12.tar.gz && \
-    curl -fsSL --retry 5 --retry-delay 15 -o /tmp/swift.tar.gz.sig \
+    curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/swift.tar.gz.sig \
         https://download.swift.org/swift-${SWIFT_VERSION}-release/debian12/swift-${SWIFT_VERSION}-RELEASE/swift-${SWIFT_VERSION}-RELEASE-debian12.tar.gz.sig && \
     export GNUPGHOME="$(mktemp -d)" && \
     gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys ${SWIFT_SIGNING_FINGERPRINT} && \
@@ -348,7 +348,7 @@ ARG NODEJS_NODE_VERSION
 ARG NODEJS_NODE_CHECKSUM
 
 # Install Node from the official binaries.
-RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/node.tar.gz \
+RUN curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/node.tar.gz \
         https://nodejs.org/dist/v${NODEJS_NODE_VERSION}/node-v${NODEJS_NODE_VERSION}-linux-x64.tar.gz && \
     echo "${NODEJS_NODE_CHECKSUM} /tmp/node.tar.gz" | sha256sum -c - && \
     mkdir -p /usr/local/node && \
@@ -364,13 +364,13 @@ ARG JAVA_MAVEN_VERSION
 ARG JAVA_MAVEN_CHECKSUM
 
 # Install the Temurin JDK and Maven from the official binaries.
-RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/jdk.tar.gz \
+RUN curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/jdk.tar.gz \
         https://api.adoptium.net/v3/binary/version/jdk-${JAVA_VERSION}%2B${JAVA_BUILD}/linux/x64/jdk/hotspot/normal/eclipse && \
     echo "${JAVA_CHECKSUM} /tmp/jdk.tar.gz" | sha256sum -c - && \
     mkdir -p /opt/java && \
     tar -xzf /tmp/jdk.tar.gz -C /opt/java --strip-components=1 && \
     rm /tmp/jdk.tar.gz
-RUN curl -fsSL --retry 5 --retry-delay 15 -o /tmp/maven.tar.gz \
+RUN curl -fsSL --retry 5 --retry-delay 15 --retry-all-errors -o /tmp/maven.tar.gz \
         https://archive.apache.org/dist/maven/maven-3/${JAVA_MAVEN_VERSION}/binaries/apache-maven-${JAVA_MAVEN_VERSION}-bin.tar.gz && \
     echo "${JAVA_MAVEN_CHECKSUM} /tmp/maven.tar.gz" | sha512sum -c - && \
     mkdir -p /opt/maven && \
