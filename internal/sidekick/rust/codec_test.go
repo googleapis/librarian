@@ -1645,12 +1645,9 @@ func TestFormatDocCommentsSkippedMethodsAndServices(t *testing.T) {
 		WithMethods(skippedServiceMethod)
 
 	// Model has someService in model.Services, but skippedService is omitted from model.Services
-	model := api.NewTestAPI(nil, nil, []*api.Service{someService})
-	model = api.NewAPIBuilderFrom(model).
-		AddMethod(skippedMethod).
-		AddMethod(skippedServiceMethod).
-		AddService(skippedService).
-		BuildWithoutValidations()
+	model := api.NewTestAPI(nil, nil, []*api.Service{someService}).
+		WithRegisteredMethods(skippedMethod, skippedServiceMethod).
+		WithRegisteredServices(skippedService)
 
 	c := &codec{
 		modulePath: "crate::model",
@@ -1881,15 +1878,12 @@ func makeApiForRustFormatDocCommentsCrossLinks() *api.API {
 		WithPackage("test.v1").
 		WithMethods(yellCreateThing)
 
-	a := api.NewTestAPI(
+	return api.NewTestAPI(
 		[]*api.Message{someMessage},
 		nil,
-		[]*api.Service{someService, renamedService, yellyService})
-	a = api.NewAPIBuilderFrom(a).
-		AddMessage(api.NewTestMessage("SetIamPolicyRequest").WithPackage("google.iam.v1")).
-		AddService(api.NewTestService("IAMPolicy").WithPackage("google.iam.v1")).
-		BuildWithoutValidations()
-	return a
+		[]*api.Service{someService, renamedService, yellyService}).
+		WithRegisteredMessages(api.NewTestMessage("SetIamPolicyRequest").WithPackage("google.iam.v1")).
+		WithRegisteredServices(api.NewTestService("IAMPolicy").WithPackage("google.iam.v1"))
 }
 
 func TestFormatDocCommentsUrls(t *testing.T) {

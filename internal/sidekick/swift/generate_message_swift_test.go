@@ -187,9 +187,8 @@ func TestGenerateMessage_WithExternalImports(t *testing.T) {
 			api.NewTestField("ext_field").WithMessageType(externalMessage),
 		)
 
-	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{message}, nil, nil)).
-		AddMessage(externalMessage).
-		BuildWithoutValidations()
+	model := api.NewTestAPI([]*api.Message{message}, nil, nil).
+		WithRegisteredMessages(externalMessage)
 
 	swiftCfg := swiftConfig(t, []config.SwiftDependency{
 		{

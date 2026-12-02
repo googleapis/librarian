@@ -415,11 +415,8 @@ func TestGenerateConvertAcronyms(t *testing.T) {
 	dnsService := api.NewTestService("DNSService").WithPackage("test.v1").WithMethods(dnsMethod)
 
 	outDir := t.TempDir()
-	model := api.NewTestAPI([]*api.Message{vertexAISearchMsg, retrievalMsg}, []*api.Enum{ipVersionEnum}, []*api.Service{dnsService})
-	model = api.NewAPIBuilderFrom(model).
-		WithExternalMessages(extDNSConfigMsg).
-		AddMessage(extDNSConfigMsg).
-		BuildWithoutValidations()
+	model := api.NewTestAPI([]*api.Message{vertexAISearchMsg, retrievalMsg}, []*api.Enum{ipVersionEnum}, []*api.Service{dnsService}).
+		WithExternalMessages(extDNSConfigMsg)
 	if err := api.CrossReference(model); err != nil {
 		t.Fatal(err)
 	}

@@ -38,32 +38,9 @@ func NewTestAPI(messages []*Message, enums []*Enum, services []*Service) *API {
 	}
 	model.loadWellKnownTypes()
 
-	var indexMessage func(m *Message)
-	indexMessage = func(m *Message) {
-		model.messageByID[m.id] = m
-		if m.resource != nil {
-			model.resourceByType[m.resource.typez] = m.resource
-		}
-		for _, f := range m.fields {
-			if f.MapType() != nil {
-				model.addMap(f.MapType())
-			}
-		}
-		for _, e := range m.enums {
-			model.enumByID[e.ID()] = e
-			e.parent = m
-			for _, ev := range e.Values() {
-				ev.parent = e
-			}
-		}
-		for _, child := range m.messages {
-			child.parent = m
-			indexMessage(child)
-		}
-	}
 	for _, m := range messages {
 		model.packageName = m.Package()
-		indexMessage(m)
+		model.indexMessage(m)
 	}
 	for _, e := range enums {
 		model.packageName = e.Package()
@@ -162,15 +139,83 @@ func (a *API) WithResourceDefinitions(resources ...*Resource) *API {
 	return a
 }
 
-// WithExternalMessages sets the external messages on an API instance.
+func (a *API) indexMessage(m *Message) {
+	a.messageByID[m.id] = m
+	if m.resource != nil {
+		a.resourceByType[m.resource.typez] = m.resource
+	}
+	for _, f := range m.fields {
+		if f.MapType() != nil {
+			a.addMap(f.MapType())
+		}
+	}
+	for _, e := range m.enums {
+		a.enumByID[e.ID()] = e
+		e.parent = m
+		for _, ev := range e.Values() {
+			ev.parent = e
+		}
+	}
+	for _, child := range m.messages {
+		child.parent = m
+		a.indexMessage(child)
+	}
+}
+
+// WithExternalMessages sets the external messages on an API instance and
+// registers them in the symbol table.
 func (a *API) WithExternalMessages(messages ...*Message) *API {
 	a.externalMessages = messages
+	return a.WithRegisteredMessages(messages...)
+}
+
+// WithExternalEnums sets the external enums on an API instance and registers
+// them in the symbol table.
+func (a *API) WithExternalEnums(enums ...*Enum) *API {
+	a.externalEnums = enums
+	return a.WithRegisteredEnums(enums...)
+}
+
+// WithRegisteredMessages registers messages in the symbol table without adding
+// them to Messages() or ExternalMessages().
+func (a *API) WithRegisteredMessages(messages ...*Message) *API {
+	for _, m := range messages {
+		a.indexMessage(m)
+	}
 	return a
 }
 
-// WithExternalEnums sets the external enums on an API instance.
-func (a *API) WithExternalEnums(enums ...*Enum) *API {
-	a.externalEnums = enums
+// WithRegisteredEnums registers enums in the symbol table without adding them
+// to Enums() or ExternalEnums().
+func (a *API) WithRegisteredEnums(enums ...*Enum) *API {
+	for _, e := range enums {
+		a.enumByID[e.ID()] = e
+	}
+	return a
+}
+
+// WithRegisteredServices registers services in the symbol table without adding
+// them to Services().
+func (a *API) WithRegisteredServices(services ...*Service) *API {
+	for _, s := range services {
+		a.serviceByID[s.ID()] = s
+	}
+	return a
+}
+
+// WithRegisteredMethods registers methods in the symbol table.
+func (a *API) WithRegisteredMethods(methods ...*Method) *API {
+	for _, m := range methods {
+		a.methodByID[m.ID()] = m
+	}
+	return a
+}
+
+// WithRegisteredResources registers resources in the symbol table.
+func (a *API) WithRegisteredResources(resources ...*Resource) *API {
+	for _, r := range resources {
+		a.resourceByType[r.Type()] = r
+	}
 	return a
 }
 

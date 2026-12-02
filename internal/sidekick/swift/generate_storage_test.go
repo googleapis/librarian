@@ -132,12 +132,8 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 		).
 		WithDefaultHost("storage.googleapis.com")
 
-	controlModel := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{folder, createFolderRequest, renameFolderRequest, renameFolderMetadata}, nil, []*api.Service{controlService})).
-		AddMessage(policy).
-		AddMessage(getIamPolicyRequest).
-		AddMessage(operation).
-		AddMessage(getOperationRequest).
-		BuildWithoutValidations()
+	controlModel := api.NewTestAPI([]*api.Message{folder, createFolderRequest, renameFolderRequest, renameFolderMetadata}, nil, []*api.Service{controlService}).
+		WithRegisteredMessages(policy, getIamPolicyRequest, operation, getOperationRequest)
 	if err := api.CrossReference(controlModel); err != nil {
 		t.Fatal(err)
 	}

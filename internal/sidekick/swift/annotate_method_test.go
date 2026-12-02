@@ -314,11 +314,9 @@ func TestAnnotateMethod_WithExternalMessages(t *testing.T) {
 		WithVerb("POST").
 		WithPathTemplate(api.NewPathTemplateBuilder().Build())
 	service := api.NewTestService("TestService").WithMethods(method)
-	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{}, nil, []*api.Service{service}).
-		WithPackageName("google.cloud.test.v1")).
-		AddMessage(inputMessage).
-		AddMessage(outputMessage).
-		BuildWithoutValidations()
+	model := api.NewTestAPI(nil, nil, []*api.Service{service}).
+		WithPackageName("google.cloud.test.v1").
+		WithRegisteredMessages(inputMessage, outputMessage)
 	if err := api.CrossReference(model); err != nil {
 		t.Fatal(err)
 	}
@@ -1154,10 +1152,9 @@ func TestAnnotateMethod_HTTPBody(t *testing.T) {
 				WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("test").Build()).
 				WithBodyFieldPath(test.bodyFieldPath)
 			service := api.NewTestService("TestService").WithMethods(method)
-			model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{wrapperReq, regularMsg}, nil, []*api.Service{service}).
-				WithPackageName("test")).
-				AddMessage(httpBodyMsg).
-				BuildWithoutValidations()
+			model := api.NewTestAPI([]*api.Message{wrapperReq, regularMsg}, nil, []*api.Service{service}).
+				WithPackageName("test").
+				WithRegisteredMessages(httpBodyMsg)
 			if err := api.CrossReference(model); err != nil {
 				t.Fatal(err)
 			}

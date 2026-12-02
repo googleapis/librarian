@@ -31,10 +31,9 @@ func TestAPI_Filter_Nil(t *testing.T) {
 	extM1 := NewTestMessage("ExtM1").WithPackage("google.type")
 	extE1 := NewTestEnum("ExtE1").WithPackage("google.type")
 
-	model := NewAPIBuilderFrom(NewTestAPI([]*Message{m1}, []*Enum{e1}, nil)).
-		AddMessage(extM1).
-		AddEnum(extE1).
-		BuildWithoutValidations()
+	model := NewTestAPI([]*Message{m1}, []*Enum{e1}, nil).
+		WithRegisteredMessages(extM1).
+		WithRegisteredEnums(extE1)
 
 	got := model.Filter(nil)
 	if diff := cmp.Diff([]*Message{m1}, got.Messages(), allowUnexported()); diff != "" {
