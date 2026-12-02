@@ -453,10 +453,7 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		result.WithName(strings.TrimSuffix(serviceConfig.Name, ".googleapis.com"))
 	}
 	updatePackageName(result)
-	// TODO(https://github.com/googleapis/librarian/issues/7979): move ResolveAutoPopulatedFields into APIBuilder.Build().
-	apiModel := result.BuildWithoutValidations()
-	updateAutoPopulatedFields(serviceConfig, apiModel)
-	return apiModel, nil
+	return result.BuildWithoutValidations(), nil
 }
 
 // requiresLongrunningMixin finds out if any method returns a LRO. This is used

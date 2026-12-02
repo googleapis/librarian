@@ -91,8 +91,13 @@ func CreateModel(cfg *ModelConfig) (*api.API, error) {
 	if err != nil {
 		return nil, err
 	}
+	serviceConfig, err := loadServiceConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
 	return api.NewAPIBuilderFrom(model).
 		WithPaginationOverrides(cfg.PaginationOverrides).
+		WithAutoPopulatedFields(autoPopulatedFields(serviceConfig)).
 		WithResourceNameHeuristic(cfg.ResourceNameHeuristic).
 		WithOverride(cfg.Override).
 		WithCommentOverrides(cfg.CommentOverrides).

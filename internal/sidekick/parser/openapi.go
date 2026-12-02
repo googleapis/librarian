@@ -115,10 +115,7 @@ func makeAPIForOpenAPI(serviceConfig *serviceconfig.Service, model *libopenapi.D
 	if err != nil {
 		return nil, err
 	}
-	// TODO(https://github.com/googleapis/librarian/issues/7979): move ResolveAutoPopulatedFields into APIBuilder.Build().
-	apiModel := result.BuildWithoutValidations()
-	updateAutoPopulatedFields(serviceConfig, apiModel)
-	return apiModel, nil
+	return result.BuildWithoutValidations(), nil
 }
 
 func makeServices(a *api.APIBuilder, model *libopenapi.DocumentModel[v3.Document], packageName, serviceName string) error {

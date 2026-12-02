@@ -16,20 +16,13 @@ package parser
 
 import (
 	"github.com/googleapis/librarian/internal/serviceconfig"
-	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
-// updateAutoPopulatedFields adds auto-populated fields to methods. Fields that
-// do not conform to [AIP-4235](https://google.aip.dev/client-libraries/4235)
-// are skipped.
-//
-// The first phases of the parser have no knowledge of the service config
-// settings and mark any fields that *might* be auto-populated (having the
-// right type and annotations) as `AutoPopulated: true`. This helper applies
-// the service configuration settings.
-func updateAutoPopulatedFields(serviceConfig *serviceconfig.Service, model *api.API) {
+// autoPopulatedFields extracts configured auto-populated field names per
+// method selector from the service config for [api.APIBuilder.WithAutoPopulatedFields].
+func autoPopulatedFields(serviceConfig *serviceconfig.Service) map[string][]string {
 	if serviceConfig == nil {
-		return
+		return nil
 	}
 	methodFields := make(map[string][]string)
 	for _, m := range serviceConfig.GetPublishing().GetMethodSettings() {
@@ -38,7 +31,5 @@ func updateAutoPopulatedFields(serviceConfig *serviceconfig.Service, model *api.
 			methodFields[selector] = append(methodFields[selector], fields...)
 		}
 	}
-	if len(methodFields) > 0 {
-		model.ResolveAutoPopulatedFields(methodFields)
-	}
+	return methodFields
 }

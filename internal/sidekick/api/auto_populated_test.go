@@ -51,3 +51,38 @@ func TestResolveAutoPopulatedFields(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestAPIBuilder_WithAutoPopulatedFields(t *testing.T) {
+	reqID := NewFieldBuilder().
+		WithName("request_id").
+		WithTypez(TypezString).
+		WithAutoPopulated(true).
+		Build()
+	req := NewTestMessage("Request").
+		WithPackage("test").
+		WithFields(reqID)
+	resp := NewTestMessage("Response").
+		WithPackage("test")
+	method := NewTestMethod("Create").
+		WithID(".test.Service.Create").
+		WithInput(req).
+		WithOutput(resp)
+	svc := NewTestService("Service").
+		WithPackage("test").
+		WithMethods(method)
+	base := NewTestAPI([]*Message{req, resp}, nil, []*Service{svc})
+
+	model, err := NewAPIBuilderFrom(base).
+		WithAutoPopulatedFields(map[string][]string{
+			".test.Service.Create": {"request_id"},
+		}).
+		Build()
+	if err != nil {
+		t.Fatalf("Build() failed: %v", err)
+	}
+
+	want := []*Field{reqID}
+	if diff := cmp.Diff(want, model.Method(".test.Service.Create").AutoPopulated(), allowUnexported()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
