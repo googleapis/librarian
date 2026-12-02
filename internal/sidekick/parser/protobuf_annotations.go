@@ -60,13 +60,13 @@ func parseOperationInfo(packagez string, m *descriptorpb.MethodDescriptorProto) 
 		Build()
 }
 
-func parsePathInfo(m *descriptorpb.MethodDescriptorProto, model *api.API) (*api.PathInfo, error) {
+func parsePathInfo(m *descriptorpb.MethodDescriptorProto, model *api.APIBuilder) (*api.PathInfo, error) {
 	eHTTP := proto.GetExtension(m.GetOptions(), eHttp)
 	httpRule := eHTTP.(*httpRule)
 	return processRule(httpRule, model, m.GetInputType())
 }
 
-func processRule(httpRule *httpRule, model *api.API, mID string) (*api.PathInfo, error) {
+func processRule(httpRule *httpRule, model *api.APIBuilder, mID string) (*api.PathInfo, error) {
 	binding, body, err := processRuleShallow(httpRule, model, mID)
 	if err != nil {
 		return nil, err
@@ -99,7 +99,7 @@ func processRule(httpRule *httpRule, model *api.API, mID string) (*api.PathInfo,
 	return pathInfoBuilder.Build(), nil
 }
 
-func processRuleShallow(httpRule *httpRule, model *api.API, mID string) (*api.PathBinding, string, error) {
+func processRuleShallow(httpRule *httpRule, model *api.APIBuilder, mID string) (*api.PathBinding, string, error) {
 	var verb string
 	var rawPath string
 	switch httpRule.GetPattern().(type) {
@@ -150,7 +150,7 @@ func processRuleShallow(httpRule *httpRule, model *api.API, mID string) (*api.Pa
 //
 // When the request message is google.api.HttpBody itself, the whole request is
 // always the body, regardless of the body field in the annotation.
-func resolveBodyFieldPath(msgID, body string, model *api.API) string {
+func resolveBodyFieldPath(msgID, body string, model *api.APIBuilder) string {
 	if msgID == ".google.api.HttpBody" {
 		return "*"
 	}
@@ -171,7 +171,7 @@ func resolveBodyFieldPath(msgID, body string, model *api.API) string {
 	return body
 }
 
-func queryParameters(msgID string, pathTemplate *api.PathTemplate, body string, model *api.API) (map[string]bool, error) {
+func queryParameters(msgID string, pathTemplate *api.PathTemplate, body string, model *api.APIBuilder) (map[string]bool, error) {
 	msg := model.Message(msgID)
 	if msg == nil {
 		return nil, fmt.Errorf("unable to lookup type %s", msgID)

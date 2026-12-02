@@ -428,8 +428,8 @@ func (b *APIBuilder) WithCommentOverrides(overrides []DocumentationOverride) *AP
 //
 // Prefer [APIBuilder.Build] for complete models. Use BuildWithoutValidations
 // when constructing an intermediate syntax tree (before `parser.CreateModel`
-// runs `Build`), performing mid-parse symbol lookups on a partial model, or
-// adding extra types to an already-built [API] without re-running validation.
+// runs `Build`) or adding extra types to an already-built [API] without
+// re-running validation.
 func (b *APIBuilder) BuildWithoutValidations() *API {
 	return &NewAPIBuilderFrom(&b.a).a
 }

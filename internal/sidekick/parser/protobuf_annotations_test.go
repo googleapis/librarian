@@ -85,7 +85,7 @@ func TestProcessRule_HttpBodyWildcard(t *testing.T) {
 				},
 				Body: test.body,
 			}
-			got, err := processRule(rule, model, test.msgID)
+			got, err := processRule(rule, api.NewAPIBuilderFrom(model), test.msgID)
 			if err != nil {
 				t.Fatal(err)
 			}
