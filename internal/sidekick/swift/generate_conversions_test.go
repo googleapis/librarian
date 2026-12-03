@@ -462,11 +462,17 @@ func TestGenerateConversions_Diagnose(t *testing.T) {
 			}
 
 			message := read("Folder+Convert.swift")
+			if strings.Contains(message, "Foundation") {
+				t.Errorf("Folder+Convert.swift unexpectedly contains Foundation:\n%s", message)
+			}
 			checkDiagnose(t, message, "  ", "internal init(proto: ProtoType) throws {", test.deprecated)
 			checkDiagnose(t, message, "  ", "internal func toProto() throws -> ProtoType {", test.deprecated)
 
 			// `toProto()` only pattern matches, which does not warn.
 			statusContent := read("Status+Convert.swift")
+			if strings.Contains(statusContent, "Foundation") {
+				t.Errorf("Status+Convert.swift unexpectedly contains Foundation:\n%s", statusContent)
+			}
 			checkDiagnose(t, statusContent, "  ",
 				"internal init(proto: TestProtos.Test_Status) {", test.deprecated)
 			if !strings.Contains(statusContent, "@_spi(GoogleCloudInternal) import GoogleGax") {

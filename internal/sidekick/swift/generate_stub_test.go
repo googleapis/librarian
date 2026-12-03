@@ -626,4 +626,7 @@ func TestGenerateStub_GRPCClient_AdditionalBindingsRouting(t *testing.T) {
 			}
 		})
 	}
+	if strings.Contains(transportStr, "Foundation") {
+		t.Errorf("CloudBilling+Transport.swift unexpectedly imports Foundation:\n%s", transportStr)
+	}
 }

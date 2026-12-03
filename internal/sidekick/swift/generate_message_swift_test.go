@@ -447,42 +447,77 @@ func TestGenerateMessage_DocComments(t *testing.T) {
 func TestGenerateMessage_FoundationImport(t *testing.T) {
 	for _, test := range []struct {
 		name         string
-		message      *api.Message
+		buildMessage func() *api.Message
 		wantImport   string
 		unwantImport string
 	}{
 		{
-			name: "without bytes field uses internal import Foundation",
-			message: api.NewTestMessage("StringMessage").
-				WithPackage("google.cloud.test.v1").
-				WithFields(api.NewTestField("name").WithType(api.TypezString)),
-			wantImport:   "\nimport Foundation\n",
-			unwantImport: "\npublic import Foundation\n",
+			name: "without bytes field omits Foundation import",
+			buildMessage: func() *api.Message {
+				return api.NewTestMessage("StringMessage").
+					WithPackage("google.cloud.test.v1").
+					WithFields(api.NewTestField("name").WithType(api.TypezString))
+			},
+			unwantImport: "Foundation",
 		},
 		{
 			name: "with bytes field uses public import Foundation",
-			message: api.NewTestMessage("DataMessage").
-				WithPackage("google.cloud.test.v1").
-				WithFields(api.NewTestField("payload").WithType(api.TypezBytes)),
+			buildMessage: func() *api.Message {
+				return api.NewTestMessage("DataMessage").
+					WithPackage("google.cloud.test.v1").
+					WithFields(api.NewTestField("payload").WithType(api.TypezBytes))
+			},
 			wantImport:   "\npublic import Foundation\n",
 			unwantImport: "\nimport Foundation\n",
 		},
 		{
 			name: "with nested bytes message uses public import Foundation on parent",
-			message: api.NewTestMessage("ParentMessage").
-				WithPackage("google.cloud.test.v1").
-				WithMessages(
-					api.NewTestMessage("NestedData").
-						WithPackage("google.cloud.test.v1").
-						WithFields(api.NewTestField("payload").WithType(api.TypezBytes)),
-				),
+			buildMessage: func() *api.Message {
+				return api.NewTestMessage("ParentMessage").
+					WithPackage("google.cloud.test.v1").
+					WithMessages(
+						api.NewTestMessage("NestedData").
+							WithPackage("google.cloud.test.v1").
+							WithFields(api.NewTestField("payload").WithType(api.TypezBytes)),
+					)
+			},
+			wantImport:   "\npublic import Foundation\n",
+			unwantImport: "\nimport Foundation\n",
+		},
+		{
+			name: "placeholder without bytes omits Foundation import",
+			buildMessage: func() *api.Message {
+				return api.NewTestMessage("PlainPlaceholder").
+					WithPackage("google.cloud.test.v1").
+					WithServicePlaceholder().
+					WithMessages(
+						api.NewTestMessage("NestedRequest").
+							WithPackage("google.cloud.test.v1").
+							WithFields(api.NewTestField("name").WithType(api.TypezString)),
+					)
+			},
+			unwantImport: "Foundation",
+		},
+		{
+			name: "placeholder with nested bytes uses public import Foundation",
+			buildMessage: func() *api.Message {
+				return api.NewTestMessage("DataPlaceholder").
+					WithPackage("google.cloud.test.v1").
+					WithServicePlaceholder().
+					WithMessages(
+						api.NewTestMessage("UploadRequest").
+							WithPackage("google.cloud.test.v1").
+							WithFields(api.NewTestField("payload").WithType(api.TypezBytes)),
+					)
+			},
 			wantImport:   "\npublic import Foundation\n",
 			unwantImport: "\nimport Foundation\n",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			outDir := t.TempDir()
-			model := api.NewTestAPI([]*api.Message{test.message}, nil, nil).
+			message := test.buildMessage()
+			model := api.NewTestAPI([]*api.Message{message}, nil, nil).
 				WithPackageName("google.cloud.test.v1")
 			library := &config.Library{
 				Swift: swiftConfig(t, nil),
@@ -491,14 +526,18 @@ func TestGenerateMessage_FoundationImport(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", test.message.Name()+".swift")
+			basename := message.Name() + ".swift"
+			if message.ServicePlaceholder() {
+				basename = message.Name() + "+Requests.swift"
+			}
+			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", basename)
 			content, err := os.ReadFile(filename)
 			if err != nil {
 				t.Fatal(err)
 			}
 			contentStr := string(content)
 
-			if !strings.Contains(contentStr, test.wantImport) {
+			if test.wantImport != "" && !strings.Contains(contentStr, test.wantImport) {
 				t.Errorf("expected %q in %s, got:\n%s", test.wantImport, filename, contentStr)
 			}
 			if test.unwantImport != "" && strings.Contains(contentStr, test.unwantImport) {
@@ -554,6 +593,12 @@ func TestGenerateMessage_WKT(t *testing.T) {
 		}
 		if !strings.Contains(string(content), test.wantDecl) {
 			t.Errorf("expected %s to contain %q, got:\n%s", test.filename, test.wantDecl, string(content))
+		}
+		if strings.Contains(string(content), "Foundation") {
+			t.Errorf("expected %s to omit Foundation, got:\n%s", test.filename, string(content))
+		}
+		if strings.Contains(string(content), "// limitations under the License.\n\n\n") {
+			t.Errorf("unexpected consecutive blank lines after license header in %s:\n%s", test.filename, string(content))
 		}
 	}
 }

@@ -149,6 +149,14 @@ func (ann *serviceAnnotations) HasLROs() bool {
 	})
 }
 
+// HasAutoPopulatedFields reports whether any generated method on this service
+// has auto-populated fields (which require `Foundation.UUID`).
+func (ann *serviceAnnotations) HasAutoPopulatedFields() bool {
+	return slices.ContainsFunc(ann.Methods, func(m *api.Method) bool {
+		return m.HasAutoPopulatedFields()
+	})
+}
+
 func (c *codec) annotateService(service *api.Service, model *modelAnnotations) (*serviceAnnotations, error) {
 	docLines, err := c.formatDocumentation(service.Documentation(), service.Scopes())
 	if err != nil {

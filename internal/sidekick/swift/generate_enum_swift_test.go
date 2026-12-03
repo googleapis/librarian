@@ -179,7 +179,11 @@ func TestGenerateEnum_DefaultDocComments(t *testing.T) {
 	}
 	contentStr := string(content)
 
-	want := `import Foundation
+	if strings.Contains(contentStr, "Foundation") {
+		t.Errorf("unexpected Foundation import in Kind.swift, got:\n%s", contentStr)
+	}
+
+	want := `// limitations under the License.
 
 /// - Note: Adding cases to this enumeration is not considered a breaking change.
 ///   Always include an ` + "`@unknown default:`" + ` case when switching over this type.
@@ -187,7 +191,7 @@ func TestGenerateEnum_DefaultDocComments(t *testing.T) {
 ///   expecting specific values to remain unparsed; future releases may promote
 ///   them to named cases.
 public enum Kind`
-	got := extractBlock(t, contentStr, "import Foundation", "public enum Kind")
+	got := extractBlock(t, contentStr, "// limitations under the License.", "public enum Kind")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}

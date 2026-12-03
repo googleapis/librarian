@@ -132,6 +132,11 @@ func (ann *messageAnnotations) MessageImports() []*dependencyImport {
 	return result
 }
 
+// HasImports reports whether the message file emits any import statements.
+func (ann *messageAnnotations) HasImports() bool {
+	return ann.HasData || len(ann.DependsOn) != 0
+}
+
 // IsGated returns true if this message is gated by some package traits.
 func (ann *messageAnnotations) IsGated() bool {
 	return len(ann.GatedBy) != 0

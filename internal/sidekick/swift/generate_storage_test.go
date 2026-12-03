@@ -209,6 +209,9 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 	if strings.Contains(protocolStr, "import GoogleAuth") {
 		t.Errorf("StorageControlProtocol.swift unexpectedly contains import GoogleAuth:\n%s", protocolStr)
 	}
+	if strings.Contains(protocolStr, "Foundation") {
+		t.Errorf("StorageControlProtocol.swift unexpectedly contains Foundation:\n%s", protocolStr)
+	}
 	if !strings.Contains(protocolStr, "func createBucket(request: CreateBucketRequest) async throws") {
 		t.Errorf("StorageControlProtocol.swift missing convenience overload without options:\n%s", protocolStr)
 	}
@@ -256,6 +259,9 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 	}
 	if strings.Contains(clientStr, "import GoogleAuth") {
 		t.Errorf("StorageControlClient.swift unexpectedly contains import GoogleAuth:\n%s", clientStr)
+	}
+	if !strings.Contains(clientStr, "// limitations under the License.\n\nimport Foundation\n@_spi(GoogleCloudInternal) public import GoogleGax") {
+		t.Errorf("StorageControlClient.swift missing import Foundation with leading blank line for auto-populated fields:\n%s", clientStr)
 	}
 	if !strings.Contains(clientStr, "private let storage: any Clients.StorageStub") ||
 		!strings.Contains(clientStr, "private let control: any Clients.StorageControlStub") {
@@ -379,5 +385,164 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 	controlRetryStr := string(controlRetryContent)
 	if strings.Contains(controlRetryStr, wantHook) {
 		t.Errorf("StorageControl+Retry.swift unexpectedly contains idempotency hook call %q:\n%s", wantHook, controlRetryStr)
+	}
+}
+
+func TestGenerateStorage_FoundationImportWithoutAutoPopulatedFields(t *testing.T) {
+	outDir := t.TempDir()
+
+	bucket := api.NewTestMessage("Bucket").WithPackage("google.storage.v2")
+	getBucketRequest := api.NewTestMessage("GetBucketRequest").WithPackage("google.storage.v2")
+	storageService := api.NewTestService("Storage").
+		WithPackage("google.storage.v2").
+		WithMethods(
+			api.NewTestMethod("GetBucket").
+				WithInput(getBucketRequest).
+				WithOutput(bucket).
+				WithPathInfo(nil),
+		)
+	storageModel := api.NewTestAPI([]*api.Message{bucket, getBucketRequest}, nil, []*api.Service{storageService}).
+		WithPackageName("google.storage.v2")
+	if err := api.CrossReference(storageModel); err != nil {
+		t.Fatal(err)
+	}
+
+	folder := api.NewTestMessage("Folder").WithPackage("google.storage.control.v2")
+	getFolderRequest := api.NewTestMessage("GetFolderRequest").WithPackage("google.storage.control.v2")
+	controlService := api.NewTestService("StorageControl").
+		WithPackage("google.storage.control.v2").
+		WithMethods(
+			api.NewTestMethod("GetFolder").
+				WithInput(getFolderRequest).
+				WithOutput(folder).
+				WithPathInfo(nil),
+		)
+	controlModel := api.NewTestAPI([]*api.Message{folder, getFolderRequest}, nil, []*api.Service{controlService}).
+		WithPackageName("google.storage.control.v2")
+	if err := api.CrossReference(controlModel); err != nil {
+		t.Fatal(err)
+	}
+
+	storageModule := &config.SwiftModule{
+		Output:     filepath.Join(outDir, "Storage"),
+		ModuleType: "grpc-client",
+		ModulePath: "StorageProtos",
+	}
+	controlModule := &config.SwiftModule{
+		Output:     filepath.Join(outDir, "Control"),
+		ModuleType: "grpc-client",
+		ModulePath: "StorageControlProtos",
+	}
+	swiftPkg := swiftConfig(t, []config.SwiftDependency{
+		{Name: "GoogleGax", RequiredByServices: true},
+	})
+	swiftPkg.PackageNameOverride = "GoogleCloudStorage"
+	swiftPkg.LibraryNameOverride = "GoogleCloudStorage"
+	library := &config.Library{
+		Name:          "google-cloud-storage",
+		CopyrightYear: "2026",
+		Swift:         swiftPkg,
+	}
+
+	if err := GenerateStorage(t.Context(), filepath.Join(outDir, "Control"), storageModel, storageModule, controlModel, controlModule, library); err != nil {
+		t.Fatal(err)
+	}
+
+	clientContent, err := os.ReadFile(filepath.Join(outDir, "Control", "StorageControlClient.swift"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(clientContent), "Foundation") {
+		t.Errorf("StorageControlClient.swift unexpectedly contains Foundation:\n%s", string(clientContent))
+	}
+	if !strings.Contains(string(clientContent), "// limitations under the License.\n\n@_spi(GoogleCloudInternal) public import GoogleGax") {
+		t.Errorf("StorageControlClient.swift missing blank line before imports:\n%s", string(clientContent))
+	}
+}
+
+func TestStorageAnnotations_HasAutoPopulatedFields(t *testing.T) {
+	annotateStorageModel := func(t *testing.T, svcName, pkg string, hasAuto, streaming bool) *api.API {
+		t.Helper()
+		requestID := api.NewTestField("request_id").WithType(api.TypezString).WithAutoPopulated()
+		req := api.NewTestMessage("Request").WithPackage(pkg).WithFields(requestID)
+		resp := api.NewTestMessage("Response").WithPackage(pkg)
+		method := api.NewTestMethod("Mutate").
+			WithInput(req).
+			WithOutput(resp).
+			WithVerb("POST").
+			WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v2").WithLiteral("mutate").Build())
+		if hasAuto {
+			method = method.WithAutoPopulated(requestID)
+		}
+		if streaming {
+			method = method.WithServerSideStreaming()
+		}
+		svc := api.NewTestService(svcName).WithPackage(pkg).WithMethods(method)
+		model := api.NewTestAPI([]*api.Message{req, resp}, nil, []*api.Service{svc}).WithPackageName(pkg)
+		if err := api.CrossReference(model); err != nil {
+			t.Fatal(err)
+		}
+		c := newTestCodec(t, model, nil)
+		if err := c.annotateModel(); err != nil {
+			t.Fatal(err)
+		}
+		return model
+	}
+
+	for _, test := range []struct {
+		name  string
+		build func(t *testing.T) *storageAnnotations
+		want  bool
+	}{
+		{
+			name:  "nil models",
+			build: func(*testing.T) *storageAnnotations { return &storageAnnotations{} },
+			want:  false,
+		},
+		{
+			name: "storage only auto-populated with nil control",
+			build: func(t *testing.T) *storageAnnotations {
+				return &storageAnnotations{
+					Storage: annotateStorageModel(t, "Storage", "google.storage.v2", true, false),
+				}
+			},
+			want: true,
+		},
+		{
+			name: "control only auto-populated with nil storage",
+			build: func(t *testing.T) *storageAnnotations {
+				return &storageAnnotations{
+					Control: annotateStorageModel(t, "StorageControl", "google.storage.control.v2", true, false),
+				}
+			},
+			want: true,
+		},
+		{
+			name: "neither service has auto-populated fields",
+			build: func(t *testing.T) *storageAnnotations {
+				return &storageAnnotations{
+					Storage: annotateStorageModel(t, "Storage", "google.storage.v2", false, false),
+					Control: annotateStorageModel(t, "StorageControl", "google.storage.control.v2", false, false),
+				}
+			},
+			want: false,
+		},
+		{
+			name: "skipped streaming method with auto-populated field",
+			build: func(t *testing.T) *storageAnnotations {
+				return &storageAnnotations{
+					Storage: annotateStorageModel(t, "Storage", "google.storage.v2", true, true),
+					Control: annotateStorageModel(t, "StorageControl", "google.storage.control.v2", false, false),
+				}
+			},
+			want: false,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ann := test.build(t)
+			if got := ann.HasAutoPopulatedFields(); got != test.want {
+				t.Errorf("HasAutoPopulatedFields() = %v, want %v", got, test.want)
+			}
+		})
 	}
 }

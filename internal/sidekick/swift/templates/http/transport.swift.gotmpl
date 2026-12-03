@@ -23,7 +23,9 @@ limitations under the License.
 {{- if .Codec.IsGated }}
 #if {{ .Codec.Name }}
 {{- end }}
+{{- if .Codec.Methods }}
 import Foundation
+{{- end }}
 {{- range .Codec.ServiceImports }}
 import {{ . }}
 {{- end }}

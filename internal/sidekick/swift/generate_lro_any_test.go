@@ -239,6 +239,9 @@ func TestGenerateLROAnyConverter(t *testing.T) {
 	if !strings.Contains(gotContent, "@_spi(GoogleCloudInternal) import GoogleWKTConvert") {
 		t.Errorf("expected generated LRO converter to import GoogleWKTConvert with @_spi(GoogleCloudInternal), got:\n%s", gotContent)
 	}
+	if strings.Contains(gotContent, "Foundation") {
+		t.Errorf("StorageControlLROAnyConverter.swift unexpectedly contains Foundation:\n%s", gotContent)
+	}
 
 	got := extractBlock(t, gotContent, "  internal static func fromProto(", "\n  }")
 	wantFromProto := `  internal static func fromProto(

@@ -33,6 +33,22 @@ type storageAnnotations struct {
 	BoilerPlate    []string
 }
 
+// HasAutoPopulatedFields reports whether any generated method on either the
+// Storage or StorageControl service has auto-populated fields.
+func (ann *storageAnnotations) HasAutoPopulatedFields() bool {
+	for _, model := range []*api.API{ann.Storage, ann.Control} {
+		if model == nil {
+			continue
+		}
+		for _, s := range model.Services() {
+			if sa, ok := s.Codec().(*serviceAnnotations); ok && sa.HasAutoPopulatedFields() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // GenerateStorage generates Swift code for the unified StorageControlClient.
 func GenerateStorage(
 	ctx context.Context,
