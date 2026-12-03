@@ -96,6 +96,7 @@ func (a *API) Filter(keep func(id string) bool) *API {
 		rubyPackage:         a.RubyPackage(),
 		phpNamespace:        a.PhpNamespace(),
 		csharpNamespace:     a.CsharpNamespace(),
+		goPackage:           a.GoPackage(),
 	}
 	for _, s := range services {
 		s.model = filtered

@@ -378,19 +378,25 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		fFQN := "." + f.GetPackage()
 		comments := fileComments[f]
 
-		if value, err := protobufUpdateFileOption(result.CsharpNamespace(), f.GetOptions().GetCsharpNamespace()); err == nil {
-			result.WithCsharpNamespace(value)
-		} else {
+		opts := f.GetOptions()
+		value, err := protobufUpdateFileOption(result.CsharpNamespace(), opts.GetCsharpNamespace())
+		if err != nil {
 			return nil, err
 		}
-		if value, err := protobufUpdateFileOption(result.PhpNamespace(), f.GetOptions().GetPhpNamespace()); err == nil {
-			result.WithPhpNamespace(value)
-		} else {
+		result.WithCsharpNamespace(value)
+		value, err = protobufUpdateFileOption(result.PhpNamespace(), opts.GetPhpNamespace())
+		if err != nil {
 			return nil, err
 		}
+		result.WithPhpNamespace(value)
+		value, err = protobufUpdateFileOption(result.GoPackage(), opts.GetGoPackage())
+		if err != nil {
+			return nil, err
+		}
+		result.WithGoPackage(value)
 		// TODO(https://github.com/googleapis/librarian/issues/7091) - also use protobufUpdateFileOption() for Ruby
 		if result.RubyPackage() == "" {
-			result.WithRubyPackage(f.GetOptions().GetRubyPackage())
+			result.WithRubyPackage(opts.GetRubyPackage())
 		}
 
 		// Messages
@@ -497,20 +503,30 @@ var descriptorpbToTypez = map[descriptorpb.FieldDescriptorProto_Type]api.Typez{
 
 // protobufUpdateFileOption validates an update of `current` to `got`.
 //
-// This returns an error if `current` != "" and `current` != got.
+// This returns an error if `current` and `got` are conflicting non-ignored values.
 func protobufUpdateFileOption(current, got string) (string, error) {
-	if current == "" {
+	if current == "" || current == got {
 		return got, nil
 	}
-	if current == got {
-		return got, nil
-	}
-	// The Well-Known Types have inconsistent annotations for C#. Just ignore
-	// the inconsistency, it is not a real problem.
-	if got == "" || strings.HasPrefix(got, "Google.Protobuf.") {
+	// The Well-Known Types and legacy genproto common packages split a single
+	// Protobuf package across multiple Go or C# packages. Prefer canonical
+	// package options regardless of file descriptor order.
+	if got == "" || isIgnoredFileOption(got) {
 		return current, nil
 	}
+	if isIgnoredFileOption(current) {
+		return got, nil
+	}
 	return "", fmt.Errorf("mismatched file option value, want=%s got=%s", current, got)
+}
+
+func isIgnoredFileOption(v string) bool {
+	return strings.HasPrefix(v, "Google.Protobuf.") ||
+		strings.HasPrefix(v, "google.golang.org/protobuf/") ||
+		strings.HasPrefix(v, "google.golang.org/genproto/googleapis/api/") ||
+		strings.HasPrefix(v, "google.golang.org/genproto/googleapis/api;") ||
+		strings.HasPrefix(v, "google.golang.org/genproto/googleapis/rpc/") ||
+		strings.HasPrefix(v, "google.golang.org/genproto/googleapis/type/")
 }
 
 func normalizeTypes(model *api.APIBuilder, in *descriptorpb.FieldDescriptorProto, isOneOf bool, fb *api.FieldBuilder) {

@@ -76,6 +76,7 @@ func TestAPI_Filter(t *testing.T) {
 		WithRubyPackage("Test::Api").
 		WithPhpNamespace("Test\\Api").
 		WithCsharpNamespace("Test.Api").
+		WithGoPackage("cloud.google.com/go/test/apiv1/testpb;testpb").
 		WithQuickstartService(s1).
 		WithResourceDefinitions(res)
 	model.SetAnnotations("orig-codec")
@@ -151,7 +152,8 @@ func TestAPI_Filter(t *testing.T) {
 		filtered.Revision() != model.Revision() ||
 		filtered.RubyPackage() != model.RubyPackage() ||
 		filtered.PhpNamespace() != model.PhpNamespace() ||
-		filtered.CsharpNamespace() != model.CsharpNamespace() {
+		filtered.CsharpNamespace() != model.CsharpNamespace() ||
+		filtered.GoPackage() != model.GoPackage() {
 		t.Errorf("API metadata was not preserved: got %+v", filtered)
 	}
 }

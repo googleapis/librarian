@@ -133,6 +133,12 @@ func (a *API) WithRubyPackage(name string) *API {
 	return a
 }
 
+// WithGoPackage changes the GoPackage of an API instance.
+func (a *API) WithGoPackage(name string) *API {
+	a.goPackage = name
+	return a
+}
+
 // WithResourceDefinitions sets the resource definitions on an API instance.
 func (a *API) WithResourceDefinitions(resources ...*Resource) *API {
 	a.resourceDefinitions = resources

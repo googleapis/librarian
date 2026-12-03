@@ -18,9 +18,11 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/googleapis/librarian/internal/serviceconfig"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/sidekick/api/apitest"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/pluginpb"
 )
 
 func TestProtobuf_FileOptions(t *testing.T) {
@@ -38,10 +40,127 @@ func TestProtobuf_FileOptions(t *testing.T) {
 		WithName("testdata").
 		WithTitle("A test-only API").
 		WithCsharpNamespace("Google.Cloud.TestData.V1").
+		WithGoPackage("cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb").
 		WithPhpNamespace("Google\\Cloud\\TestData\\V1").
 		WithRubyPackage("Google::Cloud::TestData::V1")
-	if diff := cmp.Diff(want, got, cmpopts.IgnoreUnexported(api.API{})); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestProtobuf_FileOptionsFromRequest(t *testing.T) {
+	serviceConfig := &serviceconfig.Service{
+		Name:  "testdata.googleapis.com",
+		Title: "A test-only API",
+	}
+	for _, test := range []struct {
+		name  string
+		files []*descriptorpb.FileDescriptorProto
+	}{
+		{
+			name: "single file",
+			files: []*descriptorpb.FileDescriptorProto{
+				{
+					Name:    new("file_options.proto"),
+					Package: new("testdata"),
+					Syntax:  new("proto3"),
+					Options: &descriptorpb.FileOptions{
+						CsharpNamespace: new("Google.Cloud.TestData.V1"),
+						GoPackage:       new("cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb"),
+						PhpNamespace:    new("Google\\Cloud\\TestData\\V1"),
+						RubyPackage:     new("Google::Cloud::TestData::V1"),
+					},
+				},
+			},
+		},
+		{
+			name: "multi-file ignored prefix before canonical",
+			files: []*descriptorpb.FileDescriptorProto{
+				{
+					Name:    new("ignored.proto"),
+					Package: new("testdata"),
+					Syntax:  new("proto3"),
+					Options: &descriptorpb.FileOptions{
+						CsharpNamespace: new("Google.Protobuf.WellKnownTypes"),
+						GoPackage:       new("google.golang.org/genproto/googleapis/api/annotations;annotations"),
+						PhpNamespace:    new("Google\\Cloud\\TestData\\V1"),
+						RubyPackage:     new("Google::Cloud::TestData::V1"),
+					},
+				},
+				{
+					Name:    new("canonical.proto"),
+					Package: new("testdata"),
+					Syntax:  new("proto3"),
+					Options: &descriptorpb.FileOptions{
+						CsharpNamespace: new("Google.Cloud.TestData.V1"),
+						GoPackage:       new("cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb"),
+						PhpNamespace:    new("Google\\Cloud\\TestData\\V1"),
+						RubyPackage:     new("Google::Cloud::TestData::V1"),
+					},
+				},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var fileNames []string
+			for _, f := range test.files {
+				fileNames = append(fileNames, f.GetName())
+			}
+			req := &pluginpb.CodeGeneratorRequest{
+				FileToGenerate:        fileNames,
+				SourceFileDescriptors: test.files,
+				ProtoFile:             test.files,
+			}
+			got, err := makeAPIForProtobuf(serviceConfig, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := api.NewTestAPI(nil, nil, nil).
+				WithName("testdata").
+				WithTitle("A test-only API").
+				WithCsharpNamespace("Google.Cloud.TestData.V1").
+				WithGoPackage("cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb").
+				WithPhpNamespace("Google\\Cloud\\TestData\\V1").
+				WithRubyPackage("Google::Cloud::TestData::V1")
+			if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestProtobuf_InconsistentFileOptionsFromRequest(t *testing.T) {
+	serviceConfig := &serviceconfig.Service{
+		Name:  "testdata.googleapis.com",
+		Title: "A test-only API",
+	}
+	base := &descriptorpb.FileDescriptorProto{
+		Name:    new("file_options.proto"),
+		Package: new("testdata"),
+		Syntax:  new("proto3"),
+		Options: &descriptorpb.FileOptions{
+			CsharpNamespace: new("Google.Cloud.TestData.V1"),
+			GoPackage:       new("cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb"),
+			PhpNamespace:    new("Google\\Cloud\\TestData\\V1"),
+		},
+	}
+	badGo := &descriptorpb.FileDescriptorProto{
+		Name:    new("file_options_bad_go.proto"),
+		Package: new("testdata"),
+		Syntax:  new("proto3"),
+		Options: &descriptorpb.FileOptions{
+			CsharpNamespace: new("Google.Cloud.TestData.V1"),
+			GoPackage:       new("cloud.google.com/go/other/apiv1/otherpb;otherpb"),
+			PhpNamespace:    new("Google\\Cloud\\TestData\\V1"),
+		},
+	}
+	req := &pluginpb.CodeGeneratorRequest{
+		FileToGenerate:        []string{"file_options.proto", "file_options_bad_go.proto"},
+		SourceFileDescriptors: []*descriptorpb.FileDescriptorProto{base, badGo},
+		ProtoFile:             []*descriptorpb.FileDescriptorProto{base, badGo},
+	}
+	if model, err := makeAPIForProtobuf(serviceConfig, req); err == nil {
+		t.Errorf("makeAPIForProtobuf() error = nil, got = %+v", model)
 	}
 }
 
@@ -59,6 +178,10 @@ func TestProtobuf_InconsistentFileOptions(t *testing.T) {
 		{
 			name:      "PHP",
 			filenames: []string{"file_options.proto", "file_options_bad_php.proto"},
+		},
+		{
+			name:      "Go",
+			filenames: []string{"file_options.proto", "file_options_bad_go.proto"},
 		},
 		// TODO(https://github.com/googleapis/librarian/issues/7091) - enable this
 		// {
@@ -86,9 +209,132 @@ func TestProtobuf_UpdateFileOption(t *testing.T) {
 		update  string
 		want    string
 	}{
-		{"initial", "", "Value", "Value"},
-		{"no update", "Value", "", "Value"},
-		{"matches", "Value", "Value", "Value"},
+		{
+			name:    "initial",
+			current: "",
+			update:  "Value",
+			want:    "Value",
+		},
+		{
+			name:    "no update",
+			current: "Value",
+			update:  "",
+			want:    "Value",
+		},
+		{
+			name:    "matches",
+			current: "Value",
+			update:  "Value",
+			want:    "Value",
+		},
+		{
+			name:    "canonical followed by Google.Protobuf",
+			current: "Google.Cloud.TestData.V1",
+			update:  "Google.Protobuf.WellKnownTypes",
+			want:    "Google.Cloud.TestData.V1",
+		},
+		{
+			name:    "Google.Protobuf followed by canonical",
+			current: "Google.Protobuf.WellKnownTypes",
+			update:  "Google.Cloud.TestData.V1",
+			want:    "Google.Cloud.TestData.V1",
+		},
+		{
+			name:    "canonical followed by google.golang.org/protobuf",
+			current: "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			update:  "google.golang.org/protobuf/types/known/emptypb",
+			want:    "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "google.golang.org/protobuf followed by canonical",
+			current: "google.golang.org/protobuf/types/known/emptypb",
+			update:  "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			want:    "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "canonical followed by genproto api/",
+			current: "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			update:  "google.golang.org/genproto/googleapis/api/annotations;annotations",
+			want:    "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "genproto api/ followed by canonical",
+			current: "google.golang.org/genproto/googleapis/api/annotations;annotations",
+			update:  "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			want:    "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "canonical followed by genproto api;",
+			current: "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			update:  "google.golang.org/genproto/googleapis/api;api",
+			want:    "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "genproto api; followed by canonical",
+			current: "google.golang.org/genproto/googleapis/api;api",
+			update:  "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			want:    "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "canonical followed by genproto rpc/",
+			current: "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			update:  "google.golang.org/genproto/googleapis/rpc/status;status",
+			want:    "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "genproto rpc/ followed by canonical",
+			current: "google.golang.org/genproto/googleapis/rpc/status;status",
+			update:  "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			want:    "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "canonical followed by genproto type/",
+			current: "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			update:  "google.golang.org/genproto/googleapis/type/money;money",
+			want:    "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "genproto type/ followed by canonical",
+			current: "google.golang.org/genproto/googleapis/type/money;money",
+			update:  "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			want:    "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "empty current with Google.Protobuf preserves ignored",
+			current: "",
+			update:  "Google.Protobuf.WellKnownTypes",
+			want:    "Google.Protobuf.WellKnownTypes",
+		},
+		{
+			name:    "empty current with google.golang.org/protobuf preserves ignored",
+			current: "",
+			update:  "google.golang.org/protobuf/types/known/emptypb",
+			want:    "google.golang.org/protobuf/types/known/emptypb",
+		},
+		{
+			name:    "empty current with genproto preserves genproto",
+			current: "",
+			update:  "google.golang.org/genproto/googleapis/type/money;money",
+			want:    "google.golang.org/genproto/googleapis/type/money;money",
+		},
+		{
+			name:    "two distinct Google.Protobuf values keep current",
+			current: "Google.Protobuf.WellKnownTypes",
+			update:  "Google.Protobuf.Collections",
+			want:    "Google.Protobuf.WellKnownTypes",
+		},
+		{
+			name:    "two distinct google.golang.org/protobuf values keep current",
+			current: "google.golang.org/protobuf/types/known/emptypb",
+			update:  "google.golang.org/protobuf/types/known/timestamppb",
+			want:    "google.golang.org/protobuf/types/known/emptypb",
+		},
+		{
+			name:    "two distinct genproto values keep current",
+			current: "google.golang.org/genproto/googleapis/type/money;money",
+			update:  "google.golang.org/genproto/googleapis/type/latlng;latlng",
+			want:    "google.golang.org/genproto/googleapis/type/money;money",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := protobufUpdateFileOption(test.current, test.update)
@@ -103,8 +349,62 @@ func TestProtobuf_UpdateFileOption(t *testing.T) {
 }
 
 func TestProtobuf_UpdateFileOptionError(t *testing.T) {
-	got, err := protobufUpdateFileOption("Value", "InconsistentValue")
-	if err == nil {
-		t.Errorf("expected an error, got=%s", got)
+	for _, test := range []struct {
+		name    string
+		current string
+		update  string
+	}{
+		{
+			name:    "mismatched values",
+			current: "Value",
+			update:  "InconsistentValue",
+		},
+		{
+			name:    "conflicting canonical go packages",
+			current: "cloud.google.com/go/foo/apiv1/foopb;foopb",
+			update:  "cloud.google.com/go/bar/apiv1/barpb;barpb",
+		},
+		{
+			name:    "non-prefix google.golang.org/protobuf substring in update is not ignored",
+			current: "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			update:  "example.com/google.golang.org/protobuf/foo",
+		},
+		{
+			name:    "non-prefix google.golang.org/protobuf substring in current is not ignored",
+			current: "example.com/google.golang.org/protobuf/foo",
+			update:  "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+		},
+		{
+			name:    "non-prefix genproto substring is not ignored",
+			current: "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb",
+			update:  "example.com/google.golang.org/genproto/googleapis/foo",
+		},
+		{
+			name:    "non-prefix Google.Protobuf substring is not ignored",
+			current: "Google.Cloud.TestData.V1",
+			update:  "Custom.Google.Protobuf.Type",
+		},
+		{
+			name:    "single-package genproto API followed by canonical is not ignored",
+			current: "google.golang.org/genproto/googleapis/cloud/audit;audit",
+			update:  "cloud.google.com/go/audit/apiv1/auditpb;auditpb",
+		},
+		{
+			name:    "canonical followed by single-package genproto API is not ignored",
+			current: "cloud.google.com/go/audit/apiv1/auditpb;auditpb",
+			update:  "google.golang.org/genproto/googleapis/cloud/audit;audit",
+		},
+		{
+			name:    "conflicting single-package genproto APIs",
+			current: "google.golang.org/genproto/googleapis/ads/admob/v1;admob",
+			update:  "google.golang.org/genproto/googleapis/ads/googleads/v1;googleads",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, gotErr := protobufUpdateFileOption(test.current, test.update)
+			if gotErr == nil {
+				t.Errorf("protobufUpdateFileOption(%q, %q) = %q, want error", test.current, test.update, got)
+			}
+		})
 	}
 }
