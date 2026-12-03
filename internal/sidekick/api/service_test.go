@@ -125,3 +125,14 @@ func TestService_Clone(t *testing.T) {
 		t.Errorf("cloned QuickstartMethod should point to the corresponding cloned method")
 	}
 }
+
+func TestServiceSetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
+	s := NewServiceBuilder().Build()
+	s.SetAnnotations("first")
+	defer func() {
+		if r := recover(); r == nil {
+			t.Errorf("expected panic when calling SetAnnotations a second time, got none")
+		}
+	}()
+	s.SetAnnotations("second")
+}

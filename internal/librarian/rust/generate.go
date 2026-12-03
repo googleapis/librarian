@@ -88,8 +88,15 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 	if err := sidekickrust.Generate(ctx, model, library.Output, modelConfig); err != nil {
 		return err
 	}
-	if rootTypeIDs := sidekickrust.GrpcRootTypeIDs(model); len(rootTypeIDs) > 0 {
-		if err := generateProstHybrid(ctx, model, rootTypeIDs, library, library.Output, modelConfig); err != nil {
+	if rootTypeIDs := sidekickrust.GrpcRootTypeIDs(model); len(rootTypeIDs) > 0 && library.Rust != nil && library.Rust.TemplateOverride == "" {
+		// Re-parse a fresh unannotated model because filterModelToTypes shares
+		// Message/Enum pointers with model, and generateProstHybrid annotates
+		// them with prost-path set.
+		hybridBase, err := parser.CreateModel(modelConfig)
+		if err != nil {
+			return err
+		}
+		if err := generateProstHybrid(ctx, hybridBase, rootTypeIDs, library, library.Output, modelConfig); err != nil {
 			return err
 		}
 	}
