@@ -88,7 +88,7 @@ func paginationRequestInfo(request *Message) *Field {
 }
 
 func paginationRequestPageSize(request *Message) *Field {
-	for _, field := range request.fields {
+	for _, field := range request.Fields() {
 		// Some legacy services (e.g. sqladmin.googleapis.com)
 		// predate AIP-4233 and use `maxResults` instead of
 		// `pageSize` for the field name.
@@ -117,7 +117,7 @@ func isPaginationMaxResultsType(field *Field) bool {
 }
 
 func paginationRequestToken(request *Message) *Field {
-	for _, field := range request.fields {
+	for _, field := range request.Fields() {
 		if field.JSONName() == pageToken && field.Typez() == TypezString {
 			return field
 		}
@@ -141,18 +141,19 @@ func paginationResponseInfo(overrides []PaginationOverride, methodID string, res
 }
 
 func paginationResponseItem(overrides []PaginationOverride, methodID string, response *Message) *Field {
+	fields := response.Fields()
 	idx := slices.IndexFunc(overrides, func(o PaginationOverride) bool { return o.ID == methodID })
 	if idx != -1 {
 		overrideName := overrides[idx].ItemField
-		fieldIdx := slices.IndexFunc(response.fields, func(f *Field) bool { return f.Name() == overrideName })
+		fieldIdx := slices.IndexFunc(fields, func(f *Field) bool { return f.Name() == overrideName })
 		if fieldIdx == -1 {
 			return nil
 		}
-		return response.fields[fieldIdx]
+		return fields[fieldIdx]
 	}
 
 	var mapItems *Field
-	for _, field := range response.fields {
+	for _, field := range fields {
 		if field.Map() && mapItems == nil {
 			mapItems = field
 		}
@@ -164,7 +165,7 @@ func paginationResponseItem(overrides []PaginationOverride, methodID string, res
 }
 
 func paginationResponseNextPageToken(response *Message) *Field {
-	for _, field := range response.fields {
+	for _, field := range response.Fields() {
 		if field.JSONName() == nextPageToken && field.Typez() == TypezString {
 			return field
 		}

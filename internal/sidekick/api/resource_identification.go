@@ -224,7 +224,7 @@ func identifyExplicitTarget(method *Method, binding *PathBinding) (*TargetResour
 // findField traverses the (nested) message structure to find a field by its field path.
 func findField(msg *Message, path []string) (*Field, error) {
 	if len(path) == 0 {
-		return nil, fmt.Errorf("consistency error: empty field path in msg: %s", msg.id)
+		return nil, fmt.Errorf("consistency error: empty field path in msg: %s", msg.ID())
 	}
 
 	current := msg
