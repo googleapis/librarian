@@ -15,11 +15,16 @@
 package golang
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,7 +34,22 @@ import (
 	"github.com/googleapis/librarian/internal/config"
 )
 
+var (
+	fakeGoDir    string
+	getFakeGoDir = sync.OnceValues(initFakeGoDir)
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if fakeGoDir != "" {
+		_ = os.RemoveAll(fakeGoDir)
+	}
+	os.Exit(code)
+}
+
 func TestInstall_Error(t *testing.T) {
+	stubDir := buildFakeGoBinary(t)
+	basePath := stubDir + string(filepath.ListSeparator) + os.Getenv(envPath)
 	for _, test := range []struct {
 		name    string
 		tools   *config.Tools
@@ -236,10 +256,19 @@ func TestInstall_Error(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			binDir := t.TempDir()
+			installLog := filepath.Join(t.TempDir(), "install.log")
 			t.Setenv(cache.EnvLibrarianBin, binDir)
+			// Fail go env GOVERSION to verify validation completes before spawning go.
+			t.Setenv("FAKE_GOVERSION_FAIL", "1")
+			t.Setenv("FAKE_INSTALL_LOG", installLog)
+			t.Setenv(envPath, basePath)
+
 			gotErr := Install(t.Context(), test.tools)
 			if !errors.Is(gotErr, test.wantErr) {
 				t.Fatalf("Install() error = %v, want %v", gotErr, test.wantErr)
+			}
+			if _, err := os.Stat(installLog); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("expected no go install invocations, got stat err = %v", err)
 			}
 			if _, err := os.Stat(filepath.Join(binDir, toolsDir)); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("expected no tools directory created, got stat err = %v", err)
@@ -248,14 +277,63 @@ func TestInstall_Error(t *testing.T) {
 	}
 }
 
-func TestInstallGoTools_RetrySucceeds(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("skipping shell script stub test on Windows")
-	}
+func TestInstall_GoEnvError(t *testing.T) {
+	stubDir := buildFakeGoBinary(t)
+	installLog := filepath.Join(t.TempDir(), "install.log")
 	t.Setenv(cache.EnvLibrarianBin, t.TempDir())
-	stubDir := t.TempDir()
+	t.Setenv("FAKE_GOVERSION_FAIL", "1")
+	t.Setenv("FAKE_INSTALL_LOG", installLog)
+	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
+
+	tools := &config.Tools{
+		Go: []*config.GoTool{
+			{Name: "google.golang.org/protobuf/cmd/protoc-gen-go", Version: "v1.36.11"},
+		},
+	}
+	gotErr := Install(t.Context(), tools)
+	if _, ok := errors.AsType[*exec.ExitError](gotErr); !ok {
+		t.Fatalf("Install() error = %v, want *exec.ExitError", gotErr)
+	}
+	if _, err := os.Stat(installLog); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("expected no go install invocations, got stat err = %v", err)
+	}
+}
+
+func TestInstall_ContextCanceled(t *testing.T) {
+	stubDir := buildFakeGoBinary(t)
+	installLog := filepath.Join(t.TempDir(), "install.log")
+	t.Setenv(cache.EnvLibrarianBin, t.TempDir())
+	t.Setenv("FAKE_GOVERSION", "go1.26.1")
+	t.Setenv("FAKE_INSTALL_LOG", installLog)
+	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	tools := &config.Tools{
+		Go: []*config.GoTool{
+			{Name: "google.golang.org/protobuf/cmd/protoc-gen-go", Version: "v1.36.11"},
+		},
+	}
+	gotErr := Install(ctx, tools)
+	if !errors.Is(gotErr, context.Canceled) {
+		t.Fatalf("Install() error = %v, want %v", gotErr, context.Canceled)
+	}
+	if _, err := os.Stat(installLog); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("expected no go install invocations, got stat err = %v", err)
+	}
+}
+
+func TestInstallGoTools_RetrySucceeds(t *testing.T) {
+	binDir := t.TempDir()
+	t.Setenv(cache.EnvLibrarianBin, binDir)
+	stubDir := buildFakeGoBinary(t)
 	attemptsFile := filepath.Join(t.TempDir(), "attempts.txt")
-	createFlakyStubExecutable(t, filepath.Join(stubDir, command.Go), attemptsFile, 3)
+	goVersionLog := filepath.Join(t.TempDir(), "goversion.log")
+	t.Setenv("FAKE_GOVERSION", "go1.26.1")
+	t.Setenv("FAKE_GOVERSION_LOG", goVersionLog)
+	t.Setenv("FAKE_ATTEMPTS_FILE", attemptsFile)
+	t.Setenv("FAKE_SUCCEED_ATTEMPT", "3")
 	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
 
 	goTools := []*config.GoTool{
@@ -264,21 +342,29 @@ func TestInstallGoTools_RetrySucceeds(t *testing.T) {
 	if err := installGoTools(t.Context(), goTools, time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
-	got := countLines(t, attemptsFile)
-	want := 3
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
+	if diff := cmp.Diff(3, countLines(t, attemptsFile)); diff != "" {
+		t.Errorf("attempts mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(1, countLines(t, goVersionLog)); diff != "" {
+		t.Errorf("go env GOVERSION count mismatch (-want +got):\n%s", diff)
+	}
+	binName := "goimports"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	wantBin := filepath.Join(binDir, toolsDir, "go1.26.1", binName)
+	if _, err := os.Stat(wantBin); err != nil {
+		t.Errorf("expected installed binary at %s: %v", wantBin, err)
 	}
 }
 
 func TestInstallGoTools_RetryExhausted(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("skipping shell script stub test on Windows")
-	}
 	t.Setenv(cache.EnvLibrarianBin, t.TempDir())
-	stubDir := t.TempDir()
+	stubDir := buildFakeGoBinary(t)
 	attemptsFile := filepath.Join(t.TempDir(), "attempts.txt")
-	createFlakyStubExecutable(t, filepath.Join(stubDir, command.Go), attemptsFile, 10)
+	t.Setenv("FAKE_GOVERSION", "go1.26.1")
+	t.Setenv("FAKE_ATTEMPTS_FILE", attemptsFile)
+	t.Setenv("FAKE_SUCCEED_ATTEMPT", "10")
 	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
 
 	goTools := []*config.GoTool{
@@ -297,6 +383,11 @@ func TestInstallGoTools_RetryExhausted(t *testing.T) {
 func TestInstall_Success(t *testing.T) {
 	installDir := t.TempDir()
 	t.Setenv(cache.EnvLibrarianBin, installDir)
+	goVersionOut, err := command.Output(t.Context(), command.Go, "env", "GOVERSION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	goVersion := strings.TrimSpace(goVersionOut)
 	tools := &config.Tools{
 		Go: []*config.GoTool{
 			{Name: "github.com/googleapis/gapic-generator-go/cmd/protoc-gen-go_gapic", Version: "v0.58.0"},
@@ -319,11 +410,123 @@ func TestInstall_Success(t *testing.T) {
 		"protoc-gen-go",
 	} {
 		t.Run(tool, func(t *testing.T) {
-			path := filepath.Join(installDir, toolsDir, tool+suffix)
+			path := filepath.Join(installDir, toolsDir, goVersion, tool+suffix)
 			if _, err := os.Stat(path); err != nil {
 				t.Error(err)
 			}
 		})
+	}
+}
+
+func TestInstall_ToolchainKeyed(t *testing.T) {
+	stubDir := buildFakeGoBinary(t)
+	binDir := t.TempDir()
+	t.Setenv(cache.EnvLibrarianBin, binDir)
+	// Ambient GOTOOLCHAIN and GOBIN must be overridden by installGoTools.
+	t.Setenv(envGoToolchain, "auto")
+	t.Setenv(envGoBin, filepath.Join(t.TempDir(), "ambient-gobin"))
+	tmpDir := t.TempDir()
+	goVersionLog := filepath.Join(tmpDir, "goversion.log")
+	installLog := filepath.Join(tmpDir, "install.log")
+	pathLog := filepath.Join(tmpDir, "path.log")
+	t.Setenv("FAKE_GOVERSION_LOG", goVersionLog)
+	t.Setenv("FAKE_INSTALL_LOG", installLog)
+	t.Setenv("FAKE_INSTALL_PATH_LOG", pathLog)
+	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
+
+	tools := &config.Tools{
+		Go: []*config.GoTool{
+			{Name: "google.golang.org/protobuf/cmd/protoc-gen-go", Version: "v1.36.11"},
+			{Name: "golang.org/x/tools/cmd/goimports", Version: "v0.44.0"},
+		},
+	}
+
+	suffix := ""
+	if runtime.GOOS == "windows" {
+		suffix = ".exe"
+	}
+
+	cases := []struct {
+		goVersion string
+		cacheKey  string
+		toolchain string
+	}{
+		{
+			goVersion: "go1.26.1",
+			cacheKey:  "go1.26.1",
+			toolchain: "go1.26.1",
+		},
+		{
+			goVersion: "go1.27.3",
+			cacheKey:  "go1.27.3",
+			toolchain: "go1.27.3",
+		},
+		{
+			goVersion: "go1.26.1-X:boringcrypto",
+			cacheKey:  "go1.26.1-X_boringcrypto",
+			toolchain: "local",
+		},
+		{
+			goVersion: "go1.26.1 X:boringcrypto",
+			cacheKey:  "go1.26.1-X_boringcrypto",
+			toolchain: "local",
+		},
+		{
+			goVersion: "devel go1.27-abc123 Thu Dec 3 12:00:00 2026 +0000",
+			cacheKey:  "devel-b72d12ce9f213162",
+			toolchain: "local",
+		},
+	}
+
+	var wantLines []string
+	for _, c := range cases {
+		t.Setenv("FAKE_GOVERSION", c.goVersion)
+		if err := Install(t.Context(), tools); err != nil {
+			t.Fatal(err)
+		}
+		targetDir := filepath.Join(binDir, toolsDir, c.cacheKey)
+		for _, binName := range []string{"protoc-gen-go", "goimports"} {
+			wantBin := filepath.Join(targetDir, binName+suffix)
+			if _, err := os.Stat(wantBin); err != nil {
+				t.Errorf("expected installed binary for %s at %s: %v", c.goVersion, wantBin, err)
+			}
+		}
+		wantLines = append(wantLines,
+			targetDir+"|"+c.toolchain+"|google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11",
+			targetDir+"|"+c.toolchain+"|golang.org/x/tools/cmd/goimports@v0.44.0",
+		)
+	}
+
+	// Verify the earlier toolchain's binary was not overwritten or removed.
+	prevBin := filepath.Join(binDir, toolsDir, "go1.26.1", "protoc-gen-go"+suffix)
+	if _, err := os.Stat(prevBin); err != nil {
+		t.Errorf("expected previous toolchain binary to remain at %s: %v", prevBin, err)
+	}
+
+	if diff := cmp.Diff(len(cases), countLines(t, goVersionLog)); diff != "" {
+		t.Errorf("go env GOVERSION call count mismatch (-want +got):\n%s", diff)
+	}
+
+	rawLog, err := os.ReadFile(installLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotLines := strings.Split(strings.TrimSpace(string(rawLog)), "\n")
+	if diff := cmp.Diff(wantLines, gotLines); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+
+	rawPaths, err := os.ReadFile(pathLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	toolsRoot := filepath.Join(binDir, toolsDir)
+	for loggedPath := range strings.SplitSeq(strings.TrimSpace(string(rawPaths)), "\n") {
+		if slices.ContainsFunc(filepath.SplitList(loggedPath), func(entry string) bool {
+			return strings.HasPrefix(entry, toolsRoot)
+		}) {
+			t.Errorf("go install PATH unexpectedly contains tools dir %s: %s", toolsRoot, loggedPath)
+		}
 	}
 }
 
@@ -357,4 +560,245 @@ func TestGetInstallDir(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestToolchainInstallDir(t *testing.T) {
+	stubDir := buildFakeGoBinary(t)
+	basePath := stubDir + string(filepath.ListSeparator) + os.Getenv(envPath)
+	for _, test := range []struct {
+		name      string
+		goVersion string
+		wantDir   string
+	}{
+		{
+			name:      "standard release",
+			goVersion: "go1.26.1",
+			wantDir:   "go1.26.1",
+		},
+		{
+			name:      "release candidate",
+			goVersion: "go1.27rc1",
+			wantDir:   "go1.27rc1",
+		},
+		{
+			name:      "GOEXPERIMENT with hyphen",
+			goVersion: "go1.26.1-X:boringcrypto",
+			wantDir:   "go1.26.1-X_boringcrypto",
+		},
+		{
+			name:      "GOEXPERIMENT with space",
+			goVersion: "go1.26.1 X:boringcrypto",
+			wantDir:   "go1.26.1-X_boringcrypto",
+		},
+		{
+			name:      "devel build",
+			goVersion: "devel go1.27-abc123 Thu Dec 3 12:00:00 2026 +0000",
+			wantDir:   "devel-b72d12ce9f213162",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			binDir := t.TempDir()
+			t.Setenv(cache.EnvLibrarianBin, binDir)
+			t.Setenv("FAKE_GOVERSION", test.goVersion)
+			t.Setenv(envPath, basePath)
+
+			got, err := ToolchainInstallDir(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := filepath.Join(binDir, toolsDir, test.wantDir)
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestToolchainInstallDir_Error(t *testing.T) {
+	stubDir := buildFakeGoBinary(t)
+	basePath := stubDir + string(filepath.ListSeparator) + os.Getenv(envPath)
+	for _, test := range []struct {
+		name      string
+		goVersion string
+		wantErr   error
+	}{
+		{
+			name:      "empty GOVERSION",
+			goVersion: "",
+			wantErr:   errEmptyGoVersion,
+		},
+		{
+			name:      "dot segment",
+			goVersion: ".",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "parent traversal",
+			goVersion: "..",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "three dots",
+			goVersion: "...",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "relative traversal",
+			goVersion: "../outside",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "forward slash subpath",
+			goVersion: "go1.26/sub",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "backslash subpath",
+			goVersion: `go1.26\sub`,
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "absolute path",
+			goVersion: "/tmp/evil",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "drive or colon",
+			goVersion: "C:evil",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "embedded whitespace",
+			goVersion: "go1.26 1",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "GOTOOLCHAIN auto directive",
+			goVersion: "auto",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "GOTOOLCHAIN path directive",
+			goVersion: "path",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "GOTOOLCHAIN local directive",
+			goVersion: "local",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "GOTOOLCHAIN plus auto suffix",
+			goVersion: "go1.26.1+auto",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "GOTOOLCHAIN plus path suffix",
+			goVersion: "go1.26.1+path",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "trailing dot",
+			goVersion: "go1.26.1.",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "semicolon path separator",
+			goVersion: "go1.26.1;evil",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "escape char in version",
+			goVersion: "go1.26.1\x1b",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "slash in GOEXPERIMENT",
+			goVersion: "go1.26.1-X:bad/exp",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "bare devel",
+			goVersion: "devel",
+			wantErr:   errInvalidGoVersion,
+		},
+		{
+			name:      "escape char in devel",
+			goVersion: "devel go1.27\x1b",
+			wantErr:   errInvalidGoVersion,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(cache.EnvLibrarianBin, t.TempDir())
+			t.Setenv("FAKE_GOVERSION", test.goVersion)
+			t.Setenv(envPath, basePath)
+
+			_, gotErr := ToolchainInstallDir(t.Context())
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("ToolchainInstallDir() error = %v, want %v", gotErr, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestParseToolchainVersion_Error(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		goVersion string
+	}{
+		{
+			name:      "NUL byte in version",
+			goVersion: "go1.26.1\x00",
+		},
+		{
+			name:      "NUL byte in devel",
+			goVersion: "devel go1.27\x00",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, _, gotErr := parseToolchainVersion(test.goVersion)
+			if !errors.Is(gotErr, errInvalidGoVersion) {
+				t.Errorf("parseToolchainVersion(%q) error = %v, want %v", test.goVersion, gotErr, errInvalidGoVersion)
+			}
+		})
+	}
+}
+
+func TestToolchainInstallDir_GoEnvError(t *testing.T) {
+	stubDir := buildFakeGoBinary(t)
+	t.Setenv(cache.EnvLibrarianBin, t.TempDir())
+	t.Setenv("FAKE_GOVERSION_FAIL", "1")
+	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
+
+	_, gotErr := ToolchainInstallDir(t.Context())
+	if _, ok := errors.AsType[*exec.ExitError](gotErr); !ok {
+		t.Errorf("ToolchainInstallDir() error = %v, want *exec.ExitError", gotErr)
+	}
+}
+
+func buildFakeGoBinary(t *testing.T) string {
+	t.Helper()
+	dir, err := getFakeGoDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func initFakeGoDir() (string, error) {
+	dir, err := os.MkdirTemp("", "librarian-fakego-*")
+	if err != nil {
+		return "", err
+	}
+	fakeGoDir = dir
+	outName := command.Go
+	if runtime.GOOS == "windows" {
+		outName += ".exe"
+	}
+	outPath := filepath.Join(dir, outName)
+	srcPath := filepath.Join("testdata", "fakego", "main.go")
+	if err := command.Run(context.Background(), command.Go, "build", "-o", outPath, srcPath); err != nil {
+		return "", err
+	}
+	return dir, nil
 }

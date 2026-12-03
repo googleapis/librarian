@@ -35,7 +35,7 @@ const (
 // runProtoc runs the protoc command with the given environment variable and arguments.
 func runProtoc(ctx context.Context, pc *config.Protoc, args ...string) error {
 	// Ensure that the toolchain environment variables are set before calling protoc.
-	env, err := toolsEnv()
+	env, err := toolsEnv(ctx)
 	if err != nil {
 		return err
 	}
@@ -49,15 +49,15 @@ func runWithEnv(ctx context.Context, env map[string]string, cmd string, args ...
 
 // runInDirWithEnv runs a command in the given directory with the given environment.
 func runInDirWithEnv(ctx context.Context, dir string, env map[string]string, cmd string, args ...string) error {
-	mergedEnv, err := mergeToolsEnv(env)
+	mergedEnv, err := mergeToolsEnv(ctx, env)
 	if err != nil {
 		return err
 	}
 	return command.RunInDirWithEnv(ctx, dir, mergedEnv, cmd, args...)
 }
 
-func mergeToolsEnv(env map[string]string) (map[string]string, error) {
-	additionalEnv, err := toolsEnv()
+func mergeToolsEnv(ctx context.Context, env map[string]string) (map[string]string, error) {
+	additionalEnv, err := toolsEnv(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func runInDirWithEnvRetry(ctx context.Context, dir string, env map[string]string
 // given environment, retrying up to maxRetryAttempts times starting with
 // initialBackoff on failure.
 func runInDirWithEnvAndBackoff(ctx context.Context, dir string, env map[string]string, initialBackoff time.Duration, cmd string, args ...string) error {
-	mergedEnv, err := mergeToolsEnv(env)
+	mergedEnv, err := mergeToolsEnv(ctx, env)
 	if err != nil {
 		return err
 	}
@@ -123,8 +123,8 @@ func backoffWait(ctx context.Context, d time.Duration) error {
 }
 
 // toolsEnv returns the environment variables required to run the Go tools.
-func toolsEnv() (map[string]string, error) {
-	toolsBinDir, err := InstallDir()
+func toolsEnv(ctx context.Context) (map[string]string, error) {
+	toolsBinDir, err := ToolchainInstallDir(ctx)
 	if err != nil {
 		return nil, err
 	}

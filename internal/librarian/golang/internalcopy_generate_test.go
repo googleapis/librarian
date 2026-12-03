@@ -19,6 +19,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -57,15 +58,32 @@ func TestProtocPluginPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("skipping executable lookup test on Windows")
 	}
+	stubDir := buildFakeGoBinary(t)
+	const goVersion = "go1.26.1"
 	binDir := t.TempDir()
 	pathDir := t.TempDir()
 	t.Setenv(cache.EnvLibrarianBin, binDir)
-	t.Setenv("PATH", pathDir)
-	if err := os.MkdirAll(filepath.Join(binDir, toolsDir), 0o755); err != nil {
-		t.Fatal(err)
+	t.Setenv("FAKE_GOVERSION", goVersion)
+	t.Setenv(envPath, pathDir+string(filepath.ListSeparator)+stubDir)
+	toolchainDir := filepath.Join(binDir, toolsDir, goVersion)
+	otherToolchainDir := filepath.Join(binDir, toolsDir, "go1.25.0")
+	legacyDir := filepath.Join(binDir, toolsDir)
+	for _, dir := range []string{toolchainDir, otherToolchainDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	toolPlugin := filepath.Join(binDir, toolsDir, "protoc-gen-tool")
+	toolPlugin := filepath.Join(toolchainDir, "protoc-gen-tool")
 	testhelper.WriteExecutable(t, toolPlugin, "#!/bin/sh\nexit 0\n")
+	bothToolPlugin := filepath.Join(toolchainDir, "protoc-gen-both")
+	testhelper.WriteExecutable(t, bothToolPlugin, "#!/bin/sh\nexit 0\n")
+	testhelper.WriteExecutable(t, filepath.Join(pathDir, "protoc-gen-both"), "#!/bin/sh\nexit 0\n")
+	testhelper.WriteExecutable(t, filepath.Join(otherToolchainDir, "protoc-gen-other"), "#!/bin/sh\nexit 0\n")
+	otherPathPlugin := filepath.Join(pathDir, "protoc-gen-other")
+	testhelper.WriteExecutable(t, otherPathPlugin, "#!/bin/sh\nexit 0\n")
+	testhelper.WriteExecutable(t, filepath.Join(legacyDir, "protoc-gen-legacy"), "#!/bin/sh\nexit 0\n")
+	legacyPathPlugin := filepath.Join(pathDir, "protoc-gen-legacy")
+	testhelper.WriteExecutable(t, legacyPathPlugin, "#!/bin/sh\nexit 0\n")
 	pathPlugin := filepath.Join(pathDir, "protoc-gen-path")
 	testhelper.WriteExecutable(t, pathPlugin, "#!/bin/sh\nexit 0\n")
 	for _, test := range []struct {
@@ -74,10 +92,13 @@ func TestProtocPluginPath(t *testing.T) {
 		want   string
 	}{
 		{"go tool bin dir", "tool", toolPlugin},
+		{"toolchain cache preferred over PATH", "both", bothToolPlugin},
+		{"other toolchain cache isolated", "other", otherPathPlugin},
+		{"legacy flat go_tools isolated", "legacy", legacyPathPlugin},
 		{"PATH fallback", "path", pathPlugin},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := protocPluginPath(test.plugin)
+			got, err := protocPluginPath(t.Context(), test.plugin)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -89,6 +110,8 @@ func TestProtocPluginPath(t *testing.T) {
 }
 
 func TestProtocPluginPath_Error(t *testing.T) {
+	stubDir := buildFakeGoBinary(t)
+	basePath := t.TempDir() + string(filepath.ListSeparator) + stubDir
 	for _, test := range []struct {
 		name    string
 		plugin  string
@@ -97,6 +120,16 @@ func TestProtocPluginPath_Error(t *testing.T) {
 		{
 			name:    "missing plugin",
 			plugin:  "does-not-exist",
+			wantErr: errProtocPluginNotFound,
+		},
+		{
+			name:    "other toolchain cache not used",
+			plugin:  "other",
+			wantErr: errProtocPluginNotFound,
+		},
+		{
+			name:    "legacy flat go_tools not used",
+			plugin:  "legacy",
 			wantErr: errProtocPluginNotFound,
 		},
 		{
@@ -126,13 +159,39 @@ func TestProtocPluginPath_Error(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			t.Setenv(cache.EnvLibrarianBin, t.TempDir())
-			t.Setenv(envPath, t.TempDir())
-			_, gotErr := protocPluginPath(test.plugin)
+			binDir := t.TempDir()
+			if runtime.GOOS != "windows" {
+				otherDir := filepath.Join(binDir, toolsDir, "go1.25.0")
+				if err := os.MkdirAll(otherDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				testhelper.WriteExecutable(t, filepath.Join(otherDir, "protoc-gen-other"), "#!/bin/sh\nexit 0\n")
+				testhelper.WriteExecutable(t, filepath.Join(binDir, toolsDir, "protoc-gen-legacy"), "#!/bin/sh\nexit 0\n")
+			}
+			t.Setenv(cache.EnvLibrarianBin, binDir)
+			t.Setenv("FAKE_GOVERSION", "go1.26.1")
+			if errors.Is(test.wantErr, errProtocPluginName) {
+				// Fail go env GOVERSION to verify regex validation runs upfront.
+				t.Setenv("FAKE_GOVERSION_FAIL", "1")
+			}
+			t.Setenv(envPath, basePath)
+			_, gotErr := protocPluginPath(t.Context(), test.plugin)
 			if !errors.Is(gotErr, test.wantErr) {
 				t.Errorf("protocPluginPath(%q) error = %v, wantErr %v", test.plugin, gotErr, test.wantErr)
 			}
 		})
+	}
+}
+
+func TestProtocPluginPath_GoEnvError(t *testing.T) {
+	stubDir := buildFakeGoBinary(t)
+	t.Setenv(cache.EnvLibrarianBin, t.TempDir())
+	t.Setenv("FAKE_GOVERSION_FAIL", "1")
+	t.Setenv(envPath, t.TempDir()+string(filepath.ListSeparator)+stubDir)
+
+	_, gotErr := protocPluginPath(t.Context(), "go-vtproto")
+	if _, ok := errors.AsType[*exec.ExitError](gotErr); !ok {
+		t.Errorf("protocPluginPath() error = %v, want *exec.ExitError", gotErr)
 	}
 }
 

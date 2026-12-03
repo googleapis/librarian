@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -82,19 +83,21 @@ func TestRunProtoc(t *testing.T) {
 }
 
 func TestToolsEnv(t *testing.T) {
+	stubDir := buildFakeGoBinary(t)
+	const goVersion = "go1.26.1"
 	for _, test := range []struct {
 		name   string
 		binDir func(t *testing.T) string
 		want   func(absBin string) map[string]string
 	}{
 		{
-			name: "returns PATH pointing to go_tools directory",
+			name: "returns PATH pointing to toolchain-keyed go_tools directory",
 			binDir: func(t *testing.T) string {
 				return t.TempDir()
 			},
 			want: func(absBin string) map[string]string {
 				return map[string]string{
-					envPath: filepath.Join(absBin, toolsDir),
+					envPath: filepath.Join(absBin, toolsDir, goVersion),
 				}
 			},
 		},
@@ -105,7 +108,7 @@ func TestToolsEnv(t *testing.T) {
 			},
 			want: func(absBin string) map[string]string {
 				return map[string]string{
-					envPath: filepath.Join(absBin, toolsDir),
+					envPath: filepath.Join(absBin, toolsDir, goVersion),
 				}
 			},
 		},
@@ -113,7 +116,9 @@ func TestToolsEnv(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			binDir := test.binDir(t)
 			t.Setenv(cache.EnvLibrarianBin, binDir)
-			got, err := toolsEnv()
+			t.Setenv("FAKE_GOVERSION", goVersion)
+			t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
+			got, err := toolsEnv(t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -130,14 +135,60 @@ func TestToolsEnv(t *testing.T) {
 }
 
 func TestToolsEnv_Error(t *testing.T) {
-	t.Setenv(cache.EnvLibrarianBin, "")
-	t.Setenv(cache.EnvLibrarianCache, "")
-	t.Setenv("HOME", "")
-	t.Setenv("XDG_CACHE_HOME", "")
-	// This error is not easy to check, we only make sure
-	// it doesn't return nil.
-	if _, err := toolsEnv(); err == nil {
-		t.Error("toolsEnv() error = nil, want error")
+	stubDir := buildFakeGoBinary(t)
+	basePath := stubDir + string(filepath.ListSeparator) + os.Getenv(envPath)
+	for _, test := range []struct {
+		name  string
+		setup func(t *testing.T)
+		check func(t *testing.T, err error)
+	}{
+		{
+			name: "invalid LIBRARIAN_BIN and cache dir",
+			setup: func(t *testing.T) {
+				t.Setenv(cache.EnvLibrarianBin, "")
+				t.Setenv(cache.EnvLibrarianCache, "")
+				t.Setenv("HOME", "")
+				t.Setenv("XDG_CACHE_HOME", "")
+				t.Setenv("LocalAppData", "")
+				t.Setenv("FAKE_GOVERSION", "go1.26.1")
+			},
+			check: func(t *testing.T, err error) {
+				if err == nil {
+					t.Error("toolsEnv() error = nil, want error")
+				}
+			},
+		},
+		{
+			name: "failing go env GOVERSION",
+			setup: func(t *testing.T) {
+				t.Setenv(cache.EnvLibrarianBin, t.TempDir())
+				t.Setenv("FAKE_GOVERSION_FAIL", "1")
+			},
+			check: func(t *testing.T, err error) {
+				if _, ok := errors.AsType[*exec.ExitError](err); !ok {
+					t.Errorf("toolsEnv() error = %v, want *exec.ExitError", err)
+				}
+			},
+		},
+		{
+			name: "empty GOVERSION",
+			setup: func(t *testing.T) {
+				t.Setenv(cache.EnvLibrarianBin, t.TempDir())
+				t.Setenv("FAKE_GOVERSION", "")
+			},
+			check: func(t *testing.T, err error) {
+				if !errors.Is(err, errEmptyGoVersion) {
+					t.Errorf("toolsEnv() error = %v, want %v", err, errEmptyGoVersion)
+				}
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(envPath, basePath)
+			test.setup(t)
+			_, gotErr := toolsEnv(t.Context())
+			test.check(t, gotErr)
+		})
 	}
 }
 
@@ -170,19 +221,24 @@ func TestRunInDirWithEnvAndBackoff_RetrySucceeds(t *testing.T) {
 		t.Skip("skipping shell script stub test on Windows")
 	}
 	t.Setenv(cache.EnvLibrarianBin, t.TempDir())
+	fakeGoDir := buildFakeGoBinary(t)
 	stubDir := t.TempDir()
 	attemptsFile := filepath.Join(t.TempDir(), "attempts.txt")
+	goVersionLog := filepath.Join(t.TempDir(), "goversion.log")
 	stubPath := filepath.Join(stubDir, "flaky-cmd")
 	createFlakyStubExecutable(t, stubPath, attemptsFile, 3)
-	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
+	t.Setenv("FAKE_GOVERSION", "go1.26.1")
+	t.Setenv("FAKE_GOVERSION_LOG", goVersionLog)
+	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+fakeGoDir+string(filepath.ListSeparator)+os.Getenv(envPath))
 
 	if err := runInDirWithEnvAndBackoff(t.Context(), t.TempDir(), map[string]string{"TEST_VAR": "1"}, time.Millisecond, "flaky-cmd", "arg1"); err != nil {
 		t.Fatal(err)
 	}
-	got := countLines(t, attemptsFile)
-	want := 3
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
+	if diff := cmp.Diff(3, countLines(t, attemptsFile)); diff != "" {
+		t.Errorf("attempts mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(1, countLines(t, goVersionLog)); diff != "" {
+		t.Errorf("go env GOVERSION count mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -212,18 +268,22 @@ func TestRunInDirWithEnvAndBackoff_ToolsEnvError(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("skipping shell script stub test on Windows")
 	}
-	t.Setenv(cache.EnvLibrarianBin, "")
-	t.Setenv(cache.EnvLibrarianCache, "")
-	t.Setenv("HOME", "")
-	t.Setenv("XDG_CACHE_HOME", "")
-	t.Setenv("LocalAppData", "")
+	t.Setenv(cache.EnvLibrarianBin, t.TempDir())
+	fakeGoDir := buildFakeGoBinary(t)
 	stubDir := t.TempDir()
 	attemptsFile := filepath.Join(t.TempDir(), "attempts.txt")
+	goVersionLog := filepath.Join(t.TempDir(), "goversion.log")
 	createFlakyStubExecutable(t, filepath.Join(stubDir, "failing-cmd"), attemptsFile, 10)
-	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
+	t.Setenv("FAKE_GOVERSION_FAIL", "1")
+	t.Setenv("FAKE_GOVERSION_LOG", goVersionLog)
+	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+fakeGoDir+string(filepath.ListSeparator)+os.Getenv(envPath))
 
-	if err := runInDirWithEnvAndBackoff(t.Context(), t.TempDir(), nil, time.Hour, "failing-cmd", "arg1"); err == nil {
-		t.Fatal("runInDirWithEnvAndBackoff() error = nil, want error")
+	gotErr := runInDirWithEnvAndBackoff(t.Context(), t.TempDir(), nil, time.Millisecond, "failing-cmd", "arg1")
+	if _, ok := errors.AsType[*exec.ExitError](gotErr); !ok {
+		t.Fatalf("runInDirWithEnvAndBackoff() error = %v, want *exec.ExitError", gotErr)
+	}
+	if diff := cmp.Diff(1, countLines(t, goVersionLog)); diff != "" {
+		t.Errorf("go env GOVERSION count mismatch (-want +got):\n%s", diff)
 	}
 	if _, err := os.Stat(attemptsFile); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("expected failing-cmd not to be invoked, got stat err = %v", err)
@@ -234,10 +294,12 @@ func TestRunInDirWithEnvAndBackoff_ContextCanceled(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("skipping shell script stub test on Windows")
 	}
+	fakeGoDir := buildFakeGoBinary(t)
 	for _, test := range []struct {
-		name    string
-		ctx     func(t *testing.T) context.Context
-		wantErr error
+		name         string
+		ctx          func(t *testing.T) context.Context
+		wantErr      error
+		wantAttempts int
 	}{
 		{
 			name: "canceled before first attempt",
@@ -246,27 +308,38 @@ func TestRunInDirWithEnvAndBackoff_ContextCanceled(t *testing.T) {
 				cancel()
 				return ctx
 			},
-			wantErr: context.Canceled,
+			wantErr:      context.Canceled,
+			wantAttempts: 0,
 		},
 		{
 			name: "deadline exceeded during backoff",
 			ctx: func(t *testing.T) context.Context {
-				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+				ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 				t.Cleanup(cancel)
 				return ctx
 			},
-			wantErr: context.DeadlineExceeded,
+			wantErr:      context.DeadlineExceeded,
+			wantAttempts: 1,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv(cache.EnvLibrarianBin, t.TempDir())
 			stubDir := t.TempDir()
-			testhelper.WriteExecutable(t, filepath.Join(stubDir, "failing-cmd"), "#!/bin/sh\nexit 1\n")
-			t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
+			attemptsFile := filepath.Join(t.TempDir(), "attempts.txt")
+			createFlakyStubExecutable(t, filepath.Join(stubDir, "failing-cmd"), attemptsFile, 10)
+			t.Setenv("FAKE_GOVERSION", "go1.26.1")
+			t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+fakeGoDir+string(filepath.ListSeparator)+os.Getenv(envPath))
 
 			gotErr := runInDirWithEnvAndBackoff(test.ctx(t), t.TempDir(), nil, time.Hour, "failing-cmd", "arg1")
 			if !errors.Is(gotErr, test.wantErr) {
 				t.Errorf("runInDirWithEnvAndBackoff() error = %v, want %v", gotErr, test.wantErr)
+			}
+			gotAttempts := 0
+			if _, err := os.Stat(attemptsFile); err == nil {
+				gotAttempts = countLines(t, attemptsFile)
+			}
+			if diff := cmp.Diff(test.wantAttempts, gotAttempts); diff != "" {
+				t.Errorf("attempts mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

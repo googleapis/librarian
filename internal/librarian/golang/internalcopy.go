@@ -241,7 +241,7 @@ func generateInternalCopies(ctx context.Context, apiPath string, goAPI *config.G
 	// reported without generating anything.
 	plugins := make([]string, len(goAPI.InternalCopies))
 	for i, cp := range goAPI.InternalCopies {
-		if plugins[i], err = protocPluginPath(cp.Plugin); err != nil {
+		if plugins[i], err = protocPluginPath(ctx, cp.Plugin); err != nil {
 			return fmt.Errorf("internal copy %q: %w", cp.ImportPath, err)
 		}
 	}
@@ -349,11 +349,11 @@ func generateInternalCopy(ctx context.Context, cp *config.GoInternalCopy, plugin
 // protocPluginPath resolves the binary of the named protoc plugin. Plugins are
 // looked up in the Go tool bin directory first, then on the PATH, matching how
 // protoc resolves the plugins used for the public API.
-func protocPluginPath(name string) (string, error) {
+func protocPluginPath(ctx context.Context, name string) (string, error) {
 	if !protocPluginNameRe.MatchString(name) {
 		return "", fmt.Errorf("%w: %q", errProtocPluginName, name)
 	}
-	installDir, err := InstallDir()
+	installDir, err := ToolchainInstallDir(ctx)
 	if err != nil {
 		return "", err
 	}
