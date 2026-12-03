@@ -110,6 +110,7 @@ func ParseTemplatesDir(fsys fs.FS, root string) (*Templates, error) {
 		if err != nil {
 			return err
 		}
+		contents = bytes.ReplaceAll(contents, []byte("\r\n"), []byte("\n"))
 		name := strings.TrimSuffix(path, ".gotmpl")
 		_, err = tmpl.New(name).Parse(string(contents))
 		return err

@@ -105,6 +105,49 @@ func TestTemplatesExecuteAndGenerate(t *testing.T) {
 	}
 }
 
+func TestParseTemplates_NormalizesCRLF(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		main     string
+		prologue string
+		want     string
+	}{
+		{
+			name:     "CRLF in main and included templates",
+			main:     "{{/*\r\nLicense\r\n*/}}\r\n{{- include \"templates/prologue\" . }}\r\n\r\npackage demo\r\n",
+			prologue: "{{/*\r\nLicense\r\n*/}}\r\n// Code generated. DO NOT EDIT.\r\n",
+			want:     "// Code generated. DO NOT EDIT.\n\npackage demo\n",
+		},
+		{
+			name:     "CRLF with indent and blank lines",
+			main:     "type Demo struct {\r\n{{- include \"templates/prologue\" . | indent 4 }}\r\n}\r\n",
+			prologue: "\r\nline1\r\n\r\nline2\r\n",
+			want:     "type Demo struct {\n    line1\n\n    line2\n}\n",
+		},
+		{
+			name:     "LF-only templates unchanged",
+			main:     "{{/*\nLicense\n*/}}\n{{- include \"templates/prologue\" . }}\n\npackage demo\n",
+			prologue: "{{/*\nLicense\n*/}}\n// Code generated. DO NOT EDIT.\n",
+			want:     "// Code generated. DO NOT EDIT.\n\npackage demo\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fsys := fstest.MapFS{
+				"templates/main.go.gotmpl":  &fstest.MapFile{Data: []byte(test.main)},
+				"templates/prologue.gotmpl": &fstest.MapFile{Data: []byte(test.prologue)},
+			}
+			tmpl := MustParseTemplates(fsys)
+			got, err := tmpl.Execute("templates/main.go", struct{}{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestTemplatesExecute_Error(t *testing.T) {
 	fsys := fstest.MapFS{
 		"templates/bad_include.gotmpl": &fstest.MapFile{
