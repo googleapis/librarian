@@ -973,3 +973,28 @@ func TestGrpcRootTypeIDs(t *testing.T) {
 		})
 	}
 }
+
+func TestTracingTarget(t *testing.T) {
+	for _, test := range []struct {
+		name, template, want string
+	}{
+		{"default", "", ""},
+		{"crate", "templates/crate", ""},
+		{"grpc-client", "templates/grpc-client", "google_cloud_storage::tracing"},
+		{"http-client", "templates/http-client", "google_cloud_storage::tracing"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			opts := map[string]string{"package-name-override": "google-cloud-storage"}
+			if test.template != "" {
+				opts["template-override"] = test.template
+			}
+			got, err := annotateModel(newTestAnnotateModelAPI(t), newTestCodec(t, libconfig.SpecProtobuf, "", opts))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got.TracingTarget); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

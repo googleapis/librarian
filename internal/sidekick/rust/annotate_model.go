@@ -104,6 +104,11 @@ type modelAnnotations struct {
 	// selected at the model level will be skipped for Rust generation
 	// so we need to choose a different one.
 	QuickstartService *api.Service
+	// The `target` for `#[tracing::instrument]` spans, or empty for the
+	// default. Veneers nest the generated code in a submodule, so they need
+	// this to keep the `<crate>::tracing` target that standalone crates get by
+	// default.
+	TracingTarget string
 }
 
 // IsWktCrate returns true when bootstrapping the well-known types crate the templates add some
@@ -384,6 +389,7 @@ func annotateModel(model *api.API, codec *codec) (*modelAnnotations, error) {
 		InternalBuilders:      codec.internalBuilders,
 		GrpcClient:            codec.grpcClient,
 		QuickstartService:     quickstartService,
+		TracingTarget:         codec.tracingTarget(model),
 	}
 
 	codec.addFeatureAnnotations(model, ann)
@@ -472,4 +478,13 @@ func packageToModuleName(p string) string {
 		components[i] = toSnake(c)
 	}
 	return strings.Join(components, "::")
+}
+
+func (c *codec) tracingTarget(model *api.API) string {
+	switch c.templateOverride {
+	case "templates/grpc-client", "templates/http-client":
+		return c.rootModuleName(model) + "::tracing"
+	default:
+		return ""
+	}
 }
