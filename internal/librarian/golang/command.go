@@ -49,14 +49,22 @@ func runWithEnv(ctx context.Context, env map[string]string, cmd string, args ...
 
 // runInDirWithEnv runs a command in the given directory with the given environment.
 func runInDirWithEnv(ctx context.Context, dir string, env map[string]string, cmd string, args ...string) error {
-	additionalEnv, err := toolsEnv()
+	mergedEnv, err := mergeToolsEnv(env)
 	if err != nil {
 		return err
 	}
-	mergedEnv := make(map[string]string)
+	return command.RunInDirWithEnv(ctx, dir, mergedEnv, cmd, args...)
+}
+
+func mergeToolsEnv(env map[string]string) (map[string]string, error) {
+	additionalEnv, err := toolsEnv()
+	if err != nil {
+		return nil, err
+	}
+	mergedEnv := make(map[string]string, len(additionalEnv)+len(env))
 	maps.Copy(mergedEnv, additionalEnv)
 	maps.Copy(mergedEnv, env)
-	return command.RunInDirWithEnv(ctx, dir, mergedEnv, cmd, args...)
+	return mergedEnv, nil
 }
 
 // runInDirWithEnvRetry runs a command in the given directory with the given
@@ -70,6 +78,17 @@ func runInDirWithEnvRetry(ctx context.Context, dir string, env map[string]string
 // given environment, retrying up to maxRetryAttempts times starting with
 // initialBackoff on failure.
 func runInDirWithEnvAndBackoff(ctx context.Context, dir string, env map[string]string, initialBackoff time.Duration, cmd string, args ...string) error {
+	mergedEnv, err := mergeToolsEnv(env)
+	if err != nil {
+		return err
+	}
+	return runCommandWithEnvAndBackoff(ctx, dir, mergedEnv, initialBackoff, cmd, args...)
+}
+
+// runCommandWithEnvAndBackoff runs a command in the given directory with the
+// given environment without modifying PATH, retrying up to maxRetryAttempts
+// times starting with initialBackoff on failure.
+func runCommandWithEnvAndBackoff(ctx context.Context, dir string, env map[string]string, initialBackoff time.Duration, cmd string, args ...string) error {
 	var err error
 	backoff := initialBackoff
 	for attempt := range maxRetryAttempts {
@@ -80,7 +99,7 @@ func runInDirWithEnvAndBackoff(ctx context.Context, dir string, env map[string]s
 			}
 			backoff *= 2
 		}
-		err = runInDirWithEnv(ctx, dir, env, cmd, args...)
+		err = command.RunInDirWithEnv(ctx, dir, env, cmd, args...)
 		if err == nil {
 			return nil
 		}

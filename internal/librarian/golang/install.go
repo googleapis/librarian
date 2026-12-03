@@ -66,7 +66,7 @@ func installGoTools(ctx context.Context, goTools []*config.GoTool, initialBackof
 			return fmt.Errorf("%w: %s", errMissingToolVersion, tool.Name)
 		}
 		toolStr := fmt.Sprintf("%s@%s", tool.Name, tool.Version)
-		if err := runInDirWithEnvAndBackoff(ctx, "", env, initialBackoff, command.Go, "install", toolStr); err != nil {
+		if err := runCommandWithEnvAndBackoff(ctx, "", env, initialBackoff, command.Go, "install", toolStr); err != nil {
 			return err
 		}
 	}

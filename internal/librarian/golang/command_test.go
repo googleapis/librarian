@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -204,6 +205,28 @@ func TestRunInDirWithEnvAndBackoff_RetryExhausted(t *testing.T) {
 	want := maxRetryAttempts
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestRunInDirWithEnvAndBackoff_ToolsEnvError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("skipping shell script stub test on Windows")
+	}
+	t.Setenv(cache.EnvLibrarianBin, "")
+	t.Setenv(cache.EnvLibrarianCache, "")
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CACHE_HOME", "")
+	t.Setenv("LocalAppData", "")
+	stubDir := t.TempDir()
+	attemptsFile := filepath.Join(t.TempDir(), "attempts.txt")
+	createFlakyStubExecutable(t, filepath.Join(stubDir, "failing-cmd"), attemptsFile, 10)
+	t.Setenv(envPath, stubDir+string(filepath.ListSeparator)+os.Getenv(envPath))
+
+	if err := runInDirWithEnvAndBackoff(t.Context(), t.TempDir(), nil, time.Hour, "failing-cmd", "arg1"); err == nil {
+		t.Fatal("runInDirWithEnvAndBackoff() error = nil, want error")
+	}
+	if _, err := os.Stat(attemptsFile); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("expected failing-cmd not to be invoked, got stat err = %v", err)
 	}
 }
 
