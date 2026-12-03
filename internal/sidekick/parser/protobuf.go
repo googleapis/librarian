@@ -581,8 +581,7 @@ func processService(model *api.APIBuilder, s *descriptorpb.ServiceDescriptorProt
 }
 
 func processMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, packagez, serviceID, apiVersion, doc string) (*api.Method, error) {
-	// TODO(https://github.com/googleapis/librarian/issues/7981): avoid BuildWithoutValidations for mid-parse lookups.
-	pathInfo, err := parsePathInfo(m, model.BuildWithoutValidations())
+	pathInfo, err := parsePathInfo(m, model)
 	if err != nil {
 		return nil, fmt.Errorf("unsupported http method for %q: %w", mFQN, err)
 	}
@@ -590,13 +589,11 @@ func processMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto,
 }
 
 func processMixinMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, originalFQN, packagez, serviceID, apiVersion string, mixin *api.Service, serviceConfig *serviceconfig.Service) (*api.Method, error) {
-	// TODO(https://github.com/googleapis/librarian/issues/7981): avoid BuildWithoutValidations for mid-parse lookups.
-	st := model.BuildWithoutValidations()
-	defaultPathInfo, err := parsePathInfo(m, st)
+	defaultPathInfo, err := parsePathInfo(m, model)
 	if err != nil {
 		return nil, fmt.Errorf("unsupported http method for %q: %w", mFQN, err)
 	}
-	pathInfo, doc, err := serviceConfigMethodOverrides(mFQN, originalFQN, m.GetInputType(), defaultPathInfo, serviceConfig, st, mixin)
+	pathInfo, doc, err := serviceConfigMethodOverrides(mFQN, originalFQN, m.GetInputType(), defaultPathInfo, serviceConfig, model, mixin)
 	if err != nil {
 		return nil, err
 	}

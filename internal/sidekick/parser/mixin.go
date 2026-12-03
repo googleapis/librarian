@@ -125,7 +125,7 @@ func serviceConfigMethodOverrides(
 	methodID, originalID, inputTypeID string,
 	defaultPathInfo *api.PathInfo,
 	serviceConfig *serviceconfig.Service,
-	model *api.API,
+	model *api.APIBuilder,
 	mixin *api.Service) (*api.PathInfo, string, error) {
 	pathInfo := defaultPathInfo
 	for _, rule := range serviceConfig.GetHttp().GetRules() {
