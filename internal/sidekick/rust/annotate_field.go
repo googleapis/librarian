@@ -312,19 +312,11 @@ func (c *codec) annotateMapField(field *api.Field, ann *fieldAnnotations, m *api
 	if mapType == nil {
 		return fmt.Errorf("missing map type for field %s (%s)", field.ID(), field.TypezID())
 	}
-	// Multiple map fields can share the same synthetic Map entry, so avoid
-	// re-annotating its key and value fields if already annotated.
-	annotateMapEntryField := func(entry *api.Field) (*fieldAnnotations, error) {
-		if existing, ok := entry.Codec().(*fieldAnnotations); ok {
-			return existing, nil
-		}
-		return c.annotateField(entry, m, model)
-	}
-	keyAnn, err := annotateMapEntryField(mapType.Key())
+	keyAnn, err := c.annotateField(mapType.Key(), m, model)
 	if err != nil {
 		return err
 	}
-	valAnn, err := annotateMapEntryField(mapType.Value())
+	valAnn, err := c.annotateField(mapType.Value(), m, model)
 	if err != nil {
 		return err
 	}

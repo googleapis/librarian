@@ -313,12 +313,7 @@ func (m *Method) Codec() any {
 }
 
 // SetAnnotations sets the language-specific annotations on the method.
-//
-// It panics if the annotations have already been set.
 func (m *Method) SetAnnotations(codec any) {
-	if m.codec != nil {
-		panic("Method.SetAnnotations called more than once")
-	}
 	m.codec = codec
 }
 
@@ -518,10 +513,9 @@ func (s *SampleInfo) Codec() any {
 
 // SetAnnotations sets the language-specific codec annotations on the sample info.
 //
-// It panics if the annotations have already been set.
+// Note: the Rust codec sets the attribute multiple times.
+// TODO(https://github.com/googleapis/librarian/issues/7911): clean up the
+// callers and change this to panic if called more than once.
 func (s *SampleInfo) SetAnnotations(codec any) {
-	if s.codec != nil {
-		panic("SampleInfo.SetAnnotations called more than once")
-	}
 	s.codec = codec
 }

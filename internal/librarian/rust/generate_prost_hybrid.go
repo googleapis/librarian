@@ -49,12 +49,8 @@ func generateProstHybrid(ctx context.Context, model *api.API, rootTypeIDs []stri
 	if len(unusedTypes) > 0 {
 		hybridConfig.Codec["unused-types"] = strings.Join(unusedTypes, "\n")
 	}
-	// rust_prost.Generate and sidekickrust.Generate both annotate the API,
-	// Service, and Method nodes, so pass a cloned model to rust_prost to avoid
-	// calling SetAnnotations twice on the same instances.
-	prostModel := hybridModel.Filter(nil)
 	prostOutDir := filepath.Join(outdir, "src", "prost")
-	if err := rust_prost.Generate(ctx, prostModel, prostOutDir, "prost", &hybridConfig); err != nil {
+	if err := rust_prost.Generate(ctx, hybridModel, prostOutDir, "prost", &hybridConfig); err != nil {
 		return fmt.Errorf("generating prost module: %w", err)
 	}
 

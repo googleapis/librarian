@@ -141,17 +141,11 @@ func TestLROAnyTypes_PayloadTypeNotGenerated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Annotate only Empty and RenameFolderMetadata, leaving Folder unannotated
-	// to stand in for a payload type owned by another module.
-	modelAnn := &modelAnnotations{ModulePath: c.ModulePath}
-	for _, id := range []string{
-		".google.protobuf.Empty",
-		".google.storage.control.v2.RenameFolderMetadata",
-	} {
-		if err := c.annotateMessage(model.Message(id), modelAnn); err != nil {
-			t.Fatal(err)
-		}
+	if err := c.annotateModel(); err != nil {
+		t.Fatal(err)
 	}
+	// Stand in for a payload type another module owns.
+	model.Message(".google.storage.control.v2.Folder").SetAnnotations(nil)
 
 	types, err := c.lroAnyTypes(model.Services()[0].Methods())
 	if err != nil {

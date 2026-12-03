@@ -106,14 +106,14 @@ func TestCodecError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Generate(t.Context(), model.Filter(nil), outDir, errorConfig); err == nil {
+	if err := Generate(t.Context(), model, outDir, errorConfig); err == nil {
 		t.Errorf("expected an error with invalid Codec options")
 	}
 
-	if err := GenerateStorage(t.Context(), outDir, model.Filter(nil), errorConfig, model.Filter(nil), goodConfig); err == nil {
+	if err := GenerateStorage(t.Context(), outDir, model, errorConfig, model, goodConfig); err == nil {
 		t.Errorf("expected an error with invalid Codec options for storage")
 	}
-	if err := GenerateStorage(t.Context(), outDir, model.Filter(nil), goodConfig, model.Filter(nil), errorConfig); err == nil {
+	if err := GenerateStorage(t.Context(), outDir, model, goodConfig, model, errorConfig); err == nil {
 		t.Errorf("expected an error with invalid Codec options for control")
 	}
 }

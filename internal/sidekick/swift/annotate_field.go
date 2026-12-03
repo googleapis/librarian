@@ -244,17 +244,11 @@ func (c *codec) annotateField(field *api.Field, model *modelAnnotations) (*field
 		if mapType.Key() == nil || mapType.Value() == nil {
 			return nil, fmt.Errorf("map field %q missing key or value", field.ID())
 		}
-		// Multiple map fields can share the same synthetic Map entry, so avoid
-		// re-annotating its key and value fields if already annotated.
-		if mapType.Key().Codec() == nil {
-			if _, err := c.annotateField(mapType.Key(), model); err != nil {
-				return nil, err
-			}
+		if _, err := c.annotateField(mapType.Key(), model); err != nil {
+			return nil, err
 		}
-		if mapType.Value().Codec() == nil {
-			if _, err := c.annotateField(mapType.Value(), model); err != nil {
-				return nil, err
-			}
+		if _, err := c.annotateField(mapType.Value(), model); err != nil {
+			return nil, err
 		}
 		annotations.ValueField = mapType.Value()
 	}

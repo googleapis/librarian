@@ -59,11 +59,6 @@ func (a *enumAnnotation) SingleFeatureGate() bool {
 }
 
 func (c *codec) annotateEnum(e *api.Enum, model *api.API, full bool) error {
-	// Enums may be visited more than once (e.g., as nested enums or during
-	// prost hybrid generation).
-	if e.Codec() != nil {
-		return nil
-	}
 	values := e.Values()
 	for _, ev := range values {
 		if err := c.annotateEnumValue(ev, model, full); err != nil {
