@@ -19,11 +19,14 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/googleapis/librarian/internal/cache"
 	"github.com/googleapis/librarian/internal/command"
 	"github.com/googleapis/librarian/internal/config"
+	"golang.org/x/mod/module"
 )
 
 const (
@@ -32,6 +35,8 @@ const (
 )
 
 var (
+	// errInvalidGoTool indicates a go tool configuration entry is malformed.
+	errInvalidGoTool = errors.New("invalid go tool")
 	// errMissingToolVersion indicates a go tool entry is missing its version.
 	errMissingToolVersion = errors.New("go tool missing version")
 	// errNoToolsSpecified indicates no Go tools were provided in the configuration.
@@ -55,18 +60,47 @@ func InstallDir() (string, error) {
 	return filepath.Abs(filepath.Join(dir, toolsDir))
 }
 
+func validateGoTool(tool *config.GoTool) error {
+	if tool == nil {
+		return fmt.Errorf("%w: entry is nil", errInvalidGoTool)
+	}
+	if tool.Name == "" {
+		return fmt.Errorf("%w: name is empty", errInvalidGoTool)
+	}
+	if tool.Version == "" {
+		return fmt.Errorf("%w: %s", errMissingToolVersion, tool.Name)
+	}
+	if err := module.CheckImportPath(tool.Name); err != nil {
+		return fmt.Errorf("%w: invalid name %q: %w", errInvalidGoTool, tool.Name, err)
+	}
+	firstSegment, _, _ := strings.Cut(tool.Name, "/")
+	if strings.HasPrefix(firstSegment, ".") || !strings.Contains(firstSegment, ".") {
+		return fmt.Errorf("%w: invalid module path %q", errInvalidGoTool, tool.Name)
+	}
+	if strings.HasPrefix(tool.Version, "-") || strings.Contains(tool.Version, "@") || strings.IndexFunc(tool.Version, isSpaceOrControl) >= 0 {
+		return fmt.Errorf("%w: invalid version %q for %s", errInvalidGoTool, tool.Version, tool.Name)
+	}
+	return nil
+}
+
+func isSpaceOrControl(r rune) bool {
+	return unicode.IsSpace(r) || unicode.IsControl(r)
+}
+
 func installGoTools(ctx context.Context, goTools []*config.GoTool, initialBackoff time.Duration) error {
+	for _, tool := range goTools {
+		if err := validateGoTool(tool); err != nil {
+			return err
+		}
+	}
 	installDir, err := InstallDir()
 	if err != nil {
 		return err
 	}
 	env := map[string]string{envGoBin: installDir}
 	for _, tool := range goTools {
-		if tool.Version == "" {
-			return fmt.Errorf("%w: %s", errMissingToolVersion, tool.Name)
-		}
 		toolStr := fmt.Sprintf("%s@%s", tool.Name, tool.Version)
-		if err := runCommandWithEnvAndBackoff(ctx, "", env, initialBackoff, command.Go, "install", toolStr); err != nil {
+		if err := runCommandWithEnvAndBackoff(ctx, "", env, initialBackoff, command.Go, "install", "--", toolStr); err != nil {
 			return err
 		}
 	}

@@ -350,6 +350,9 @@ func generateInternalCopy(ctx context.Context, cp *config.GoInternalCopy, plugin
 // looked up in the Go tool bin directory first, then on the PATH, matching how
 // protoc resolves the plugins used for the public API.
 func protocPluginPath(name string) (string, error) {
+	if !protocPluginNameRe.MatchString(name) {
+		return "", fmt.Errorf("%w: %q", errProtocPluginName, name)
+	}
 	installDir, err := InstallDir()
 	if err != nil {
 		return "", err

@@ -16,6 +16,7 @@ package golang
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -29,7 +30,6 @@ import (
 )
 
 func TestInstall_Error(t *testing.T) {
-	t.Setenv(cache.EnvLibrarianBin, t.TempDir())
 	for _, test := range []struct {
 		name    string
 		tools   *config.Tools
@@ -46,6 +46,22 @@ func TestInstall_Error(t *testing.T) {
 			wantErr: errNoToolsSpecified,
 		},
 		{
+			name: "nil go tool entry",
+			tools: &config.Tools{
+				Go: []*config.GoTool{nil},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "empty tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
 			name: "missing tool version",
 			tools: &config.Tools{
 				Go: []*config.GoTool{
@@ -54,11 +70,179 @@ func TestInstall_Error(t *testing.T) {
 			},
 			wantErr: errMissingToolVersion,
 		},
+		{
+			name: "flag injection in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "-toolexec=/tmp/evil", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "at sign in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "example.com/tool@evil", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "whitespace in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "example.com/tool evil", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "local dot-slash path in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "./evil", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "parent traversal in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "../evil", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "absolute path in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "/abs/path", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "wildcard in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "example.com/mod/...", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "meta-pattern std in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "std", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "meta-pattern all in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "all", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "meta-pattern cmd in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "cmd", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "NUL byte in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "example.com/tool\x00", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "escape char in tool name",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "example.com/tool\x1b", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "flag injection in tool version",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "golang.org/x/tools/cmd/goimports", Version: "-v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "at sign in tool version",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "golang.org/x/tools/cmd/goimports", Version: "v1.0.0@evil"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "whitespace in tool version",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "golang.org/x/tools/cmd/goimports", Version: "v1.0.0 -x"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "NUL byte in tool version",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "golang.org/x/tools/cmd/goimports", Version: "v1.0.0\x00"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "escape char in tool version",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "golang.org/x/tools/cmd/goimports", Version: "v1.0.0\x1b"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
+		{
+			name: "valid tool followed by invalid tool installs nothing",
+			tools: &config.Tools{
+				Go: []*config.GoTool{
+					{Name: "google.golang.org/protobuf/cmd/protoc-gen-go", Version: "v1.36.11"},
+					{Name: "example.com/tool@evil", Version: "v1.0.0"},
+				},
+			},
+			wantErr: errInvalidGoTool,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			binDir := t.TempDir()
+			t.Setenv(cache.EnvLibrarianBin, binDir)
 			gotErr := Install(t.Context(), test.tools)
 			if !errors.Is(gotErr, test.wantErr) {
 				t.Fatalf("Install() error = %v, want %v", gotErr, test.wantErr)
+			}
+			if _, err := os.Stat(filepath.Join(binDir, toolsDir)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("expected no tools directory created, got stat err = %v", err)
 			}
 		})
 	}

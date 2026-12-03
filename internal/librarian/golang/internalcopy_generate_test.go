@@ -89,11 +89,50 @@ func TestProtocPluginPath(t *testing.T) {
 }
 
 func TestProtocPluginPath_Error(t *testing.T) {
-	t.Setenv(cache.EnvLibrarianBin, t.TempDir())
-	t.Setenv("PATH", t.TempDir())
-	_, gotErr := protocPluginPath("does-not-exist")
-	if !errors.Is(gotErr, errProtocPluginNotFound) {
-		t.Errorf("protocPluginPath error = %v, wantErr %v", gotErr, errProtocPluginNotFound)
+	for _, test := range []struct {
+		name    string
+		plugin  string
+		wantErr error
+	}{
+		{
+			name:    "missing plugin",
+			plugin:  "does-not-exist",
+			wantErr: errProtocPluginNotFound,
+		},
+		{
+			name:    "empty plugin name",
+			plugin:  "",
+			wantErr: errProtocPluginName,
+		},
+		{
+			name:    "path traversal",
+			plugin:  "/../../../../tmp/evil",
+			wantErr: errProtocPluginName,
+		},
+		{
+			name:    "forward slash",
+			plugin:  "sub/evil",
+			wantErr: errProtocPluginName,
+		},
+		{
+			name:    "backslash",
+			plugin:  `sub\evil`,
+			wantErr: errProtocPluginName,
+		},
+		{
+			name:    "whitespace",
+			plugin:  "go vtproto",
+			wantErr: errProtocPluginName,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(cache.EnvLibrarianBin, t.TempDir())
+			t.Setenv(envPath, t.TempDir())
+			_, gotErr := protocPluginPath(test.plugin)
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("protocPluginPath(%q) error = %v, wantErr %v", test.plugin, gotErr, test.wantErr)
+			}
+		})
 	}
 }
 
