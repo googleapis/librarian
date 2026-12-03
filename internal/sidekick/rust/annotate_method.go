@@ -678,12 +678,13 @@ func (c *codec) annotateSampleInfo(si *api.SampleInfo, m *api.Method) {
 	var parameters []string
 	var formatResourceName bool
 	if rn := si.ResourceNameField(); rn != nil {
-		fieldAnn := rn.Codec().(*fieldAnnotations)
-		if fieldAnn.FormattedResource != nil && len(fieldAnn.FormattedResource.FormatArgs) > 0 {
-			parameters = fieldAnn.FormattedResource.FormatArgs
-			formatResourceName = true
-		} else {
-			parameters = []string{fieldAnn.SetterName}
+		if fieldAnn, ok := rn.Codec().(*fieldAnnotations); ok {
+			if fieldAnn.FormattedResource != nil && len(fieldAnn.FormattedResource.FormatArgs) > 0 {
+				parameters = fieldAnn.FormattedResource.FormatArgs
+				formatResourceName = true
+			} else {
+				parameters = []string{fieldAnn.SetterName}
+			}
 		}
 	} else if m.IsAIPStandardUpdate() {
 		parameters = []string{"name"}

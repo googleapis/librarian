@@ -965,3 +965,16 @@ func TestAnnotateMethodRoutingSegments(t *testing.T) {
 		})
 	}
 }
+
+func TestAnnotateSampleInfo_UnannotatedResourceNameField(t *testing.T) {
+	rnField := api.NewTestField("name").WithType(api.TypezString)
+	si := api.NewSampleInfoBuilder().WithResourceNameField(rnField).Build()
+	m := api.NewTestMethod("Create").WithSampleInfo(si)
+	c := newTestCodec(t, libconfig.SpecProtobuf, "", nil)
+	c.annotateSampleInfo(si, m)
+
+	want := &sampleInfoAnnotation{}
+	if diff := cmp.Diff(want, si.Codec()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}

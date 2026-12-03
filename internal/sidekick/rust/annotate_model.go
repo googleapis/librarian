@@ -221,24 +221,6 @@ func annotateModel(model *api.API, codec *codec) (*modelAnnotations, error) {
 			return nil, err
 		}
 	}
-	// External enums and messages get only basic annotations
-	// used for sample generation.
-	// External enums and messages are the ones that have yet
-	// to be annotated.
-	for e := range model.AllEnums() {
-		if e.Codec() == nil {
-			if err := codec.annotateEnum(e, model, false); err != nil {
-				return nil, err
-			}
-		}
-	}
-	for m := range model.AllMessages() {
-		if m.Codec() == nil {
-			if err := codec.annotateMessage(m, model, false); err != nil {
-				return nil, err
-			}
-		}
-	}
 	hasLROs := false
 	hasDiscoveryLROs := false
 	for _, s := range services {
@@ -265,12 +247,31 @@ func annotateModel(model *api.API, codec *codec) (*modelAnnotations, error) {
 					return nil, err
 				}
 			}
-			if si := m.SampleInfo(); si != nil {
+			// Method.CloneForService shares SampleInfo, so it may already be
+			// annotated during prost hybrid generation.
+			if si := m.SampleInfo(); si != nil && si.Codec() == nil {
 				codec.annotateSampleInfo(si, m)
 			}
 		}
 		if _, err := codec.annotateService(s); err != nil {
 			return nil, err
+		}
+	}
+	// External enums and messages get only basic annotations used for sample
+	// generation. Run this after annotating method InputType/OutputType so
+	// request and response messages still receive full annotations first.
+	for e := range model.AllEnums() {
+		if e.Codec() == nil {
+			if err := codec.annotateEnum(e, model, false); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for m := range model.AllMessages() {
+		if m.Codec() == nil {
+			if err := codec.annotateMessage(m, model, false); err != nil {
+				return nil, err
+			}
 		}
 	}
 

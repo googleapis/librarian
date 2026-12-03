@@ -127,3 +127,25 @@ func TestEnum(t *testing.T) {
 		t.Errorf("Enum slice getters should return defensive copies")
 	}
 }
+
+func TestEnumSetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
+	e := NewEnumBuilder().Build()
+	e.SetAnnotations("first")
+	defer func() {
+		if r := recover(); r == nil {
+			t.Errorf("expected panic when calling SetAnnotations a second time, got none")
+		}
+	}()
+	e.SetAnnotations("second")
+}
+
+func TestEnumValueSetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
+	ev := NewEnumValueBuilder().Build()
+	ev.SetAnnotations("first")
+	defer func() {
+		if r := recover(); r == nil {
+			t.Errorf("expected panic when calling SetAnnotations a second time, got none")
+		}
+	}()
+	ev.SetAnnotations("second")
+}

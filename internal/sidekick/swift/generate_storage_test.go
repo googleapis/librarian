@@ -165,10 +165,10 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 		Swift:         swiftPkg,
 	}
 
-	if err := Generate(t.Context(), storageModel, storageModule.Output, library, storageModule); err != nil {
+	if err := Generate(t.Context(), storageModel.Filter(nil), storageModule.Output, library, storageModule); err != nil {
 		t.Fatal(err)
 	}
-	if err := Generate(t.Context(), controlModel, controlModule.Output, library, controlModule); err != nil {
+	if err := Generate(t.Context(), controlModel.Filter(nil), controlModule.Output, library, controlModule); err != nil {
 		t.Fatal(err)
 	}
 	if err := GenerateStorage(t.Context(), filepath.Join(outDir, "Control"), storageModel, storageModule, controlModel, controlModule, library); err != nil {
