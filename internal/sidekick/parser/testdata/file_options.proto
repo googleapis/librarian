@@ -16,5 +16,6 @@ syntax = "proto3";
 package testdata;
 
 option csharp_namespace = "Google.Cloud.TestData.V1";
+option go_package = "cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb";
 option php_namespace = "Google\\Cloud\\TestData\\V1";
 option ruby_package = "Google::Cloud::TestData::V1";

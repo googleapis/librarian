@@ -109,6 +109,11 @@ type API struct {
 	// from the standard name, and (2) there is no override in the
 	// `librarian.yaml` file.
 	csharpNamespace string
+
+	// GoPackage captures the Go import path and package name option from
+	// Protobuf file options (for example,
+	// `cloud.google.com/go/secretmanager/apiv1/secretmanagerpb;secretmanagerpb`).
+	goPackage string
 }
 
 // ModelOverride holds configuration overrides for an API model.
@@ -208,6 +213,11 @@ func (a *API) PhpNamespace() string {
 // CsharpNamespace returns the namespace override for C#.
 func (a *API) CsharpNamespace() string {
 	return a.csharpNamespace
+}
+
+// GoPackage returns the Go package option from Protobuf file options.
+func (a *API) GoPackage() string {
+	return a.goPackage
 }
 
 // HasMessages returns true if the API contains messages (most do).

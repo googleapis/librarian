@@ -30,7 +30,7 @@ func TestAPI(t *testing.T) {
 	r1 := NewResourceBuilder().WithType("test.googleapis.com/R1").Build()
 	r2 := NewResourceBuilder().WithType("test.googleapis.com/R2").Build()
 
-	got := NewAPIBuilder().
+	b := NewAPIBuilder().
 		WithName("test").
 		WithPackageName("testpkg").
 		WithTitle("Test API").
@@ -39,6 +39,7 @@ func TestAPI(t *testing.T) {
 		WithRubyPackage("Test::V1").
 		WithPhpNamespace("Test\\V1").
 		WithCsharpNamespace("Test.V1").
+		WithGoPackage("cloud.google.com/go/test/apiv1/testpb;testpb").
 		WithMessages(msg1).
 		AppendMessage(msg2).
 		WithExternalMessages(extMsg).
@@ -51,8 +52,11 @@ func TestAPI(t *testing.T) {
 		AddMessage(msg1).
 		AddEnum(en).
 		AddService(svc).
-		AddResource(r1).
-		BuildWithoutValidations()
+		AddResource(r1)
+	if b.GoPackage() != "cloud.google.com/go/test/apiv1/testpb;testpb" {
+		t.Errorf("APIBuilder.GoPackage() = %q, want %q", b.GoPackage(), "cloud.google.com/go/test/apiv1/testpb;testpb")
+	}
+	got := b.BuildWithoutValidations()
 
 	got.SetAnnotations("api-codec")
 
@@ -65,6 +69,7 @@ func TestAPI(t *testing.T) {
 		rubyPackage:         "Test::V1",
 		phpNamespace:        "Test\\V1",
 		csharpNamespace:     "Test.V1",
+		goPackage:           "cloud.google.com/go/test/apiv1/testpb;testpb",
 		messages:            []*Message{msg1, msg2},
 		externalMessages:    []*Message{extMsg},
 		enums:               []*Enum{en},
@@ -83,7 +88,7 @@ func TestAPI(t *testing.T) {
 	if diff := cmp.Diff(want, got, allowUnexported()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
-	if got.Name() != want.name || got.PackageName() != want.packageName || got.Title() != want.title || got.Description() != want.description || got.Revision() != want.revision || got.RubyPackage() != want.rubyPackage || got.PhpNamespace() != want.phpNamespace || got.CsharpNamespace() != want.csharpNamespace || got.QuickstartService() != svc || got.Codec() != "api-codec" {
+	if got.Name() != want.name || got.PackageName() != want.packageName || got.Title() != want.title || got.Description() != want.description || got.Revision() != want.revision || got.RubyPackage() != want.rubyPackage || got.PhpNamespace() != want.phpNamespace || got.CsharpNamespace() != want.csharpNamespace || got.GoPackage() != want.goPackage || got.QuickstartService() != svc || got.Codec() != "api-codec" {
 		t.Errorf("unexpected API fields: %+v", got)
 	}
 	msgs := got.Messages()
@@ -107,8 +112,8 @@ func TestAPI(t *testing.T) {
 	}
 
 	a2 := NewAPIBuilderFrom(got).WithName("test2").BuildWithoutValidations()
-	if a2.Name() != "test2" || len(a2.Messages()) != 2 || a2.Message(".test.Msg1") != msg1 {
-		t.Errorf("NewAPIBuilderFrom should copy maps and slices: %+v", a2)
+	if a2.Name() != "test2" || a2.GoPackage() != want.goPackage || len(a2.Messages()) != 2 || a2.Message(".test.Msg1") != msg1 {
+		t.Errorf("NewAPIBuilderFrom should copy fields, maps, and slices: %+v", a2)
 	}
 
 	ann := NewAnnotatedAPI("only-codec")

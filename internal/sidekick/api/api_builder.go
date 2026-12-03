@@ -73,6 +73,7 @@ func NewAPIBuilderFrom(a *API) *APIBuilder {
 		rubyPackage:         a.rubyPackage,
 		phpNamespace:        a.phpNamespace,
 		csharpNamespace:     a.csharpNamespace,
+		goPackage:           a.goPackage,
 	}
 	if b.a.serviceByID == nil {
 		b.a.serviceByID = make(map[string]*Service)
@@ -283,6 +284,17 @@ func (b *APIBuilder) WithCsharpNamespace(ns string) *APIBuilder {
 // CsharpNamespace returns the C# namespace override currently set on the builder.
 func (b *APIBuilder) CsharpNamespace() string {
 	return b.a.csharpNamespace
+}
+
+// WithGoPackage sets the Go package option.
+func (b *APIBuilder) WithGoPackage(pkg string) *APIBuilder {
+	b.a.goPackage = pkg
+	return b
+}
+
+// GoPackage returns the Go package option currently set on the builder.
+func (b *APIBuilder) GoPackage() string {
+	return b.a.goPackage
 }
 
 // LoadWellKnownTypes populates well-known types into the symbol tables.
