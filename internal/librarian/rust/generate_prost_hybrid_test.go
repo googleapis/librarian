@@ -191,9 +191,11 @@ func TestFilterModelToTypesExternalTypes(t *testing.T) {
 		api.NewTestField("day").WithEnumType(externalEnum),
 	)
 
-	model := api.NewTestAPI([]*api.Message{streamMsg}, nil, nil).
-		WithRegisteredMessages(externalMsg).
-		WithRegisteredEnums(externalEnum)
+	// TODO(https://github.com/googleapis/librarian/issues/7980): build the model without post-build mutations.
+	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{streamMsg}, []*api.Enum{}, []*api.Service{})).
+		AddMessage(externalMsg).
+		AddEnum(externalEnum).
+		BuildWithoutValidations()
 	if err := api.CrossReference(model); err != nil {
 		t.Fatal(err)
 	}
@@ -374,8 +376,10 @@ func TestFilterModelToTypesGoogleRpcStatus(t *testing.T) {
 		api.NewTestField("status").WithMessageType(statusMsg),
 	)
 
-	statusModel := api.NewTestAPI([]*api.Message{reqMsg}, nil, nil).
-		WithRegisteredMessages(statusMsg)
+	// TODO(https://github.com/googleapis/librarian/issues/7980): build the model without post-build mutations.
+	statusModel := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{reqMsg}, []*api.Enum{}, []*api.Service{})).
+		AddMessage(statusMsg).
+		BuildWithoutValidations()
 
 	filtered, unused, hasStatus, err := filterModelToTypes(statusModel, []string{reqMsg.ID()}, nil)
 	if err != nil {

@@ -222,8 +222,9 @@ func TestGenerateService_WithImports(t *testing.T) {
 				WithPathTemplate(api.NewPathTemplateBuilder().Build()),
 		)
 
-	model := api.NewTestAPI([]*api.Message{inputMessage}, nil, []*api.Service{iam}).
-		WithRegisteredMessages(externalMessage)
+	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{inputMessage}, nil, []*api.Service{iam})).
+		AddMessage(externalMessage).
+		BuildWithoutValidations()
 
 	swiftCfg := swiftConfig(t, []config.SwiftDependency{
 		{
@@ -670,8 +671,10 @@ func TestGenerateService_LRO(t *testing.T) {
 		WithPackage("google.cloud.workflows.v1").
 		WithMethods(createWorkflow, getOperation)
 
-	model := api.NewTestAPI([]*api.Message{inputType, workflowType, metadataType}, nil, []*api.Service{workflows}).
-		WithRegisteredMessages(operationType, getOperationInputType)
+	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{inputType, workflowType, metadataType}, nil, []*api.Service{workflows})).
+		AddMessage(operationType).
+		AddMessage(getOperationInputType).
+		BuildWithoutValidations()
 
 	swiftCfg := swiftConfig(t, []config.SwiftDependency{
 		{
@@ -779,8 +782,10 @@ func TestGenerateService_LRO_Empty(t *testing.T) {
 		WithPackage("google.cloud.workflows.v1").
 		WithMethods(deleteWorkflow, getOperation)
 
-	model := api.NewTestAPI([]*api.Message{inputType, metadataType}, nil, []*api.Service{workflows}).
-		WithRegisteredMessages(operationType, getOperationInputType)
+	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{inputType, metadataType}, nil, []*api.Service{workflows})).
+		AddMessage(operationType).
+		AddMessage(getOperationInputType).
+		BuildWithoutValidations()
 
 	swiftCfg := swiftConfig(t, []config.SwiftDependency{
 		{
@@ -1305,8 +1310,10 @@ func TestGenerateService_HTTPBody(t *testing.T) {
 		WithPackage("google.cloud.aiplatform.v1").
 		WithMethods(rawPredict, directBody)
 
-	model := api.NewTestAPI([]*api.Message{rawPredictReq}, nil, []*api.Service{service}).
-		WithRegisteredMessages(httpBodyMsg, emptyResp)
+	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{rawPredictReq}, nil, []*api.Service{service})).
+		AddMessage(httpBodyMsg).
+		AddMessage(emptyResp).
+		BuildWithoutValidations()
 
 	swiftCfg := swiftConfig(t, []config.SwiftDependency{
 		{

@@ -379,7 +379,7 @@ func TestQuickstartServiceAnnotation(t *testing.T) {
 		filteredService := api.NewTestService("FilteredService").
 			WithPackage("").
 			WithMethods(noBindingsMethod)
-		model.WithRegisteredServices(filteredService)
+		model = api.NewAPIBuilderFrom(model).AddService(filteredService).BuildWithoutValidations()
 		if err := api.CrossReference(model); err != nil {
 			t.Fatal(err)
 		}

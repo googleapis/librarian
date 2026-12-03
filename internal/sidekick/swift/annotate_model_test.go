@@ -96,9 +96,10 @@ func TestModelAnnotations_WithExternalDependencies(t *testing.T) {
 	service := api.NewTestService("TestService").
 		WithPackage("google.cloud.test.v1")
 
-	model := api.NewTestAPI(
-		[]*api.Message{message}, nil, []*api.Service{service}).
-		WithRegisteredMessages(externalMessage)
+	model := api.NewAPIBuilderFrom(api.NewTestAPI(
+		[]*api.Message{message}, nil, []*api.Service{service})).
+		AddMessage(externalMessage).
+		BuildWithoutValidations()
 	codec := newTestCodec(t, model, nil)
 	codec.withExtraDependencies(t, []config.SwiftDependency{
 		{ApiPackage: "google.cloud.external.v1", Name: "GoogleCloudExternalWithOverrideV1"},

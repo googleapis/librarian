@@ -385,8 +385,11 @@ func TestFindUsedPackages(t *testing.T) {
 		WithPackage("test").
 		WithMethods(method)
 
-	model := api.NewTestAPI([]*api.Message{resource, createResourceReq}, nil, []*api.Service{service}).
-		WithRegisteredMessages(operation, operationMetadata)
+	model := api.NewTestAPI([]*api.Message{resource, createResourceReq}, nil, []*api.Service{service})
+	model = api.NewAPIBuilderFrom(model).
+		AddMessage(operation).
+		AddMessage(operationMetadata).
+		BuildWithoutValidations()
 
 	c, err := newCodec(libconfig.SpecProtobuf, map[string]string{
 		"package:common":      "package=google-cloud-common,source=google.cloud.common",
@@ -432,9 +435,8 @@ func TestFindUsedPackages_MapFields(t *testing.T) {
 
 	message.WithFields(mapField)
 
-	model := api.NewTestAPI([]*api.Message{message}, nil, nil).
-		WithMaps(mapEntry).
-		WithRegisteredMessages(externalMessage)
+	model := api.NewTestAPI([]*api.Message{message}, nil, nil).WithMaps(mapEntry)
+	model = api.NewAPIBuilderFrom(model).AddMessage(externalMessage).BuildWithoutValidations()
 
 	c, err := newCodec(libconfig.SpecProtobuf, map[string]string{
 		"package:external": "package=external-package,source=external",

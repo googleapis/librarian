@@ -41,8 +41,10 @@ func TestGenerateStub_Structure(t *testing.T) {
 				WithPathTemplate(api.NewPathTemplateBuilder().Build()),
 		)
 
-	model := api.NewTestAPI(nil, nil, []*api.Service{service}).
-		WithRegisteredMessages(request, response)
+	model := api.NewAPIBuilderFrom(api.NewTestAPI(nil, nil, []*api.Service{service})).
+		AddMessage(request).
+		AddMessage(response).
+		BuildWithoutValidations()
 
 	swiftCfg := swiftConfig(t, []config.SwiftDependency{
 		{
@@ -281,9 +283,12 @@ func TestGenerateStub_Grpc(t *testing.T) {
 			getOperation,
 		)
 
-	model := api.NewTestAPI([]*api.Message{folder, createFolderRequest, deleteFolderRequest}, nil, []*api.Service{service}).
-		WithRegisteredServices(operationsService).
-		WithRegisteredMessages(empty, operation, getOperationRequest)
+	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{folder, createFolderRequest, deleteFolderRequest}, nil, []*api.Service{service})).
+		AddService(operationsService).
+		AddMessage(empty).
+		AddMessage(operation).
+		AddMessage(getOperationRequest).
+		BuildWithoutValidations()
 	if err := api.CrossReference(model); err != nil {
 		t.Fatal(err)
 	}
@@ -417,8 +422,10 @@ func TestGenerateStub_MultipleBindings(t *testing.T) {
 		WithPackage("google.cloud.test.v1").
 		WithMethods(getResource)
 
-	model := api.NewTestAPI(nil, nil, []*api.Service{service}).
-		WithRegisteredMessages(request, response)
+	model := api.NewAPIBuilderFrom(api.NewTestAPI(nil, nil, []*api.Service{service})).
+		AddMessage(request).
+		AddMessage(response).
+		BuildWithoutValidations()
 
 	swiftCfg := swiftConfig(t, []config.SwiftDependency{
 		{

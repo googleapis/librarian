@@ -433,9 +433,11 @@ func makeRequiredServicesTestModel() *api.API {
 		WithPackage("test").
 		WithMethods(internalMixin, externalMixin)
 
-	model := api.NewTestAPI([]*api.Message{placeholder, inputType, outputType}, nil, []*api.Service{sourceService, targetService}).
-		WithRegisteredMessages(externalRequest, externalResponse).
-		WithRegisteredServices(externalService)
+	model := api.NewAPIBuilderFrom(api.NewTestAPI([]*api.Message{placeholder, inputType, outputType}, nil, []*api.Service{sourceService, targetService})).
+		AddMessage(externalRequest).
+		AddMessage(externalResponse).
+		AddService(externalService).
+		BuildWithoutValidations()
 	api.CrossReference(model)
 	return model
 }
