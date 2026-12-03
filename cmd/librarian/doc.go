@@ -80,7 +80,7 @@ For Ruby, the library name is the gem name. A versioned API path, such as
 gem name of an existing version of the same service, or is otherwise derived
 from the ruby_package option in the API's protos. An unversioned path, such as
 "google/cloud/secretmanager", adds the wrapper library for an existing versioned
-library. Use the --name flag only to override the derived name.
+library.
 
 If the API path should naturally be included in an existing library, and if the
 language supports doing so, that library is modified. Otherwise, a new library
@@ -96,17 +96,12 @@ To add a preview client of an existing library, prefix the API path with
 Examples:
 
 	librarian add google/cloud/secretmanager/v1
-	librarian add google/cloud/secretmanager/v1 --name google-cloud-secret_manager-v1
 	librarian add preview/google/cloud/secretmanager/v1beta
 
 A typical librarian workflow for adding a new client library is:
 
 	librarian add <api>            # onboard a new API into librarian.yaml
 	librarian generate <library>   # generate the client library
-
-Flags:
-
-	--name string  library name that overrides the derived name; only applicable for Ruby
 
 # Generate a client library
 

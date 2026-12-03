@@ -46,7 +46,6 @@ var (
 	errAPIAlreadyExists       = errors.New("api already exists in library")
 	errAPINotFound            = errors.New("api path not found in googleapis source")
 	errLibraryAlreadyExists   = errors.New("library already exists in config")
-	errNameOnlyForRuby        = errors.New("--name is only applicable for Ruby")
 	errPreviewAlreadyExists   = errors.New("preview library config already exists")
 	errPreviewRequiresLibrary = errors.New("only APIs with an existing Library can have a Preview")
 	errWrongAPICount          = errors.New("must provide exactly one API path")
@@ -68,7 +67,7 @@ For Ruby, the library name is the gem name. A versioned API path, such as
 gem name of an existing version of the same service, or is otherwise derived
 from the ruby_package option in the API's protos. An unversioned path, such as
 "google/cloud/secretmanager", adds the wrapper library for an existing versioned
-library. Use the --name flag only to override the derived name.
+library.
 
 If the API path should naturally be included in an existing library, and if the
 language supports doing so, that library is modified. Otherwise, a new library
@@ -84,38 +83,27 @@ To add a preview client of an existing library, prefix the API path with
 Examples:
 
 	librarian add google/cloud/secretmanager/v1
-	librarian add google/cloud/secretmanager/v1 --name google-cloud-secret_manager-v1
 	librarian add preview/google/cloud/secretmanager/v1beta
 
 A typical librarian workflow for adding a new client library is:
 
 	librarian add <api>            # onboard a new API into librarian.yaml
 	librarian generate <library>   # generate the client library`,
-		Flags: []cli.Flag{
-			&cli.StringFlag{
-				Name:  "name",
-				Usage: "library name that overrides the derived name; only applicable for Ruby",
-			},
-		},
 		Action: func(ctx context.Context, c *cli.Command) error {
 			apis := c.Args().Slice()
 			if len(apis) != 1 {
 				return errWrongAPICount
 			}
-			explicitLibraryName := c.String("name")
 			cfg, err := yaml.Read[config.Config](config.LibrarianYAML)
 			if err != nil {
 				return err
 			}
-			return runAdd(ctx, cfg, apis[0], explicitLibraryName)
+			return runAdd(ctx, cfg, apis[0])
 		},
 	}
 }
 
-func runAdd(ctx context.Context, cfg *config.Config, api, explicitLibraryName string) error {
-	if explicitLibraryName != "" && cfg.Language != config.LanguageRuby {
-		return errNameOnlyForRuby
-	}
+func runAdd(ctx context.Context, cfg *config.Config, api string) error {
 	googleapisDir, err := fetchSource(ctx, cfg.Sources.Googleapis, googleapisRepo)
 	if err != nil {
 		return err
@@ -123,7 +111,7 @@ func runAdd(ctx context.Context, cfg *config.Config, api, explicitLibraryName st
 	if err := validateAPIPathExistence(googleapisDir, api); err != nil {
 		return err
 	}
-	name, cfg, err := addLibrary(cfg, googleapisDir, api, explicitLibraryName)
+	name, cfg, err := addLibrary(cfg, googleapisDir, api)
 	if err != nil {
 		return err
 	}
@@ -234,10 +222,10 @@ func deriveLibraryName(cfg *config.Config, googleapisDir, api string) (string, e
 // It returns the name of the new or updated library, the updated config, and an
 // error if the API cannot be added (e.g. because it already exists, or the new
 // API is a preview and there is no corresponding stable library).
-func addLibrary(cfg *config.Config, googleapisDir, apiPath, explicitLibraryName string) (string, *config.Config, error) {
+func addLibrary(cfg *config.Config, googleapisDir, apiPath string) (string, *config.Config, error) {
 	stablePath, isPreview := strings.CutPrefix(apiPath, "preview/")
 	api := &config.API{Path: stablePath}
-	existingLib, err := findExistingLibraryForAPI(cfg, googleapisDir, stablePath, explicitLibraryName)
+	existingLib, err := findExistingLibraryForAPI(cfg, googleapisDir, stablePath)
 	if err != nil {
 		return "", nil, err
 	}
@@ -250,7 +238,7 @@ func addLibrary(cfg *config.Config, googleapisDir, apiPath, explicitLibraryName 
 	if existingLib != nil {
 		return updateExistingLibrary(cfg, existingLib, api, googleapisDir)
 	}
-	return addNewLibrary(cfg, api, explicitLibraryName, googleapisDir)
+	return addNewLibrary(cfg, api, googleapisDir)
 }
 
 // findExistingLibraryForAPI determines if an existing library in cfg is
@@ -260,25 +248,21 @@ func addLibrary(cfg *config.Config, googleapisDir, apiPath, explicitLibraryName 
 // deriving the library name from the API path and seeing if that library
 // already exists. In Python and Node.js the mapping from API path to library
 // name isn't always as simple for historical reasons.
-func findExistingLibraryForAPI(cfg *config.Config, googleapisDir, apiPath, explicitLibraryName string) (*config.Library, error) {
+func findExistingLibraryForAPI(cfg *config.Config, googleapisDir, apiPath string) (*config.Library, error) {
 	switch cfg.Language {
 	case config.LanguageNodejs:
 		return nodejs.FindExistingLibraryForNewAPI(cfg.Libraries, apiPath), nil
 	case config.LanguagePython:
 		return python.FindExistingLibraryForNewAPI(cfg.Libraries, apiPath), nil
 	default:
-		name := explicitLibraryName
-		if name == "" {
-			for _, library := range cfg.Libraries {
-				if slices.ContainsFunc(library.APIs, func(api *config.API) bool { return api.Path == apiPath }) {
-					return library, nil
-				}
+		for _, library := range cfg.Libraries {
+			if slices.ContainsFunc(library.APIs, func(api *config.API) bool { return api.Path == apiPath }) {
+				return library, nil
 			}
-			var err error
-			name, err = deriveLibraryName(cfg, googleapisDir, apiPath)
-			if err != nil {
-				return nil, err
-			}
+		}
+		name, err := deriveLibraryName(cfg, googleapisDir, apiPath)
+		if err != nil {
+			return nil, err
 		}
 		// Not using FindLibrary as the error handling becomes awkward.
 		for _, library := range cfg.Libraries {
@@ -312,14 +296,10 @@ func addPreviewLibrary(cfg *config.Config, lib *config.Library, api *config.API)
 }
 
 // addNewLibrary adds a new library to the config.
-func addNewLibrary(cfg *config.Config, api *config.API, explicitLibraryName, googleapisDir string) (string, *config.Config, error) {
-	name := explicitLibraryName
-	if name == "" {
-		var err error
-		name, err = deriveLibraryName(cfg, googleapisDir, api.Path)
-		if err != nil {
-			return "", nil, err
-		}
+func addNewLibrary(cfg *config.Config, api *config.API, googleapisDir string) (string, *config.Config, error) {
+	name, err := deriveLibraryName(cfg, googleapisDir, api.Path)
+	if err != nil {
+		return "", nil, err
 	}
 	lib := &config.Library{
 		Name:          name,
