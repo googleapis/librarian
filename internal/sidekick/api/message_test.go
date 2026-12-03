@@ -111,14 +111,3 @@ func TestMessage(t *testing.T) {
 		t.Errorf("unexpected m2: %+v", m2)
 	}
 }
-
-func TestMessageSetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
-	m := NewMessageBuilder().Build()
-	m.SetAnnotations("first")
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("expected panic when calling SetAnnotations a second time, got none")
-		}
-	}()
-	m.SetAnnotations("second")
-}

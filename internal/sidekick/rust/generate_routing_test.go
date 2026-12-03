@@ -181,6 +181,8 @@ func verifyImplicitHTTPRouting(t *testing.T, tc implicitHTTPRoutingCase) {
 			api.NewTestField("child").WithMessageType(child).WithOptional(),
 			api.NewTestField("optCount").WithType(api.TypezUint64).WithOptional(),
 			api.NewTestField("kind").WithEnumType(kindEnum),
+			oneofStrField,
+			oneofNumField,
 		).
 		WithOneOfs(oneofStr, oneofNum)
 	response := api.NewTestMessage("Response").WithPackage("test.v1")

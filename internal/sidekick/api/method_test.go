@@ -121,14 +121,3 @@ func TestMethod(t *testing.T) {
 		t.Errorf("Method slice getters should return defensive copies")
 	}
 }
-
-func TestMethodSetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
-	m := NewMethodBuilder().Build()
-	m.SetAnnotations("first")
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("expected panic when calling SetAnnotations a second time, got none")
-		}
-	}()
-	m.SetAnnotations("second")
-}

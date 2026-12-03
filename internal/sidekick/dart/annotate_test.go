@@ -113,7 +113,7 @@ func TestAnnotateModel_FakeList(t *testing.T) {
 }
 
 func TestAnnotateModel_Options(t *testing.T) {
-	var model *api.API
+	model := api.NewTestAPI(nil, nil, nil)
 
 	var tests = []struct {
 		options map[string]string
@@ -271,7 +271,6 @@ func TestAnnotateModel_Options(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		model = api.NewTestAPI(nil, nil, nil)
 		annotate := newAnnotateModel(model)
 		options := maps.Clone(requiredConfig)
 		maps.Copy(options, test.options)
@@ -730,10 +729,6 @@ func TestCalculateImports(t *testing.T) {
 }
 
 func TestAnnotateMessage_ToString(t *testing.T) {
-	secret := sample.Secret()
-	secretVersion := sample.SecretVersion()
-	replication := sample.Replication()
-	automatic := sample.Automatic()
 	mapType := api.NewTestMap("LabelsEntry", api.TypezString, api.TypezString)
 	withMapMsg := api.NewTestMessage("WithMap").
 		WithFields(
@@ -741,28 +736,28 @@ func TestAnnotateMessage_ToString(t *testing.T) {
 			api.NewTestField("labels").WithMapType(mapType),
 		)
 	model := api.NewTestAPI(
-		[]*api.Message{secret, secretVersion, replication,
-			automatic, sample.CustomerManagedEncryption(), withMapMsg},
+		[]*api.Message{sample.Secret(), sample.SecretVersion(), sample.Replication(),
+			sample.Automatic(), sample.CustomerManagedEncryption(), withMapMsg},
 		[]*api.Enum{sample.EnumState()},
 		nil,
 	).WithMaps(mapType)
 	annotate := newAnnotateModel(model)
-	if err := annotate.annotateModel(requiredConfig); err != nil {
-		t.Fatal(err)
-	}
+	annotate.annotateModel(map[string]string{})
 
 	for _, test := range []struct {
 		message *api.Message
 		want    int
 	}{
 		// Expect the number of fields less the number of message and map fields.
-		{message: secret, want: 1},
-		{message: secretVersion, want: 2},
-		{message: replication, want: 0},
-		{message: automatic, want: 0},
+		{message: sample.Secret(), want: 1},
+		{message: sample.SecretVersion(), want: 2},
+		{message: sample.Replication(), want: 0},
+		{message: sample.Automatic(), want: 0},
 		{message: withMapMsg, want: 1},
 	} {
 		t.Run(test.message.Name(), func(t *testing.T) {
+			annotate.annotateMessage(test.message)
+
 			codec := test.message.Codec().(*messageAnnotation)
 			got := codec.ToStringLines
 
@@ -874,11 +869,10 @@ func TestAnnotateMessage_OmitGeneration_Map(t *testing.T) {
 	model := api.NewTestAPI([]*api.Message{message, status}, nil, nil).WithPackageName("some.package")
 	annotate := newAnnotateModel(model)
 
-	options := maps.Clone(requiredConfig)
-	options["proto:google.rpc"] = "package:google_cloud_rpc/google_cloud_rpc.dart"
-	if err := annotate.annotateModel(options); err != nil {
-		t.Fatal(err)
-	}
+	annotate.annotateModel(map[string]string{
+		"proto:google.rpc": "package:google_cloud_rpc/google_cloud_rpc.dart",
+	})
+	annotate.annotateMessage(message)
 
 	codec := message.Codec().(*messageAnnotation)
 	if codec.OmitGeneration {
@@ -1106,9 +1100,7 @@ func TestBuildQueryLines_Messages(t *testing.T) {
 		[]*api.Enum{sample.EnumState()},
 		nil)
 	annotate := newAnnotateModel(model)
-	if err := annotate.annotateModel(requiredConfig); err != nil {
-		t.Fatal(err)
-	}
+	annotate.annotateModel(map[string]string{})
 
 	secretVersionField := api.NewTestField("message1").
 		WithMessageType(secretVersion)

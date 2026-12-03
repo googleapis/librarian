@@ -76,14 +76,7 @@ func (s *Service) QuickstartMethod() *Method { return s.quickstartMethod }
 func (s *Service) Codec() any { return s.codec }
 
 // SetAnnotations sets the language-specific annotations for the service.
-//
-// It panics if the annotations have already been set.
-func (s *Service) SetAnnotations(a any) {
-	if s.codec != nil {
-		panic("Service.SetAnnotations called more than once")
-	}
-	s.codec = a
-}
+func (s *Service) SetAnnotations(a any) { s.codec = a }
 
 // Clone returns a copy of the service with Codec cleared and methods cloned for
 // the new service.

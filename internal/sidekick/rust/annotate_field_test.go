@@ -1070,27 +1070,3 @@ func TestAnnotateField_ReservedRawIdentifiers(t *testing.T) {
 		}
 	})
 }
-
-func TestAnnotateMapField_SharedMapEntry(t *testing.T) {
-	sharedMap := api.NewTestMapWithFields(
-		"$map<string, string>",
-		api.NewTestField("key").WithType(api.TypezString),
-		api.NewTestField("value").WithType(api.TypezString),
-	)
-	labels := api.NewTestField("labels").WithMapType(sharedMap)
-	annotations := api.NewTestField("annotations").WithMapType(sharedMap)
-	message := api.NewTestMessage("TestMessage").
-		WithPackage("test.v1").
-		WithFields(labels, annotations)
-	model := api.NewTestAPI([]*api.Message{message}, nil, nil).WithMaps(sharedMap)
-	if err := api.CrossReference(model); err != nil {
-		t.Fatal(err)
-	}
-	codec := newTestCodec(t, libconfig.SpecProtobuf, "test.v1", map[string]string{})
-	if _, err := annotateModel(model, codec); err != nil {
-		t.Fatal(err)
-	}
-	if sharedMap.Key().Codec() == nil || sharedMap.Value().Codec() == nil {
-		t.Errorf("expected shared map key and value fields to be annotated")
-	}
-}

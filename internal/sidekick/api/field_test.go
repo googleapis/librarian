@@ -158,14 +158,3 @@ func TestFieldMarkSkipProtoConversionIfAllowed(t *testing.T) {
 		})
 	}
 }
-
-func TestFieldSetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
-	f := NewFieldBuilder().Build()
-	f.SetAnnotations("first")
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("expected panic when calling SetAnnotations a second time, got none")
-		}
-	}()
-	f.SetAnnotations("second")
-}

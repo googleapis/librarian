@@ -173,13 +173,10 @@ func (f *Field) Codec() any { return f.codec }
 
 // SetAnnotations sets the language-specific annotations for the field.
 //
-// It panics if the annotations have already been set.
-func (f *Field) SetAnnotations(codec any) {
-	if f.codec != nil {
-		panic("Field.SetAnnotations called more than once")
-	}
-	f.codec = codec
-}
+// Note: the Rust and Dart codecs set the attribute twice.
+// TODO(https://github.com/googleapis/librarian/issues/7911): clean up the
+// callers and change this to panic if called more than once.
+func (f *Field) SetAnnotations(codec any) { f.codec = codec }
 
 // DocumentAsRequired returns true if the field should be documented as required.
 func (field *Field) DocumentAsRequired() bool {

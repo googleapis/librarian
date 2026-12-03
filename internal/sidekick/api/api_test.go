@@ -136,14 +136,3 @@ func TestAPIBuilder_UpdatePackageNameAndBuild(t *testing.T) {
 		t.Errorf("unexpected built API metadata: %+v", built)
 	}
 }
-
-func TestAPISetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
-	a := NewAPIBuilder().BuildWithoutValidations()
-	a.SetAnnotations("first")
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("expected panic when calling SetAnnotations a second time, got none")
-		}
-	}()
-	a.SetAnnotations("second")
-}

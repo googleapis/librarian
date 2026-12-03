@@ -186,12 +186,7 @@ func (a *API) Codec() any {
 }
 
 // SetAnnotations sets the language-specific annotations on the API.
-//
-// It panics if the annotations have already been set.
 func (a *API) SetAnnotations(codec any) {
-	if a.codec != nil {
-		panic("API.SetAnnotations called more than once")
-	}
 	a.codec = codec
 }
 
