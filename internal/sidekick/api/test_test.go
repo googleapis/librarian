@@ -343,7 +343,6 @@ func TestAPI_FluentSetters(t *testing.T) {
 		WithName("custom-name").
 		WithTitle("Custom Title").
 		WithDescription("Custom Description").
-		WithGoPackage("cloud.google.com/go/test/apiv1/testpb;testpb").
 		WithQuickstartService(svc)
 
 	if got, want := model.Name(), "custom-name"; got != want {
@@ -354,9 +353,6 @@ func TestAPI_FluentSetters(t *testing.T) {
 	}
 	if got, want := model.Description(), "Custom Description"; got != want {
 		t.Errorf("model.Description() = %q, want %q", got, want)
-	}
-	if got, want := model.GoPackage(), "cloud.google.com/go/test/apiv1/testpb;testpb"; got != want {
-		t.Errorf("model.GoPackage() = %q, want %q", got, want)
 	}
 	if got := model.QuickstartService(); got != svc {
 		t.Errorf("model.QuickstartService() = %v, want %v", got, svc)
