@@ -90,12 +90,12 @@ func skipModelElementsImpl(model *API, skip func(id string) bool, skipField func
 }
 
 func skipMessageElements(message *Message, skip func(id string) bool, skipField func(id string) bool) {
-	for _, m := range message.messages {
+	for _, m := range message.Messages() {
 		skipMessageElements(m, skip, skipField)
 	}
-	message.messages = slices.DeleteFunc(message.messages, func(x *Message) bool { return skip(x.id) })
+	message.messages = slices.DeleteFunc(message.messages, func(x *Message) bool { return skip(x.ID()) })
 	message.enums = slices.DeleteFunc(message.enums, func(x *Enum) bool { return skip(x.ID()) })
-	previous := slices.Clone(message.fields)
+	previous := message.Fields()
 	skipped := func(x *Field) bool {
 		if skipField(x.ID()) {
 			return true
@@ -107,12 +107,12 @@ func skipMessageElements(message *Message, skip func(id string) bool, skipField 
 	}
 	message.fields = slices.DeleteFunc(message.fields, skipped)
 	message.skippedFields = slices.DeleteFunc(previous, func(x *Field) bool { return !skipped(x) })
-	for _, oneof := range message.oneOfs {
+	for _, oneof := range message.OneOfs() {
 		oneof.fields = slices.DeleteFunc(oneof.fields, func(x *Field) bool {
 			return skipField(x.ID())
 		})
-		if len(oneof.fields) > 0 {
-			oneof.exampleField = slices.MaxFunc(oneof.fields, sortOneOfFieldForExamples)
+		if fields := oneof.Fields(); len(fields) > 0 {
+			oneof.exampleField = slices.MaxFunc(fields, sortOneOfFieldForExamples)
 		}
 	}
 	message.oneOfs = slices.DeleteFunc(message.oneOfs, func(x *OneOf) bool {

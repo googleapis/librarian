@@ -74,14 +74,17 @@ func CrossReference(model *API) error {
 		if op := m.OperationInfo(); op != nil {
 			op.method = m
 		}
-		for _, signature := range m.Signatures() {
-			signature.method = m
-			for _, name := range signature.names {
-				idx := slices.IndexFunc(input.fields, func(f *Field) bool { return f.name == name })
-				if idx == -1 {
-					return fmt.Errorf("cannot find field %s in method signature for method %s", name, m.ID())
+		if signatures := m.Signatures(); len(signatures) > 0 {
+			inputFields := input.Fields()
+			for _, signature := range signatures {
+				signature.method = m
+				for _, name := range signature.names {
+					idx := slices.IndexFunc(inputFields, func(f *Field) bool { return f.Name() == name })
+					if idx == -1 {
+						return fmt.Errorf("cannot find field %s in method signature for method %s", name, m.ID())
+					}
+					signature.fields = append(signature.fields, inputFields[idx])
 				}
-				signature.fields = append(signature.fields, input.fields[idx])
 			}
 		}
 	}
@@ -111,12 +114,12 @@ func enrichSamples(model *API) {
 	}
 
 	for m := range model.AllMessages() {
-		for _, o := range m.oneOfs {
+		for _, o := range m.OneOfs() {
 			if fields := o.Fields(); len(fields) > 0 {
 				o.exampleField = slices.MaxFunc(fields, sortOneOfFieldForExamples)
 			}
 		}
-		for _, f := range m.fields {
+		for _, f := range m.Fields() {
 			enrichWithResourceNamePattern(f, m, model)
 		}
 	}
@@ -694,7 +697,7 @@ func aipStandardListInfo(m *Method) *SampleInfo {
 
 func findBestResourceFieldByType(message *Message, model *API, targetType string) *Field {
 	var bestField *Field
-	for _, field := range message.fields {
+	for _, field := range message.Fields() {
 		if field.ResourceReference() == nil {
 			continue
 		}
@@ -717,7 +720,7 @@ func findBestResourceFieldByType(message *Message, model *API, targetType string
 
 func findBestResourceFieldBySingular(message *Message, model *API, targetSingular string) *Field {
 	var bestField *Field
-	for _, field := range message.fields {
+	for _, field := range message.Fields() {
 		if field.ResourceReference() == nil {
 			continue
 		}
@@ -742,7 +745,7 @@ func findBestResourceFieldBySingular(message *Message, model *API, targetSingula
 
 func findBestParentFieldByType(message *Message, childType string) *Field {
 	var bestField *Field
-	for _, field := range message.fields {
+	for _, field := range message.Fields() {
 		if field.Name() == StandardFieldNameForParentResourceRef {
 			return field
 		}
@@ -760,7 +763,7 @@ func findBodyField(message *Message, pathInfo *PathInfo, targetTypeID string, si
 		bodyFieldPath = pathInfo.BodyFieldPath()
 	}
 
-	for _, f := range message.fields {
+	for _, f := range message.Fields() {
 		if f.Name() == bodyFieldPath {
 			return f
 		}
@@ -775,7 +778,7 @@ func findBodyField(message *Message, pathInfo *PathInfo, targetTypeID string, si
 
 func findResourceIDField(message *Message, singular string) *Field {
 	expectedIDName := fmt.Sprintf("%s_id", singular)
-	for _, f := range message.fields {
+	for _, f := range message.Fields() {
 		if f.Name() == expectedIDName && f.Typez() == TypezString {
 			return f
 		}

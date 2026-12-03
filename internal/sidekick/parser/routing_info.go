@@ -143,18 +143,20 @@ func parseRoutingPathTemplate(fieldName, pathTemplate string) (*api.RoutingInfo,
 	}
 	pos += 1
 	suffix := api.RoutingPathSpec{}
+	var suffixSegments []string
 	if strings.HasPrefix(pathTemplate[pos:], "/") {
 		pos += 1
 		suffix, width = parseRoutingSuffix(pathTemplate[pos:])
 		pos += width
-		if len(suffix.Segments()) == 0 {
+		suffixSegments = suffix.Segments()
+		if len(suffixSegments) == 0 {
 			return nil, fmt.Errorf("unexpected empty suffix after '/', template=%s", pathTemplate)
 		}
 	}
 	if pathTemplate[pos:] != "" {
 		return nil, fmt.Errorf("unexpected trailer in pathTemplate trailer=%s", pathTemplate[pos:])
 	}
-	all := slices.Concat(prefix.Segments(), match.Segments(), suffix.Segments())
+	all := slices.Concat(prefix.Segments(), match.Segments(), suffixSegments)
 	for _, seg := range all {
 		if !isRoutingWildcard(seg) && !isValidRoutingIdent(seg) {
 			return nil, fmt.Errorf("invalid routing path segment %q in template=%s", seg, pathTemplate)

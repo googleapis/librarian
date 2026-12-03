@@ -75,15 +75,18 @@ func GenerateStorage(
 		return err
 	}
 
+	storageServices := storageModel.Services()
+	controlServices := controlModel.Services()
+
 	defaultHost := "storage.googleapis.com"
-	for _, s := range controlModel.Services() {
+	for _, s := range controlServices {
 		if s.DefaultHost() != "" {
 			defaultHost = s.DefaultHost()
 			break
 		}
 	}
 	if defaultHost == "storage.googleapis.com" {
-		for _, s := range storageModel.Services() {
+		for _, s := range storageServices {
 			if s.DefaultHost() != "" {
 				defaultHost = s.DefaultHost()
 				break
@@ -93,8 +96,8 @@ func GenerateStorage(
 
 	var serviceImports []string
 	importSet := make(map[string]bool)
-	for _, model := range []*api.API{storageModel, controlModel} {
-		for _, s := range model.Services() {
+	for _, services := range [][]*api.Service{storageServices, controlServices} {
+		for _, s := range services {
 			if sa, ok := s.Codec().(*serviceAnnotations); ok {
 				for _, imp := range sa.PublicServiceImports() {
 					// StorageControl only defines unified methods for bucket, folder, and IAM operations,
