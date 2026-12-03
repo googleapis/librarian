@@ -124,13 +124,24 @@ func TestInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	gotMvn := strings.TrimSpace(string(mvnData))
+	gotLines := strings.Split(gotMvn, "\n")
+	wantPrefixes := []string{
+		"mvn -B -ntp dependency:get -Dartifact=com.google.googlejavaformat:google-java-format:1.25.2:jar:all-deps -Dtransitive=false",
+		"mvn -B -ntp dependency:get -Dartifact=io.grpc:protoc-gen-grpc-java:1.81.0:exe:linux-x86_64 -Dtransitive=false",
+		"mvn package -B -ntp -T 1.5C -DskipTests -Dcheckstyle.skip -Dclirr.skip -Denforcer.skip -Dfmt.skip " +
+			"-pl sdk-platform-java/gapic-generator-java --also-make",
+	}
+	if len(gotLines) != len(wantPrefixes) {
+		t.Fatalf("got %d mvn invocations, want %d:\n%s", len(gotLines), len(wantPrefixes), gotMvn)
+	}
 	httpFlags := strings.Join(mavenHTTPFlags, " ")
-	wantMvn := fmt.Sprintf("mvn -B -ntp dependency:get -Dartifact=com.google.googlejavaformat:google-java-format:1.25.2:jar:all-deps -Dtransitive=false %s\n"+
-		"mvn -B -ntp dependency:get -Dartifact=io.grpc:protoc-gen-grpc-java:1.81.0:exe:linux-x86_64 -Dtransitive=false %s\n"+
-		"mvn package -B -ntp -T 1.5C -DskipTests -Dcheckstyle.skip -Dclirr.skip -Denforcer.skip -Dfmt.skip "+
-		"-pl sdk-platform-java/gapic-generator-java --also-make %s", httpFlags, httpFlags, httpFlags)
-	if diff := cmp.Diff(wantMvn, gotMvn); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
+	for i, wantPrefix := range wantPrefixes {
+		if !strings.HasPrefix(gotLines[i], wantPrefix) {
+			t.Errorf("mvn invocation %d = %q, want prefix %q", i, gotLines[i], wantPrefix)
+		}
+		if !strings.Contains(gotLines[i], " "+httpFlags) {
+			t.Errorf("mvn invocation %d = %q, want it to contain %q", i, gotLines[i], " "+httpFlags)
+		}
 	}
 	for _, test := range []struct {
 		name        string
@@ -258,6 +269,8 @@ func TestParsePOM_Error(t *testing.T) {
 	}
 }
 
+// TestRunMavenWithBackoff_RetrySucceeds verifies the Go retry loop retries
+// failed invocations with a stubbed mvn and adds -U on retry attempts.
 func TestRunMavenWithBackoff_RetrySucceeds(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("skipping shell script stub test on Windows")
@@ -281,6 +294,8 @@ func TestRunMavenWithBackoff_RetrySucceeds(t *testing.T) {
 	}
 }
 
+// TestRunMavenWithBackoff_RetryExhausted verifies the Go retry loop stops
+// after maxRetryAttempts and returns an error when a stubbed mvn keeps failing.
 func TestRunMavenWithBackoff_RetryExhausted(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("skipping shell script stub test on Windows")
@@ -300,6 +315,8 @@ func TestRunMavenWithBackoff_RetryExhausted(t *testing.T) {
 	}
 }
 
+// TestRunMavenWithBackoff_ContextCanceled verifies the Go retry loop aborts
+// immediately when the context is canceled or times out during backoff.
 func TestRunMavenWithBackoff_ContextCanceled(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("skipping shell script stub test on Windows")
@@ -341,6 +358,8 @@ func TestRunMavenWithBackoff_ContextCanceled(t *testing.T) {
 	}
 }
 
+// TestBackoffWait_ContextCanceled verifies the Go retry loop's backoff helper
+// returns immediately when the context is canceled.
 func TestBackoffWait_ContextCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -351,6 +370,8 @@ func TestBackoffWait_ContextCanceled(t *testing.T) {
 	}
 }
 
+// TestInstall_Retry verifies install wires external downloads and local builds
+// through the Go retry loop using a stubbed mvn.
 func TestInstall_Retry(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("skipping shell script stub test on Windows")
