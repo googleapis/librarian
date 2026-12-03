@@ -99,7 +99,7 @@ func TestAddLibraryCommand(t *testing.T) {
 			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
-			if err := runAdd(t.Context(), cfg, test.apiPath, ""); err != nil {
+			if err := runAdd(t.Context(), cfg, test.apiPath); err != nil {
 				t.Fatal(err)
 			}
 
@@ -171,7 +171,7 @@ func TestAddLibraryCommand_Error(t *testing.T) {
 			if err := yaml.Write(config.LibrarianYAML, test.cfg); err != nil {
 				t.Fatal(err)
 			}
-			err = runAdd(t.Context(), test.cfg, test.apiPath, "")
+			err = runAdd(t.Context(), test.cfg, test.apiPath)
 			if !errors.Is(err, test.wantErr) {
 				t.Errorf("expected error %v, got %v", test.wantErr, err)
 			}
@@ -364,7 +364,7 @@ func TestAddLibrary(t *testing.T) {
 			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
-			gotName, cfg, err := addLibrary(cfg, "", test.apiPath, "")
+			gotName, cfg, err := addLibrary(cfg, "", test.apiPath)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -594,7 +594,7 @@ func TestAddLibrary_ExistingLibrary(t *testing.T) {
 			if err := yaml.Write(config.LibrarianYAML, test.cfg); err != nil {
 				t.Fatal(err)
 			}
-			gotName, gotCfg, err := addLibrary(test.cfg, googleapisDir, test.apiPath, "")
+			gotName, gotCfg, err := addLibrary(test.cfg, googleapisDir, test.apiPath)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -673,7 +673,7 @@ func TestAddLibrary_ExistingLibrary_Error(t *testing.T) {
 			if err := yaml.Write(config.LibrarianYAML, test.cfg); err != nil {
 				t.Fatal(err)
 			}
-			_, _, err = addLibrary(test.cfg, googleapisDir, test.apiPath, "")
+			_, _, err = addLibrary(test.cfg, googleapisDir, test.apiPath)
 			if !errors.Is(err, test.wantErr) {
 				t.Fatalf("expected error %v, got %v", test.wantErr, err)
 			}
@@ -713,7 +713,7 @@ func TestAddLibrary_Preview(t *testing.T) {
 				Language:  config.LanguageGo,
 				Libraries: test.initialLibraries,
 			}
-			gotName, gotCfg, err := addLibrary(cfg, googleapisDir, test.apiPath, "")
+			gotName, gotCfg, err := addLibrary(cfg, googleapisDir, test.apiPath)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -771,7 +771,7 @@ func TestAddLibrary_Preview_Error(t *testing.T) {
 				Language:  config.LanguageGo,
 				Libraries: test.initialLibraries,
 			}
-			_, _, err := addLibrary(cfg, googleapisDir, test.apiPath, "")
+			_, _, err := addLibrary(cfg, googleapisDir, test.apiPath)
 			if !errors.Is(err, test.wantErr) {
 				t.Fatalf("expected error %v, got %v", test.wantErr, err)
 			}
@@ -846,7 +846,7 @@ func TestAddLibraryCommand_Java(t *testing.T) {
 		t.Fatal(err)
 	}
 	// developerconnect has Locations mixin in its service.yaml
-	err = runAdd(t.Context(), cfg, "google/cloud/developerconnect/v1", "")
+	err = runAdd(t.Context(), cfg, "google/cloud/developerconnect/v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -901,7 +901,7 @@ func TestAddLibraryCommand_Php(t *testing.T) {
 		t.Fatal(err)
 	}
 	// developerconnect has Locations mixin in its service.yaml
-	err = runAdd(t.Context(), cfg, "google/cloud/developerconnect/v1", "")
+	err = runAdd(t.Context(), cfg, "google/cloud/developerconnect/v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -987,7 +987,7 @@ func TestAddLibrary_Swift(t *testing.T) {
 			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
-			err = runAdd(t.Context(), cfg, "google/cloud/secretmanager/v1", "")
+			err = runAdd(t.Context(), cfg, "google/cloud/secretmanager/v1")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1021,92 +1021,7 @@ func TestAddLibraryCommand_Ruby(t *testing.T) {
 		wantPackages       map[string]any
 	}{
 		{
-			name: "explicit library name for versioned gem with release please",
-			args: []string{"google/cloud/secretmanager/v1", "--name", "google-cloud-secret_manager-v1"},
-			wantFinalLibraries: []*config.Library{
-				{
-					Name:          "google-cloud-secret_manager-v1",
-					CopyrightYear: "",
-					Version:       "0.0.1",
-					APIs: []*config.API{
-						{Path: "google/cloud/secretmanager/v1"},
-					},
-				},
-			},
-			wantManifest: map[string]string{
-				"google-cloud-secret_manager-v1":        "0.0.1",
-				"google-cloud-secret_manager-v1+FILLER": "0.0.0",
-			},
-			wantPackages: map[string]any{
-				"google-cloud-secret_manager-v1": map[string]any{
-					"component":    "google-cloud-secret_manager-v1",
-					"version_file": "lib/google/cloud/secret_manager/v1/version.rb",
-				},
-			},
-		},
-		{
-			name: "explicit library name for wrapper gem with release please",
-			initialLibraries: []*config.Library{
-				{
-					Name:          "google-cloud-secret_manager-v1",
-					CopyrightYear: strconv.Itoa(time.Now().Year()),
-					Version:       "0.0.1",
-					APIs: []*config.API{
-						{Path: "google/cloud/secretmanager/v1"},
-					},
-				},
-			},
-			initialManifest: map[string]string{
-				"google-cloud-secret_manager-v1":        "0.0.1",
-				"google-cloud-secret_manager-v1+FILLER": "0.0.0",
-			},
-			initialPackages: map[string]any{
-				"google-cloud-secret_manager-v1": map[string]any{
-					"component":    "google-cloud-secret_manager-v1",
-					"version_file": "lib/google/cloud/secret_manager/v1/version.rb",
-				},
-			},
-			args: []string{"google/cloud/secretmanager", "--name", "google-cloud-secret_manager"},
-			wantFinalLibraries: []*config.Library{
-				{
-					Name:          "google-cloud-secret_manager",
-					CopyrightYear: "",
-					Version:       "0.0.1",
-					APIs: []*config.API{
-						{Path: "google/cloud/secretmanager/v1"},
-					},
-					Ruby: &config.RubyPackage{
-						WrapperOf: []string{"v1:0.0"},
-					},
-				},
-				{
-					Name:          "google-cloud-secret_manager-v1",
-					CopyrightYear: strconv.Itoa(time.Now().Year()),
-					Version:       "0.0.1",
-					APIs: []*config.API{
-						{Path: "google/cloud/secretmanager/v1"},
-					},
-				},
-			},
-			wantManifest: map[string]string{
-				"google-cloud-secret_manager":           "0.0.1",
-				"google-cloud-secret_manager+FILLER":    "0.0.0",
-				"google-cloud-secret_manager-v1":        "0.0.1",
-				"google-cloud-secret_manager-v1+FILLER": "0.0.0",
-			},
-			wantPackages: map[string]any{
-				"google-cloud-secret_manager": map[string]any{
-					"component":    "google-cloud-secret_manager",
-					"version_file": "lib/google/cloud/secret_manager/version.rb",
-				},
-				"google-cloud-secret_manager-v1": map[string]any{
-					"component":    "google-cloud-secret_manager-v1",
-					"version_file": "lib/google/cloud/secret_manager/v1/version.rb",
-				},
-			},
-		},
-		{
-			name: "default library name without flag",
+			name: "default library name",
 			args: []string{"google/cloud/secretmanager/v1"},
 			wantFinalLibraries: []*config.Library{
 				{
@@ -1130,7 +1045,7 @@ func TestAddLibraryCommand_Ruby(t *testing.T) {
 			},
 		},
 		{
-			name: "default wrapper library name without flag",
+			name: "default wrapper library name",
 			initialLibraries: []*config.Library{
 				{
 					Name:          "google-cloud-secret_manager-v1",
@@ -1328,12 +1243,6 @@ func TestAddLibraryCommand_Ruby_Error(t *testing.T) {
 		wantErr          error
 	}{
 		{
-			name:     "name flag specified for non-ruby language",
-			language: config.LanguageGo,
-			args:     []string{"google/cloud/secretmanager/v1", "--name", "custom-name"},
-			wantErr:  errNameOnlyForRuby,
-		},
-		{
 			name:     "duplicate API path",
 			language: config.LanguageRuby,
 			initialLibraries: []*config.Library{
@@ -1344,7 +1253,7 @@ func TestAddLibraryCommand_Ruby_Error(t *testing.T) {
 					},
 				},
 			},
-			args:    []string{"google/cloud/secretmanager/v1", "--name", "google-cloud-secret_manager-v1"},
+			args:    []string{"google/cloud/secretmanager/v1"},
 			wantErr: errAPIAlreadyExists,
 		},
 		{
@@ -1358,7 +1267,7 @@ func TestAddLibraryCommand_Ruby_Error(t *testing.T) {
 					},
 				},
 			},
-			args:    []string{"google/cloud/secretmanager/v1", "--name", "google-cloud-secret_manager-v1"},
+			args:    []string{"google/cloud/secretmanager/v1"},
 			wantErr: errLibraryAlreadyExists,
 		},
 		{
@@ -1431,7 +1340,7 @@ func TestAddLibraryCommand_GoogleapisCache(t *testing.T) {
 	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
-	err = runAdd(t.Context(), cfg, "google/cloud/secretmanager/v1", "")
+	err = runAdd(t.Context(), cfg, "google/cloud/secretmanager/v1")
 	if err != nil {
 		t.Fatalf("expected runAdd to succeed with cached googleapis, got %v", err)
 	}
