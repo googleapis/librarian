@@ -378,24 +378,25 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		fFQN := "." + f.GetPackage()
 		comments := fileComments[f]
 
-		value, err := protobufUpdateFileOption(result.CsharpNamespace(), f.GetOptions().GetCsharpNamespace())
+		opts := f.GetOptions()
+		value, err := protobufUpdateFileOption(result.CsharpNamespace(), opts.GetCsharpNamespace())
 		if err != nil {
 			return nil, err
 		}
 		result.WithCsharpNamespace(value)
-		value, err = protobufUpdateFileOption(result.PhpNamespace(), f.GetOptions().GetPhpNamespace())
+		value, err = protobufUpdateFileOption(result.PhpNamespace(), opts.GetPhpNamespace())
 		if err != nil {
 			return nil, err
 		}
 		result.WithPhpNamespace(value)
-		value, err = protobufUpdateFileOption(result.GoPackage(), f.GetOptions().GetGoPackage())
+		value, err = protobufUpdateFileOption(result.GoPackage(), opts.GetGoPackage())
 		if err != nil {
 			return nil, err
 		}
 		result.WithGoPackage(value)
 		// TODO(https://github.com/googleapis/librarian/issues/7091) - also use protobufUpdateFileOption() for Ruby
 		if result.RubyPackage() == "" {
-			result.WithRubyPackage(f.GetOptions().GetRubyPackage())
+			result.WithRubyPackage(opts.GetRubyPackage())
 		}
 
 		// Messages
