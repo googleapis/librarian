@@ -107,13 +107,19 @@ func TestAnnotateService(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if diff := cmp.Diff(test.wantAnnotations, s.Codec(), cmpopts.IgnoreFields(serviceAnnotations{}, "QuickstartMethod", "Model", "DependsOn", "PublicDependsOn")); diff != "" {
+			if diff := cmp.Diff(test.wantAnnotations, s.Codec(), cmpopts.IgnoreFields(serviceAnnotations{}, "QuickstartMethod", "Model", "DependsOn", "PublicDependsOn", "StubDependsOn", "RoutingDependsOn")); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 
 			annotations := s.Codec().(*serviceAnnotations)
 			if diff := cmp.Diff(test.wantImports, annotations.ServiceImports()); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(test.wantImports, annotations.StubImports()); diff != "" {
+				t.Errorf("StubImports() mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(test.wantImports, annotations.GrpcTransportImports()); diff != "" {
+				t.Errorf("GrpcTransportImports() mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -540,6 +546,9 @@ func TestAnnotateService_WktImports(t *testing.T) {
 	wantPublicImports := []string{}
 	if diff := cmp.Diff(wantPublicImports, annotations.PublicServiceImports()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(wantPublicImports, annotations.StubImports()); diff != "" {
+		t.Errorf("StubImports() mismatch (-want +got):\n%s", diff)
 	}
 }
 

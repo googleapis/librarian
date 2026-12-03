@@ -36,6 +36,8 @@ type serviceAnnotations struct {
 	Model            *modelAnnotations
 	DependsOn        map[string]*Dependency
 	PublicDependsOn  map[string]*Dependency
+	StubDependsOn    map[string]*Dependency
+	RoutingDependsOn map[string]*Dependency
 	IsGated          bool
 	ModulePath       string
 	IsGrpc           bool
@@ -65,34 +67,49 @@ type serviceAnnotations struct {
 	DiagnoseSnippetRunner bool
 }
 
-// ServiceImports returns the list of dependencies for this service.
-func (ann *serviceAnnotations) ServiceImports() []string {
-	result := make([]string, 0, len(ann.DependsOn))
-	for _, dep := range ann.DependsOn {
-		if dep.RequiredByServices {
-			// Skip dependencies configured in the librarian.yaml file.
-			// These are needed in some files, but not others, and sometimes we
-			// need to import just an specific type to minimize clashes.
-			continue
+func sortedServiceImports(depSets ...map[string]*Dependency) []string {
+	total := 0
+	for _, deps := range depSets {
+		total += len(deps)
+	}
+	result := make([]string, 0, total)
+	for _, deps := range depSets {
+		for _, dep := range deps {
+			if dep.RequiredByServices {
+				// Skip dependencies configured in the librarian.yaml file.
+				// These are needed in some files, but not others, and sometimes we
+				// need to import just a specific type to minimize clashes.
+				continue
+			}
+			result = append(result, dep.Name)
 		}
-		result = append(result, dep.Name)
 	}
 	slices.Sort(result)
-	return result
+	return slices.Compact(result)
+}
+
+// ServiceImports returns the list of dependencies for this service.
+func (ann *serviceAnnotations) ServiceImports() []string {
+	return sortedServiceImports(ann.DependsOn)
 }
 
 // PublicServiceImports returns the list of public dependencies for this service
 // that are exposed in public signatures of the client.
 func (ann *serviceAnnotations) PublicServiceImports() []string {
-	result := make([]string, 0, len(ann.PublicDependsOn))
-	for _, dep := range ann.PublicDependsOn {
-		if dep.RequiredByServices {
-			continue
-		}
-		result = append(result, dep.Name)
-	}
-	slices.Sort(result)
-	return result
+	return sortedServiceImports(ann.PublicDependsOn)
+}
+
+// StubImports returns the sorted list of dependencies needed by the generated
+// stub, retry, and logging files for RPC request and response types.
+func (ann *serviceAnnotations) StubImports() []string {
+	return sortedServiceImports(ann.StubDependsOn)
+}
+
+// GrpcTransportImports returns the sorted list of dependencies needed by the
+// generated gRPC transport file for RPC request and response types as well as
+// any external packages traversed by gRPC routing parameters.
+func (ann *serviceAnnotations) GrpcTransportImports() []string {
+	return sortedServiceImports(ann.StubDependsOn, ann.RoutingDependsOn)
 }
 
 // SnippetImports returns the sorted list of dependencies for this service's
@@ -158,6 +175,28 @@ func (ann *serviceAnnotations) HasAutoPopulatedFields() bool {
 	})
 }
 
+// NeedsWktConvert reports whether the gRPC transport file must import
+// `GoogleWKTConvert` because a generated method converts a `google.protobuf`
+// request or non-empty response message.
+func (ann *serviceAnnotations) NeedsWktConvert() bool {
+	return slices.ContainsFunc(ann.Methods, func(m *api.Method) bool {
+		if m.InputType() != nil && m.InputType().Package() == wellKnownProtobufPackage {
+			return true
+		}
+		return !m.ReturnsEmpty() && m.OutputType() != nil &&
+			m.OutputType().ID() != api.WktEmptyID &&
+			m.OutputType().Package() == wellKnownProtobufPackage
+	})
+}
+
+// NeedsSwiftProtobuf reports whether the gRPC transport file must import
+// `SwiftProtobuf` for `SwiftProtobuf.Google_Protobuf_Empty` responses.
+func (ann *serviceAnnotations) NeedsSwiftProtobuf() bool {
+	return slices.ContainsFunc(ann.Methods, func(m *api.Method) bool {
+		return m.ReturnsEmpty()
+	})
+}
+
 func (c *codec) annotateService(service *api.Service, model *modelAnnotations) (*serviceAnnotations, error) {
 	docLines, err := c.formatDocumentation(service.Documentation(), service.Scopes())
 	if err != nil {
@@ -213,6 +252,8 @@ func (c *codec) annotateService(service *api.Service, model *modelAnnotations) (
 		Model:                 model,
 		DependsOn:             map[string]*Dependency{},
 		PublicDependsOn:       map[string]*Dependency{},
+		StubDependsOn:         map[string]*Dependency{},
+		RoutingDependsOn:      map[string]*Dependency{},
 		ModulePath:            c.ModulePath,
 		IsGrpc:                c.isGrpc(),
 		DiagnoseClientSnippet: diagnoseClientSnippet,
@@ -253,6 +294,7 @@ func (c *codec) annotateService(service *api.Service, model *modelAnnotations) (
 				if dep != nil {
 					annotations.DependsOn[dep.Name] = dep
 					annotations.PublicDependsOn[dep.Name] = dep
+					annotations.StubDependsOn[dep.Name] = dep
 				}
 			}
 		}
@@ -264,8 +306,9 @@ func (c *codec) annotateService(service *api.Service, model *modelAnnotations) (
 				}
 				if dep != nil {
 					annotations.DependsOn[dep.Name] = dep
-					if !method.ReturnsEmpty() && method.OutputType().ID() != ".google.protobuf.Empty" {
+					if !method.ReturnsEmpty() && method.OutputType().ID() != api.WktEmptyID {
 						annotations.PublicDependsOn[dep.Name] = dep
+						annotations.StubDependsOn[dep.Name] = dep
 					}
 				}
 			}
@@ -305,6 +348,7 @@ func (c *codec) annotateService(service *api.Service, model *modelAnnotations) (
 							}
 							if dep != nil {
 								annotations.DependsOn[dep.Name] = dep
+								annotations.RoutingDependsOn[dep.Name] = dep
 							}
 						}
 					}

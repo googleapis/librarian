@@ -23,7 +23,7 @@ limitations under the License.
 {{- if .Codec.IsGated }}
 #if {{ .Codec.Name }}
 {{- end }}
-{{- range .Codec.ServiceImports }}
+{{- range .Codec.StubImports }}
 import {{ . }}
 {{- end }}
 @_spi(GoogleCloudInternal) import GoogleGax

@@ -318,7 +318,7 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 		t.Errorf("StorageControlClient.swift missing LRO helper implementation:\n%s", clientStr)
 	}
 
-	// 3. Verify Storage+Stub.swift and Storage+Transport.swift generated in Storage/
+	// 3. Verify Storage+Stub.swift, Storage+Transport.swift, and Storage+Retry.swift generated in Storage/
 	storageStubPath := filepath.Join(outDir, "Storage", "Storage+Stub.swift")
 	storageStubContent, err := os.ReadFile(storageStubPath)
 	if err != nil {
@@ -343,7 +343,7 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 		t.Errorf("Storage+Transport.swift unexpectedly contains import GoogleAuth:\n%s", storageTransportStr)
 	}
 
-	// 4. Verify StorageControl+Stub.swift and StorageControl+Transport.swift generated in Control/
+	// 4. Verify StorageControl+Stub.swift, StorageControl+Transport.swift, and StorageControl+Retry.swift generated in Control/
 	controlStubPath := filepath.Join(outDir, "Control", "StorageControl+Stub.swift")
 	controlStubContent, err := os.ReadFile(controlStubPath)
 	if err != nil {
@@ -385,6 +385,58 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 	controlRetryStr := string(controlRetryContent)
 	if strings.Contains(controlRetryStr, wantHook) {
 		t.Errorf("StorageControl+Retry.swift unexpectedly contains idempotency hook call %q:\n%s", wantHook, controlRetryStr)
+	}
+
+	for _, file := range []struct {
+		name     string
+		content  string
+		want     []string
+		unwanted []string
+	}{
+		{
+			name:     "Storage+Stub.swift",
+			content:  storageStubStr,
+			unwanted: []string{"GoogleWKT", "GoogleWKTConvert", "SwiftProtobuf", "GoogleRpc"},
+		},
+		{
+			name:     "Storage+Transport.swift",
+			content:  storageTransportStr,
+			unwanted: []string{"GoogleWKT", "GoogleWKTConvert", "SwiftProtobuf", "GoogleRpc"},
+		},
+		{
+			name:     "Storage+Retry.swift",
+			content:  storageRetryStr,
+			unwanted: []string{"GoogleWKT", "GoogleWKTConvert", "SwiftProtobuf", "GoogleRpc"},
+		},
+		{
+			name:     "StorageControl+Stub.swift",
+			content:  controlStubStr,
+			want:     []string{"import GoogleIAMV1", "import GoogleLongRunning"},
+			unwanted: []string{"GoogleRpc", "GoogleWKT", "GoogleWKTConvert", "SwiftProtobuf"},
+		},
+		{
+			name:     "StorageControl+Transport.swift",
+			content:  controlTransportStr,
+			want:     []string{"import GoogleIAMV1", "import GoogleLongRunning"},
+			unwanted: []string{"GoogleRpc", "GoogleWKT", "GoogleWKTConvert", "SwiftProtobuf"},
+		},
+		{
+			name:     "StorageControl+Retry.swift",
+			content:  controlRetryStr,
+			want:     []string{"import GoogleIAMV1", "import GoogleLongRunning"},
+			unwanted: []string{"GoogleRpc", "GoogleWKT", "GoogleWKTConvert", "SwiftProtobuf"},
+		},
+	} {
+		for _, want := range file.want {
+			if !strings.Contains(file.content, want) {
+				t.Errorf("%s missing %q:\n%s", file.name, want, file.content)
+			}
+		}
+		for _, unwanted := range file.unwanted {
+			if strings.Contains(file.content, unwanted) {
+				t.Errorf("%s unexpectedly contains %q:\n%s", file.name, unwanted, file.content)
+			}
+		}
 	}
 }
 
