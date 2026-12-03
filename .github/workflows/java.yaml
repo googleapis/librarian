@@ -61,7 +61,6 @@ jobs:
         with:
           java-version: "17"
           distribution: "temurin"
-          cache: "maven"
       - name: Cache Librarian Tools
         id: cache-tools
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
@@ -69,6 +68,14 @@ jobs:
           path: |
             ~/.cache/librarian
           key: librarian-java-tools-v2-${{ runner.os }}-${{ hashFiles('internal/config/**/*.go') }}-${{ hashFiles('google-cloud-java/librarian.yaml', 'google-cloud-java/sdk-platform-java/gapic-generator-java/**') }}
+      - name: Cache Maven Repository
+        if: steps.cache-tools.outputs.cache-hit != 'true'
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.m2/repository
+          key: librarian-java-m2-v1-${{ runner.os }}-${{ hashFiles('google-cloud-java/pom.xml', 'google-cloud-java/sdk-platform-java/**/pom.xml', 'google-cloud-java/java-shared-config/**/pom.xml', 'google-cloud-java/google-auth-library-java/**/pom.xml', 'google-cloud-java/java-common-protos/**/pom.xml') }}
+          restore-keys: |
+            librarian-java-m2-v1-${{ runner.os }}-
       - name: Verify Java and Maven installation
         if: steps.cache-tools.outputs.cache-hit != 'true'
         run: |
@@ -126,7 +133,6 @@ jobs:
         with:
           java-version: "17"
           distribution: "temurin"
-          cache: "maven"
       - name: Cache Librarian Tools
         id: cache-tools
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
@@ -134,6 +140,14 @@ jobs:
           path: |
             ~/.cache/librarian
           key: librarian-java-tools-v2-${{ runner.os }}-${{ hashFiles('internal/config/**/*.go') }}-${{ hashFiles('google-cloud-java/librarian.yaml', 'google-cloud-java/sdk-platform-java/gapic-generator-java/**') }}
+      - name: Cache Maven Repository
+        if: steps.cache-tools.outputs.cache-hit != 'true'
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.m2/repository
+          key: librarian-java-m2-v1-${{ runner.os }}-${{ hashFiles('google-cloud-java/pom.xml', 'google-cloud-java/sdk-platform-java/**/pom.xml', 'google-cloud-java/java-shared-config/**/pom.xml', 'google-cloud-java/google-auth-library-java/**/pom.xml', 'google-cloud-java/java-common-protos/**/pom.xml') }}
+          restore-keys: |
+            librarian-java-m2-v1-${{ runner.os }}-
       - name: Verify Java and Maven installation
         if: steps.cache-tools.outputs.cache-hit != 'true'
         run: |

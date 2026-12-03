@@ -15,15 +15,19 @@
 package maven
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestInstall(t *testing.T) {
@@ -120,10 +124,11 @@ func TestInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	gotMvn := strings.TrimSpace(string(mvnData))
-	wantMvn := "mvn dependency:get -Dartifact=com.google.googlejavaformat:google-java-format:1.25.2:jar:all-deps\n" +
-		"mvn dependency:get -Dartifact=io.grpc:protoc-gen-grpc-java:1.81.0:exe:linux-x86_64\n" +
-		"mvn package -B -ntp -T 1.5C -DskipTests -Dcheckstyle.skip -Dclirr.skip -Denforcer.skip -Dfmt.skip " +
-		"-pl sdk-platform-java/gapic-generator-java --also-make"
+	httpFlags := strings.Join(mavenHTTPFlags, " ")
+	wantMvn := fmt.Sprintf("mvn -B -ntp dependency:get -Dartifact=com.google.googlejavaformat:google-java-format:1.25.2:jar:all-deps -Dtransitive=false %s\n"+
+		"mvn -B -ntp dependency:get -Dartifact=io.grpc:protoc-gen-grpc-java:1.81.0:exe:linux-x86_64 -Dtransitive=false %s\n"+
+		"mvn package -B -ntp -T 1.5C -DskipTests -Dcheckstyle.skip -Dclirr.skip -Denforcer.skip -Dfmt.skip "+
+		"-pl sdk-platform-java/gapic-generator-java --also-make %s", httpFlags, httpFlags, httpFlags)
 	if diff := cmp.Diff(wantMvn, gotMvn); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -251,4 +256,223 @@ func TestParsePOM_Error(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunMavenWithBackoff_RetrySucceeds(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("skipping shell script stub test on Windows")
+	}
+	stubDir := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "mvn.log")
+	createFlakyMavenStub(t, stubDir, logFile, 3)
+	t.Setenv("PATH", stubDir+string(filepath.ListSeparator)+os.Getenv("PATH"))
+
+	if err := runMavenWithBackoff(t.Context(), t.TempDir(), time.Millisecond, "dependency:get", "-Dartifact=example"); err != nil {
+		t.Fatal(err)
+	}
+	got := readLines(t, logFile)
+	want := []string{
+		"mvn dependency:get -Dartifact=example",
+		"mvn -U dependency:get -Dartifact=example",
+		"mvn -U dependency:get -Dartifact=example",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestRunMavenWithBackoff_RetryExhausted(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("skipping shell script stub test on Windows")
+	}
+	stubDir := t.TempDir()
+	logFile := filepath.Join(t.TempDir(), "mvn.log")
+	createFlakyMavenStub(t, stubDir, logFile, 10)
+	t.Setenv("PATH", stubDir+string(filepath.ListSeparator)+os.Getenv("PATH"))
+
+	err := runMavenWithBackoff(t.Context(), t.TempDir(), time.Millisecond, "dependency:get", "-Dartifact=example")
+	if err == nil {
+		t.Fatal("runMavenWithBackoff() error = nil, want error")
+	}
+	got := len(readLines(t, logFile))
+	if diff := cmp.Diff(maxRetryAttempts, got); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestRunMavenWithBackoff_ContextCanceled(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("skipping shell script stub test on Windows")
+	}
+	for _, test := range []struct {
+		name    string
+		ctx     func(t *testing.T) context.Context
+		wantErr error
+	}{
+		{
+			name: "canceled before first attempt",
+			ctx: func(t *testing.T) context.Context {
+				ctx, cancel := context.WithCancel(t.Context())
+				cancel()
+				return ctx
+			},
+			wantErr: context.Canceled,
+		},
+		{
+			name: "deadline exceeded during backoff",
+			ctx: func(t *testing.T) context.Context {
+				ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+				t.Cleanup(cancel)
+				return ctx
+			},
+			wantErr: context.DeadlineExceeded,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			stubDir := t.TempDir()
+			testhelper.WriteExecutable(t, filepath.Join(stubDir, "mvn"), "#!/bin/sh\nexit 1\n")
+			t.Setenv("PATH", stubDir+string(filepath.ListSeparator)+os.Getenv("PATH"))
+
+			gotErr := runMavenWithBackoff(test.ctx(t), t.TempDir(), time.Hour, "dependency:get")
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("runMavenWithBackoff() error = %v, want %v", gotErr, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestBackoffWait_ContextCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	gotErr := backoffWait(ctx, time.Hour)
+	if !errors.Is(gotErr, context.Canceled) {
+		t.Errorf("backoffWait() error = %v, want %v", gotErr, context.Canceled)
+	}
+}
+
+func TestInstall_Retry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("skipping shell script stub test on Windows")
+	}
+	for _, test := range []struct {
+		name           string
+		setup          func(t *testing.T, tmpDir string) *config.MavenTool
+		wantRetryStart string
+	}{
+		{
+			name: "external download",
+			setup: func(t *testing.T, _ string) *config.MavenTool {
+				tempHome := t.TempDir()
+				t.Setenv("HOME", tempHome)
+				gjfDir := filepath.Join(tempHome, ".m2", "repository", "com", "google", "googlejavaformat", "google-java-format", "1.25.2")
+				if err := os.MkdirAll(gjfDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(gjfDir, "google-java-format-1.25.2-all-deps.jar"), []byte("gjf jar"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				return &config.MavenTool{
+					Name:       "google-java-format",
+					GroupID:    "com.google.googlejavaformat",
+					ArtifactID: "google-java-format",
+					Version:    "1.25.2",
+					Classifier: "all-deps",
+					Packaging:  "jar",
+				}
+			},
+			wantRetryStart: "mvn -U -B -ntp dependency:get ",
+		},
+		{
+			name: "local build",
+			setup: func(t *testing.T, tmpDir string) *config.MavenTool {
+				t.Chdir(tmpDir)
+				localMvnDir := filepath.Join(tmpDir, "sdk-platform-java", "gapic-generator-java")
+				if err := os.MkdirAll(filepath.Join(localMvnDir, "target"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				mockPOM := `<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <parent>
+    <groupId>com.google.api.generator</groupId>
+    <version>2.28.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>gapic-generator-java</artifactId>
+</project>`
+				if err := os.WriteFile(filepath.Join(localMvnDir, "pom.xml"), []byte(mockPOM), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(localMvnDir, "target", "gapic-generator-java-2.28.0-SNAPSHOT.jar"), []byte("gapic jar"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				return &config.MavenTool{
+					Name:      "protoc-gen-java_gapic",
+					LocalPath: "sdk-platform-java/gapic-generator-java",
+					MainClass: "com.google.api.generator.Main",
+					Packaging: "jar",
+				}
+			},
+			wantRetryStart: "mvn -U package ",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			tool := test.setup(t, tmpDir)
+
+			stubDir := filepath.Join(tmpDir, "stub")
+			if err := os.MkdirAll(stubDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			logFile := filepath.Join(tmpDir, "mvn.log")
+			createFlakyMavenStub(t, stubDir, logFile, 2)
+			t.Setenv("PATH", stubDir+string(filepath.ListSeparator)+os.Getenv("PATH"))
+
+			binDir := filepath.Join(tmpDir, "bin")
+			libDir := filepath.Join(tmpDir, "lib")
+			for _, dir := range []string{binDir, libDir} {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := install(t.Context(), []*config.MavenTool{tool}, binDir, libDir, time.Millisecond); err != nil {
+				t.Fatal(err)
+			}
+			lines := readLines(t, logFile)
+			if len(lines) != 2 {
+				t.Fatalf("got %d mvn invocations, want 2: %v", len(lines), lines)
+			}
+			if strings.HasPrefix(lines[0], "mvn -U ") {
+				t.Errorf("first attempt unexpectedly passed -U: %q", lines[0])
+			}
+			if !strings.HasPrefix(lines[1], test.wantRetryStart) {
+				t.Errorf("retry attempt = %q, want prefix %q", lines[1], test.wantRetryStart)
+			}
+		})
+	}
+}
+
+func createFlakyMavenStub(t *testing.T, stubDir, logFile string, succeedOnAttempt int) {
+	t.Helper()
+	content := fmt.Sprintf(`#!/bin/sh
+echo mvn "$@" >> %q
+count=$(wc -l < %q)
+if [ "$count" -lt %d ]; then
+  echo "transient failure" >&2
+  exit 1
+fi
+exit 0
+`, logFile, logFile, succeedOnAttempt)
+	testhelper.WriteExecutable(t, filepath.Join(stubDir, "mvn"), content)
+}
+
+func readLines(t *testing.T, path string) []string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "" {
+		return nil
+	}
+	return strings.Split(trimmed, "\n")
 }
