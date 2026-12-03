@@ -20,19 +20,45 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/googleapis/librarian/internal/command"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/filesystem"
 )
 
+const (
+	defaultRetryBackoff = 10 * time.Second
+	maxRetryAttempts    = 3
+)
+
 var (
 	errReadPOM    = errors.New("failed to read pom.xml")
 	errParsePOM   = errors.New("failed to parse pom.xml")
 	errInvalidPOM = errors.New("invalid pom.xml metadata")
+
+	// mavenHTTPFlags configures socket timeouts and HTTP retries for both Maven 3.9
+	// (Resolver 1.9, aether.connector.*) and Maven 3.10+ (Resolver 2.0,
+	// aether.transport.http.*). Maven defaults requestTimeout to 30 minutes, which
+	// lets stalled connections hang until NAT idle timeouts fire.
+	mavenHTTPFlags = []string{
+		"-Daether.connector.connectTimeout=30000",
+		"-Daether.connector.requestTimeout=60000",
+		"-Daether.connector.http.retryHandler.count=5",
+		"-Daether.connector.http.retryHandler.interval=5000",
+		"-Daether.connector.http.retryHandler.intervalMax=60000",
+		"-Daether.connector.http.retryHandler.serviceUnavailable=429,502,503,504",
+		"-Daether.transport.http.connectTimeout=30000",
+		"-Daether.transport.http.requestTimeout=60000",
+		"-Daether.transport.http.retryHandler.count=5",
+		"-Daether.transport.http.retryHandler.interval=5000",
+		"-Daether.transport.http.retryHandler.intervalMax=60000",
+		"-Daether.transport.http.retryHandler.serviceUnavailable=429,502,503,504",
+	}
 )
 
 // pomProject represents the target Maven metadata structured from pom.xml.
@@ -47,12 +73,16 @@ type pomProject struct {
 
 // Install installs Maven tool dependencies.
 func Install(ctx context.Context, tools []*config.MavenTool, binDir, libDir string) error {
+	return install(ctx, tools, binDir, libDir, defaultRetryBackoff)
+}
+
+func install(ctx context.Context, tools []*config.MavenTool, binDir, libDir string, initialBackoff time.Duration) error {
 	for _, mvnTool := range tools {
 		var err error
 		if mvnTool.LocalPath != "" {
-			err = installLocalMavenTool(ctx, mvnTool, binDir, libDir)
+			err = installLocalMavenTool(ctx, mvnTool, binDir, libDir, initialBackoff)
 		} else {
-			err = installExternalMavenTool(ctx, mvnTool, binDir, libDir)
+			err = installExternalMavenTool(ctx, mvnTool, binDir, libDir, initialBackoff)
 		}
 		if err != nil {
 			return fmt.Errorf("failed to install maven tool %s: %w", mvnTool.Name, err)
@@ -64,9 +94,9 @@ func Install(ctx context.Context, tools []*config.MavenTool, binDir, libDir stri
 // installExternalMavenTool downloads a Maven-based external tool, copies its compiled artifact
 // (.jar or .exe) to the sibling lib folder, and creates an executable wrapper script
 // in the bin folder pointing directly to that library file.
-func installExternalMavenTool(ctx context.Context, mvnTool *config.MavenTool, binDir, libDir string) error {
+func installExternalMavenTool(ctx context.Context, mvnTool *config.MavenTool, binDir, libDir string, initialBackoff time.Duration) error {
 	artifact, ext := getM2ArtifactSpec(mvnTool)
-	if err := downloadM2Artifact(ctx, artifact, binDir); err != nil {
+	if err := downloadM2Artifact(ctx, artifact, binDir, initialBackoff); err != nil {
 		return err
 	}
 	artifactPath, err := resolveM2ArtifactPath(mvnTool, ext)
@@ -87,12 +117,12 @@ func installExternalMavenTool(ctx context.Context, mvnTool *config.MavenTool, bi
 // installLocalMavenTool compiles a local Maven project, parses its pom.xml metadata coordinates,
 // copies the built target artifact (.jar or .exe) to the sibling lib folder, and creates an executable
 // wrapper script in the bin folder.
-func installLocalMavenTool(ctx context.Context, mvnTool *config.MavenTool, binDir, libDir string) error {
+func installLocalMavenTool(ctx context.Context, mvnTool *config.MavenTool, binDir, libDir string, initialBackoff time.Duration) error {
 	absLocalPath, err := filepath.Abs(mvnTool.LocalPath)
 	if err != nil {
 		return fmt.Errorf("failed to resolve absolute local path for %s: %w", mvnTool.LocalPath, err)
 	}
-	if err := buildLocalMavenProject(ctx, mvnTool.LocalPath); err != nil {
+	if err := buildLocalMavenProject(ctx, mvnTool.LocalPath, initialBackoff); err != nil {
 		return err
 	}
 	pomPath := filepath.Join(absLocalPath, "pom.xml")
@@ -150,12 +180,15 @@ func getM2ArtifactSpec(mvnTool *config.MavenTool) (string, string) {
 }
 
 // downloadM2Artifact executes mvn dependency:get to download the target artifact.
-func downloadM2Artifact(ctx context.Context, artifact, workDir string) error {
-	args := []string{
+func downloadM2Artifact(ctx context.Context, artifact, workDir string, initialBackoff time.Duration) error {
+	args := append([]string{
+		"-B",
+		"-ntp",
 		"dependency:get",
 		"-Dartifact=" + artifact,
-	}
-	if err := command.RunStreamingInDir(ctx, workDir, "mvn", args...); err != nil {
+		"-Dtransitive=false",
+	}, mavenHTTPFlags...)
+	if err := runMavenWithBackoff(ctx, workDir, initialBackoff, args...); err != nil {
 		return fmt.Errorf("failed to download artifact %s: %w", artifact, err)
 	}
 	return nil
@@ -209,8 +242,8 @@ func createBinWrapper(wrapperName, destPath, binDir string, isExecutable bool, m
 }
 
 // buildLocalMavenProject builds the local Maven project at the target relative path under the monorepo root.
-func buildLocalMavenProject(ctx context.Context, localPath string) error {
-	args := []string{
+func buildLocalMavenProject(ctx context.Context, localPath string, initialBackoff time.Duration) error {
+	args := append([]string{
 		"package",
 		"-B",
 		"-ntp",
@@ -222,9 +255,48 @@ func buildLocalMavenProject(ctx context.Context, localPath string) error {
 		"-Dfmt.skip",
 		"-pl", localPath,
 		"--also-make",
-	}
-	if err := command.RunStreaming(ctx, "mvn", args...); err != nil {
+	}, mavenHTTPFlags...)
+	if err := runMavenWithBackoff(ctx, "", initialBackoff, args...); err != nil {
 		return fmt.Errorf("failed to build local Maven project %q: %w", localPath, err)
 	}
 	return nil
+}
+
+// runMavenWithBackoff executes mvn in dir, retrying up to maxRetryAttempts
+// times with exponential backoff on failure. Retry attempts pass -U so Maven
+// ignores .lastUpdated negative-cache files written by failed transfers.
+func runMavenWithBackoff(ctx context.Context, dir string, initialBackoff time.Duration, args ...string) error {
+	var err error
+	backoff := initialBackoff
+	for attempt := range maxRetryAttempts {
+		attemptArgs := args
+		if attempt > 0 {
+			slog.Warn("retrying mvn after failure", "args", args, "attempt", attempt+1, "max_attempts", maxRetryAttempts, "backoff", backoff, "error", err)
+			if waitErr := backoffWait(ctx, backoff); waitErr != nil {
+				return waitErr
+			}
+			backoff *= 2
+			attemptArgs = append([]string{"-U"}, args...)
+		}
+		err = command.RunStreamingInDir(ctx, dir, "mvn", attemptArgs...)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return fmt.Errorf("mvn failed after %d attempts: %w", maxRetryAttempts, err)
+}
+
+// backoffWait waits for d or until ctx is canceled.
+func backoffWait(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
