@@ -277,11 +277,9 @@ func TestParseOptions(t *testing.T) {
 
 func TestNewCodec_WithSwiftCfg(t *testing.T) {
 	swiftCfg := &config.SwiftPackage{
-		SwiftDefault: config.SwiftDefault{
-			Dependencies: []config.SwiftDependency{
-				{Name: "gax", Path: "packages/gax"},
-				{Name: "google-cloud-location", Path: "generated/google-cloud-location", ApiPackage: "google.cloud.location"},
-			},
+		Dependencies: []config.SwiftDependency{
+			{Name: "gax", Path: "packages/gax"},
+			{Name: "google-cloud-location", Path: "generated/google-cloud-location", ApiPackage: "google.cloud.location"},
 		},
 	}
 	library := &config.Library{
@@ -318,11 +316,9 @@ func newTestCodec(t *testing.T, model *api.API, library *config.Library) *codec 
 	if library.Swift == nil {
 		// Configure the package for well-known types by default.
 		library.Swift = &config.SwiftPackage{
-			SwiftDefault: config.SwiftDefault{
-				Dependencies: []config.SwiftDependency{
-					{Name: wellKnownSwiftPackage, ApiPackage: wellKnownProtobufPackage},
-					{Name: paginationSwiftPackage, RequiredByServices: true},
-				},
+			Dependencies: []config.SwiftDependency{
+				{Name: wellKnownSwiftPackage, ApiPackage: wellKnownProtobufPackage},
+				{Name: paginationSwiftPackage, RequiredByServices: true},
 			},
 		}
 	}
@@ -492,7 +488,7 @@ func TestSkipDependency(t *testing.T) {
 				PackageName:       tc.packageName,
 				Module:            tc.module,
 			}
-			dep := &Dependency{SwiftDependency: config.SwiftDependency{Name: tc.depName}}
+			dep := &Dependency{Name: tc.depName}
 			got := c.skipDependency(dep)
 			if got != tc.wantSkip {
 				t.Errorf("skipDependency(%q) = %v, want %v", tc.depName, got, tc.wantSkip)

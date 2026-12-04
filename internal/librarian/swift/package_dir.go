@@ -39,8 +39,8 @@ func PackageDirectory(dir string) string {
 		current = parent
 	}
 	slashDir := filepath.ToSlash(filepath.Clean(dir))
-	if i := strings.LastIndex(slashDir, "/Sources/"); i != -1 {
-		return filepath.FromSlash(slashDir[:i])
+	if before, _, ok := strings.CutLast(slashDir, "/Sources/"); ok {
+		return filepath.FromSlash(before)
 	}
 	if slashDir == "Sources" || strings.HasPrefix(slashDir, "Sources/") {
 		return "."

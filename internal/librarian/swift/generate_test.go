@@ -48,10 +48,8 @@ func defaultSwiftConfig(t *testing.T) *config.SwiftPackage {
 	// well-known types and the support for `Any`.
 	t.Helper()
 	return &config.SwiftPackage{
-		SwiftDefault: config.SwiftDefault{
-			Dependencies: []config.SwiftDependency{
-				{Name: "FakeWkt", ApiPackage: "google.protobuf"},
-			},
+		Dependencies: []config.SwiftDependency{
+			{Name: "FakeWkt", ApiPackage: "google.protobuf"},
 		},
 	}
 }
@@ -127,14 +125,12 @@ func TestGenerateWithService(t *testing.T) {
 		CopyrightYear:       "2038",
 		SpecificationFormat: config.SpecProtobuf,
 		Swift: &config.SwiftPackage{
-			SwiftDefault: config.SwiftDefault{
-				Dependencies: []config.SwiftDependency{
-					{Name: "GoogleWKT", ApiPackage: "google.protobuf"},
-					{Name: "GoogleGax", RequiredByServices: true},
-					{Name: "GoogleAuth", RequiredByServices: true},
-					{Name: "GoogleCloudLocation", ApiPackage: "google.cloud.location"},
-					{Name: "GoogleIamV1", ApiPackage: "google.iam.v1"},
-				},
+			Dependencies: []config.SwiftDependency{
+				{Name: "GoogleWKT", ApiPackage: "google.protobuf"},
+				{Name: "GoogleGax", RequiredByServices: true},
+				{Name: "GoogleAuth", RequiredByServices: true},
+				{Name: "GoogleCloudLocation", ApiPackage: "google.cloud.location"},
+				{Name: "GoogleIamV1", ApiPackage: "google.iam.v1"},
 			},
 			LibraryNameOverride: "GoogleCloudSecretManagerV1",
 		},

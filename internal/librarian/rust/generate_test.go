@@ -47,14 +47,12 @@ func TestGenerateVeneer(t *testing.T) {
 		Output:        outDir,
 		CopyrightYear: "2025",
 		Rust: &config.RustCrate{
-			RustDefault: config.RustDefault{
-				PackageDependencies: []*config.RustPackageDependency{
-					{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-					{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-					{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
-					{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
-					{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
-				},
+			PackageDependencies: []*config.RustPackageDependency{
+				{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
+				{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
+				{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
+				{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
+				{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
 			},
 			Modules: []*config.RustModule{
 				{
@@ -181,12 +179,10 @@ func TestGenerateVeneerNoModules(t *testing.T) {
 		Output:        outDir,
 		CopyrightYear: "2025",
 		Rust: &config.RustCrate{
-			RustDefault: config.RustDefault{
-				PackageDependencies: []*config.RustPackageDependency{
-					{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-					{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-					{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
-				},
+			PackageDependencies: []*config.RustPackageDependency{
+				{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
+				{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
+				{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
 			},
 		},
 	}
@@ -297,14 +293,12 @@ func TestGenerate(t *testing.T) {
 				},
 			},
 			Rust: &config.RustCrate{
-				RustDefault: config.RustDefault{
-					PackageDependencies: []*config.RustPackageDependency{
-						{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-						{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-						{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
-						{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
-						{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
-					},
+				PackageDependencies: []*config.RustPackageDependency{
+					{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
+					{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
+					{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
+					{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
+					{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
 				},
 			},
 		},
@@ -318,14 +312,12 @@ func TestGenerate(t *testing.T) {
 				},
 			},
 			Rust: &config.RustCrate{
-				RustDefault: config.RustDefault{
-					PackageDependencies: []*config.RustPackageDependency{
-						{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-						{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
-						{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
-						{Name: "google-cloud-longrunning", Package: "google-cloud-longrunning", Source: "google.longrunning"},
-						{Name: "google-cloud-rpc", Package: "google-cloud-rpc", Source: "google.rpc"},
-					},
+				PackageDependencies: []*config.RustPackageDependency{
+					{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
+					{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
+					{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
+					{Name: "google-cloud-longrunning", Package: "google-cloud-longrunning", Source: "google.longrunning"},
+					{Name: "google-cloud-rpc", Package: "google-cloud-rpc", Source: "google.rpc"},
 				},
 			},
 		},
@@ -473,14 +465,12 @@ func TestGenerateLibrary(t *testing.T) {
 					},
 				},
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						PackageDependencies: []*config.RustPackageDependency{
-							{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-							{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-							{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
-							{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
-							{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
-						},
+					PackageDependencies: []*config.RustPackageDependency{
+						{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
+						{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
+						{Name: "location", Package: "google-cloud-location", Source: "google.cloud.location"},
+						{Name: "google-cloud-api", Package: "google-cloud-api", Source: "google.api"},
+						{Name: "google-cloud-type", Package: "google-cloud-type", Source: "google.type"},
 					},
 				},
 			}

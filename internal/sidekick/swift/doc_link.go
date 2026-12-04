@@ -83,12 +83,10 @@ func (c *codec) tryDocLinkWithId(id string) (string, error) {
 }
 
 func (c *codec) tryFieldDocLink(id string) (string, error) {
-	idx := strings.LastIndex(id, ".")
-	if idx == -1 {
+	messageId, fieldName, ok := strings.CutLast(id, ".")
+	if !ok {
 		return "", nil
 	}
-	messageId := id[0:idx]
-	fieldName := id[idx+1:]
 	m := c.Model.Message(messageId)
 	if m == nil {
 		return "", nil
@@ -120,12 +118,10 @@ func (c *codec) tryFieldDocLink(id string) (string, error) {
 }
 
 func (c *codec) tryEnumValueDocLink(id string) (string, error) {
-	idx := strings.LastIndex(id, ".")
-	if idx == -1 {
+	enumId, valueName, ok := strings.CutLast(id, ".")
+	if !ok {
 		return "", nil
 	}
-	enumId := id[0:idx]
-	valueName := id[idx+1:]
 	e := c.Model.Enum(enumId)
 	if e == nil {
 		return "", nil

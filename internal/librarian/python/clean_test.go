@@ -82,15 +82,13 @@ func TestClean(t *testing.T) {
 					{Path: "google/cloud/secretmanager/v1"},
 				},
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						CommonGAPICPaths: []string{
-							"{neutral-source}/delete-me.txt",
-							// This is in the keep list as well, so should be kept
-							"{neutral-source}/keep-me.txt",
-							"docs/delete-me.txt",
-							"doesn't-exist.txt",
-							"delete-me-directory",
-						},
+					CommonGAPICPaths: []string{
+						"{neutral-source}/delete-me.txt",
+						// This is in the keep list as well, so should be kept
+						"{neutral-source}/keep-me.txt",
+						"docs/delete-me.txt",
+						"doesn't-exist.txt",
+						"delete-me-directory",
 					},
 				},
 				Keep: []string{
@@ -430,12 +428,10 @@ func TestCleanGAPICCommon(t *testing.T) {
 			lib: &config.Library{
 				APIs: []*config.API{{Path: "google/cloud/functions/v1"}},
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						CommonGAPICPaths: []string{
-							"{neutral-source}/gapic_version.py",
-							"keep-me.txt",
-							"noxfile.py",
-						},
+					CommonGAPICPaths: []string{
+						"{neutral-source}/gapic_version.py",
+						"keep-me.txt",
+						"noxfile.py",
 					},
 				},
 				Keep: []string{"keep-me.txt"},
@@ -489,9 +485,7 @@ func TestCleanGAPICCommon_Error(t *testing.T) {
 			lib: &config.Library{
 				APIs: []*config.API{{Path: "google/cloud/functions/v1"}},
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						CommonGAPICPaths: []string{"subdir"},
-					},
+					CommonGAPICPaths: []string{"subdir"},
 				},
 			},
 			setup: func(t *testing.T, dir string) {

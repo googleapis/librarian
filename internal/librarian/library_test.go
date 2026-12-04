@@ -188,10 +188,8 @@ func TestFillDefaults(t *testing.T) {
 			want: &config.Library{
 				Output: "foo/",
 				Swift: &config.SwiftPackage{
-					SwiftDefault: config.SwiftDefault{
-						Dependencies: []config.SwiftDependency{
-							{Name: "wkt", URL: "https://github.com/googleapis/swift-protobuf"},
-						},
+					Dependencies: []config.SwiftDependency{
+						{Name: "wkt", URL: "https://github.com/googleapis/swift-protobuf"},
 					},
 				},
 			},
@@ -209,21 +207,17 @@ func TestFillDefaults(t *testing.T) {
 			lib: &config.Library{
 				Output: "foo/",
 				Swift: &config.SwiftPackage{
-					SwiftDefault: config.SwiftDefault{
-						Dependencies: []config.SwiftDependency{
-							{Name: "wkt", URL: "https://github.com/custom/swift-protobuf"},
-						},
+					Dependencies: []config.SwiftDependency{
+						{Name: "wkt", URL: "https://github.com/custom/swift-protobuf"},
 					},
 				},
 			},
 			want: &config.Library{
 				Output: "foo/",
 				Swift: &config.SwiftPackage{
-					SwiftDefault: config.SwiftDefault{
-						Dependencies: []config.SwiftDependency{
-							{Name: "wkt", URL: "https://github.com/custom/swift-protobuf"},
-							{Name: "gax", URL: "https://github.com/googleapis/gax-swift"},
-						},
+					Dependencies: []config.SwiftDependency{
+						{Name: "wkt", URL: "https://github.com/custom/swift-protobuf"},
+						{Name: "gax", URL: "https://github.com/googleapis/gax-swift"},
 					},
 				},
 			},
@@ -265,16 +259,14 @@ func TestFillDefaults_Rust(t *testing.T) {
 			},
 			want: &config.Library{
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						PackageDependencies: []*config.RustPackageDependency{
-							{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-							{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-						},
-						DisabledRustdocWarnings: []string{"broken_intra_doc_links"},
-						GenerateSetterSamples:   "true",
-						GenerateRpcSamples:      "true",
-						AllowGrpcAnyFields:      []string{".google.test.Any.field"},
+					PackageDependencies: []*config.RustPackageDependency{
+						{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
+						{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
 					},
+					DisabledRustdocWarnings: []string{"broken_intra_doc_links"},
+					GenerateSetterSamples:   "true",
+					GenerateRpcSamples:      "true",
+					AllowGrpcAnyFields:      []string{".google.test.Any.field"},
 					Modules: []*config.RustModule{
 						{
 							GenerateSetterSamples: "true",
@@ -288,28 +280,24 @@ func TestFillDefaults_Rust(t *testing.T) {
 			name: "merges package dependencies",
 			lib: &config.Library{
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						PackageDependencies: []*config.RustPackageDependency{
-							{Name: "custom", Package: "custom-pkg"},
-						},
-						GenerateSetterSamples: "true",
-						GenerateRpcSamples:    "true",
+					PackageDependencies: []*config.RustPackageDependency{
+						{Name: "custom", Package: "custom-pkg"},
 					},
+					GenerateSetterSamples: "true",
+					GenerateRpcSamples:    "true",
 				},
 			},
 			want: &config.Library{
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						PackageDependencies: []*config.RustPackageDependency{
-							{Name: "custom", Package: "custom-pkg"},
-							{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-							{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-						},
-						DisabledRustdocWarnings: []string{"broken_intra_doc_links"},
-						GenerateSetterSamples:   "true",
-						GenerateRpcSamples:      "true",
-						AllowGrpcAnyFields:      []string{".google.test.Any.field"},
+					PackageDependencies: []*config.RustPackageDependency{
+						{Name: "custom", Package: "custom-pkg"},
+						{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
+						{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
 					},
+					DisabledRustdocWarnings: []string{"broken_intra_doc_links"},
+					GenerateSetterSamples:   "true",
+					GenerateRpcSamples:      "true",
+					AllowGrpcAnyFields:      []string{".google.test.Any.field"},
 				},
 			},
 		},
@@ -317,27 +305,23 @@ func TestFillDefaults_Rust(t *testing.T) {
 			name: "library overrides default",
 			lib: &config.Library{
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						PackageDependencies: []*config.RustPackageDependency{
-							{Name: "wkt", Package: "custom-wkt"},
-						},
-						GenerateSetterSamples: "false",
-						GenerateRpcSamples:    "false",
+					PackageDependencies: []*config.RustPackageDependency{
+						{Name: "wkt", Package: "custom-wkt"},
 					},
+					GenerateSetterSamples: "false",
+					GenerateRpcSamples:    "false",
 				},
 			},
 			want: &config.Library{
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						PackageDependencies: []*config.RustPackageDependency{
-							{Name: "wkt", Package: "custom-wkt"},
-							{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-						},
-						DisabledRustdocWarnings: []string{"broken_intra_doc_links"},
-						GenerateSetterSamples:   "false",
-						GenerateRpcSamples:      "false",
-						AllowGrpcAnyFields:      []string{".google.test.Any.field"},
+					PackageDependencies: []*config.RustPackageDependency{
+						{Name: "wkt", Package: "custom-wkt"},
+						{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
 					},
+					DisabledRustdocWarnings: []string{"broken_intra_doc_links"},
+					GenerateSetterSamples:   "false",
+					GenerateRpcSamples:      "false",
+					AllowGrpcAnyFields:      []string{".google.test.Any.field"},
 				},
 			},
 		},
@@ -345,23 +329,19 @@ func TestFillDefaults_Rust(t *testing.T) {
 			name: "preserves existing warnings",
 			lib: &config.Library{
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						DisabledRustdocWarnings: []string{"custom_warning"},
-					},
+					DisabledRustdocWarnings: []string{"custom_warning"},
 				},
 			},
 			want: &config.Library{
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						PackageDependencies: []*config.RustPackageDependency{
-							{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-							{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-						},
-						DisabledRustdocWarnings: []string{"custom_warning"},
-						GenerateSetterSamples:   "true",
-						GenerateRpcSamples:      "true",
-						AllowGrpcAnyFields:      []string{".google.test.Any.field"},
+					PackageDependencies: []*config.RustPackageDependency{
+						{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
+						{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
 					},
+					DisabledRustdocWarnings: []string{"custom_warning"},
+					GenerateSetterSamples:   "true",
+					GenerateRpcSamples:      "true",
+					AllowGrpcAnyFields:      []string{".google.test.Any.field"},
 				},
 			},
 		},
@@ -379,16 +359,14 @@ func TestFillDefaults_Rust(t *testing.T) {
 			},
 			want: &config.Library{
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						PackageDependencies: []*config.RustPackageDependency{
-							{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
-							{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
-						},
-						DisabledRustdocWarnings: []string{"broken_intra_doc_links"},
-						GenerateSetterSamples:   "true",
-						GenerateRpcSamples:      "true",
-						AllowGrpcAnyFields:      []string{".google.test.Any.field"},
+					PackageDependencies: []*config.RustPackageDependency{
+						{Name: "wkt", Package: "google-cloud-wkt", Source: "google.protobuf"},
+						{Name: "iam_v1", Package: "google-cloud-iam-v1", Source: "google.iam.v1"},
 					},
+					DisabledRustdocWarnings: []string{"broken_intra_doc_links"},
+					GenerateSetterSamples:   "true",
+					GenerateRpcSamples:      "true",
+					AllowGrpcAnyFields:      []string{".google.test.Any.field"},
 					Modules: []*config.RustModule{
 						{
 							GenerateSetterSamples: "false",
@@ -423,9 +401,7 @@ func TestFillDefaults_Python(t *testing.T) {
 			},
 			want: &config.Library{
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						CommonGAPICPaths: []string{"a", "b"},
-					},
+					CommonGAPICPaths: []string{"a", "b"},
 				},
 			},
 		},
@@ -433,17 +409,13 @@ func TestFillDefaults_Python(t *testing.T) {
 			name: "common_gapic_paths only in package",
 			lib: &config.Library{
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						CommonGAPICPaths: []string{"a", "b"},
-					},
+					CommonGAPICPaths: []string{"a", "b"},
 				},
 			},
 			defaults: &config.PythonDefault{},
 			want: &config.Library{
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						CommonGAPICPaths: []string{"a", "b"},
-					},
+					CommonGAPICPaths: []string{"a", "b"},
 				},
 			},
 		},
@@ -451,9 +423,7 @@ func TestFillDefaults_Python(t *testing.T) {
 			name: "common_gapic_paths merged",
 			lib: &config.Library{
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						CommonGAPICPaths: []string{"c", "d"},
-					},
+					CommonGAPICPaths: []string{"c", "d"},
 				},
 			},
 			defaults: &config.PythonDefault{
@@ -461,9 +431,7 @@ func TestFillDefaults_Python(t *testing.T) {
 			},
 			want: &config.Library{
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						CommonGAPICPaths: []string{"a", "b", "c", "d"},
-					},
+					CommonGAPICPaths: []string{"a", "b", "c", "d"},
 				},
 			},
 		},
@@ -475,9 +443,7 @@ func TestFillDefaults_Python(t *testing.T) {
 			},
 			want: &config.Library{
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						LibraryType: "GAPIC_AUTO",
-					},
+					LibraryType: "GAPIC_AUTO",
 				},
 			},
 		},
@@ -485,9 +451,7 @@ func TestFillDefaults_Python(t *testing.T) {
 			name: "library type overridden",
 			lib: &config.Library{
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						LibraryType: "CORE",
-					},
+					LibraryType: "CORE",
 				},
 			},
 			defaults: &config.PythonDefault{
@@ -495,9 +459,7 @@ func TestFillDefaults_Python(t *testing.T) {
 			},
 			want: &config.Library{
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						LibraryType: "CORE",
-					},
+					LibraryType: "CORE",
 				},
 			},
 		},
@@ -1539,25 +1501,23 @@ func TestMergePython(t *testing.T) {
 	}{
 		{
 			name: "nil src returns dst",
-			dst:  &config.PythonPackage{PythonDefault: config.PythonDefault{LibraryType: "GAPIC"}},
+			dst:  &config.PythonPackage{LibraryType: "GAPIC"},
 			src:  nil,
-			want: &config.PythonPackage{PythonDefault: config.PythonDefault{LibraryType: "GAPIC"}},
+			want: &config.PythonPackage{LibraryType: "GAPIC"},
 		},
 		{
 			name: "nil dst returns src",
 			dst:  nil,
-			src:  &config.PythonPackage{PythonDefault: config.PythonDefault{LibraryType: "GAPIC"}},
-			want: &config.PythonPackage{PythonDefault: config.PythonDefault{LibraryType: "GAPIC"}},
+			src:  &config.PythonPackage{LibraryType: "GAPIC"},
+			want: &config.PythonPackage{LibraryType: "GAPIC"},
 		},
 		{
 			name: "merges all fields",
-			dst:  &config.PythonPackage{PythonDefault: config.PythonDefault{LibraryType: "GAPIC"}},
+			dst:  &config.PythonPackage{LibraryType: "GAPIC"},
 			src: &config.PythonPackage{
-				PythonDefault: config.PythonDefault{
-					CommonGAPICPaths:  []string{"p"},
-					AllowedNamespaces: []string{"ns"},
-					LibraryType:       "NEW",
-				},
+				CommonGAPICPaths:            []string{"p"},
+				AllowedNamespaces:           []string{"ns"},
+				LibraryType:                 "NEW",
 				OptArgsByAPI:                map[string][]string{"a": {"o"}},
 				ProtoOnlyAPIs:               []string{"proto"},
 				ClientDocumentationOverride: "client-doc",
@@ -1566,11 +1526,9 @@ func TestMergePython(t *testing.T) {
 				DefaultVersion:              "v1",
 			},
 			want: &config.PythonPackage{
-				PythonDefault: config.PythonDefault{
-					CommonGAPICPaths:  []string{"p"},
-					AllowedNamespaces: []string{"ns"},
-					LibraryType:       "NEW",
-				},
+				CommonGAPICPaths:            []string{"p"},
+				AllowedNamespaces:           []string{"ns"},
+				LibraryType:                 "NEW",
 				OptArgsByAPI:                map[string][]string{"a": {"o"}},
 				ProtoOnlyAPIs:               []string{"proto"},
 				ClientDocumentationOverride: "client-doc",
@@ -1618,14 +1576,12 @@ func TestMergeRust(t *testing.T) {
 				},
 			},
 			src: &config.RustCrate{
-				RustDefault: config.RustDefault{
-					PackageDependencies:     []*config.RustPackageDependency{{Name: "dep"}},
-					DisabledRustdocWarnings: []string{"w"},
-					GenerateSetterSamples:   "true",
-					GenerateRpcSamples:      "true",
-					ResourceNameHeuristic:   &resourceHeuristic,
-					AllowGrpcAnyFields:      []string{".any.field"},
-				},
+				PackageDependencies:       []*config.RustPackageDependency{{Name: "dep"}},
+				DisabledRustdocWarnings:   []string{"w"},
+				GenerateSetterSamples:     "true",
+				GenerateRpcSamples:        "true",
+				ResourceNameHeuristic:     &resourceHeuristic,
+				AllowGrpcAnyFields:        []string{".any.field"},
 				Modules:                   []*config.RustModule{{Output: "out"}},
 				PerServiceFeatures:        true,
 				ModulePath:                "path",
@@ -1651,14 +1607,12 @@ func TestMergeRust(t *testing.T) {
 				InternalModules:           []string{"internal_mod"},
 			},
 			want: &config.RustCrate{
-				RustDefault: config.RustDefault{
-					PackageDependencies:     []*config.RustPackageDependency{{Name: "dep"}},
-					DisabledRustdocWarnings: []string{"w"},
-					GenerateSetterSamples:   "true",
-					GenerateRpcSamples:      "true",
-					ResourceNameHeuristic:   &resourceHeuristic,
-					AllowGrpcAnyFields:      []string{".any.field"},
-				},
+				PackageDependencies:       []*config.RustPackageDependency{{Name: "dep"}},
+				DisabledRustdocWarnings:   []string{"w"},
+				GenerateSetterSamples:     "true",
+				GenerateRpcSamples:        "true",
+				ResourceNameHeuristic:     &resourceHeuristic,
+				AllowGrpcAnyFields:        []string{".any.field"},
 				Modules:                   []*config.RustModule{{Output: "out"}},
 				PerServiceFeatures:        true,
 				ModulePath:                "path",
@@ -1838,10 +1792,8 @@ func TestMergeSwift(t *testing.T) {
 		{
 			name: "merges all fields",
 			dst: &config.SwiftPackage{
-				SwiftDefault: config.SwiftDefault{
-					Dependencies:   []config.SwiftDependency{{Name: "dep1"}},
-					DefaultVersion: "1.0.0",
-				},
+				Dependencies:     []config.SwiftDependency{{Name: "dep1"}},
+				DefaultVersion:   "1.0.0",
 				IncludeList:      []string{"a"},
 				Modules:          []*config.SwiftModule{{Output: "out1"}},
 				PerServiceTraits: false,
@@ -1852,10 +1804,8 @@ func TestMergeSwift(t *testing.T) {
 				QuickstartServiceOverride: "Service1",
 			},
 			src: &config.SwiftPackage{
-				SwiftDefault: config.SwiftDefault{
-					Dependencies:   []config.SwiftDependency{{Name: "dep2"}},
-					DefaultVersion: "2.0.0",
-				},
+				Dependencies:     []config.SwiftDependency{{Name: "dep2"}},
+				DefaultVersion:   "2.0.0",
 				IncludeList:      []string{"b"},
 				Modules:          []*config.SwiftModule{{Output: "out2"}},
 				PerServiceTraits: true,
@@ -1867,10 +1817,8 @@ func TestMergeSwift(t *testing.T) {
 				IdempotencyHook:           "resolveIdempotency",
 			},
 			want: &config.SwiftPackage{
-				SwiftDefault: config.SwiftDefault{
-					Dependencies:   []config.SwiftDependency{{Name: "dep2"}},
-					DefaultVersion: "2.0.0",
-				},
+				Dependencies:     []config.SwiftDependency{{Name: "dep2"}},
+				DefaultVersion:   "2.0.0",
 				IncludeList:      []string{"b"},
 				Modules:          []*config.SwiftModule{{Output: "out2"}},
 				PerServiceTraits: true,

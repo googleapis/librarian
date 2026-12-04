@@ -39,13 +39,11 @@ func TestGeneratePackageSwift_WithDependencies(t *testing.T) {
 	model := api.NewTestAPI(nil, nil, []*api.Service{service})
 
 	swiftCfg := &config.SwiftPackage{
-		SwiftDefault: config.SwiftDefault{
-			Dependencies: []config.SwiftDependency{
-				{Name: "auth", URL: "https://github.com/googleapis/swift-google-auth", Path: "pkgs/swift-google-auth", Version: "0.2.0", RequiredByServices: true},
-				{Name: "gax", Path: "packages/gax", RequiredByServices: true},
-				{Name: "wkt", ApiPackage: "google.protobuf", Path: "packages/wkt"},
-				{Name: "proto", URL: "https://github.com/apple/swift-protobuf", Version: "1.36.1", RequiredByServices: true},
-			},
+		Dependencies: []config.SwiftDependency{
+			{Name: "auth", URL: "https://github.com/googleapis/swift-google-auth", Path: "pkgs/swift-google-auth", Version: "0.2.0", RequiredByServices: true},
+			{Name: "gax", Path: "packages/gax", RequiredByServices: true},
+			{Name: "wkt", ApiPackage: "google.protobuf", Path: "packages/wkt"},
+			{Name: "proto", URL: "https://github.com/apple/swift-protobuf", Version: "1.36.1", RequiredByServices: true},
 		},
 	}
 

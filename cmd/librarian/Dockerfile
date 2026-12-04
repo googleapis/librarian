@@ -28,8 +28,8 @@
 # bookworm-20261104-slim tag, which is not the newest build.
 ARG BASE_IMAGE=debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
 # Compiles librarian. Matches the go directive in librarian's go.mod.
-ARG GO_VERSION=1.26.1
-ARG GO_CHECKSUM=031f088e5d955bab8657ede27ad4e3bc5b7c1ba281f05f245bcc304f327c987a
+ARG GO_VERSION=1.27.4
+ARG GO_CHECKSUM=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
 
 # Rust dependency versions
 # Latest rustup release when pinned.

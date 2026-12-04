@@ -341,8 +341,8 @@ func parseRepoShortName(repo string) string {
 	if repo == "" {
 		return ""
 	}
-	if i := strings.LastIndexByte(repo, '/'); i >= 0 {
-		return repo[i+1:]
+	if _, after, ok := strings.CutLast(repo, "/"); ok {
+		return after
 	}
 	return repo
 }
