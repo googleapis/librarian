@@ -671,7 +671,10 @@ func TestSyncToReleasePlease_Python(t *testing.T) {
 			},
 			wantModifiedConfig:   individualConfigFile,
 			wantUnmodifiedConfig: bulkConfigFile,
-			wantManifest:         `{"packages/google-cloud-secretmanager":"0.0.0"}`,
+			wantManifest: `{
+				"packages/google-cloud-secretmanager": "0.0.0",
+				"packages/google-cloud-secretmanager+FILLER": "0.0.0"
+			}`,
 			wantConfig: `{
 				"packages": {
 					"packages/google-cloud-secretmanager": {
@@ -682,6 +685,90 @@ func TestSyncToReleasePlease_Python(t *testing.T) {
 							{
 								"jsonpath": "$.clientLibrary.version",
 								"path": "samples/generated_samples/snippet_metadata_google.cloud.secretmanager.v1.json",
+								"type": "json"
+							}
+						]
+					}
+				}
+			}`,
+		},
+		{
+			name: "new python library preserves existing individual entries and sets filler to 0.0.0",
+			library: &config.Library{
+				Name:    "google-cloud-secretmanager",
+				Version: "0.1.0",
+				APIs: []*config.API{
+					{Path: "google/cloud/secretmanager/v1"},
+				},
+			},
+			files: map[string]string{
+				bulkManifestFile: `{}`,
+				bulkConfigFile:   `{"packages": {}}`,
+				individualManifestFile: `{
+					"packages/google-auth": "2.63.3",
+					"packages/google-auth+FILLER": "0.0.0"
+				}`,
+				individualConfigFile: `{"packages": {}}`,
+			},
+			wantModifiedConfig:   individualConfigFile,
+			wantUnmodifiedConfig: bulkConfigFile,
+			wantManifest: `{
+				"packages/google-auth": "2.63.3",
+				"packages/google-auth+FILLER": "0.0.0",
+				"packages/google-cloud-secretmanager": "0.1.0",
+				"packages/google-cloud-secretmanager+FILLER": "0.0.0"
+			}`,
+			wantConfig: `{
+				"packages": {
+					"packages/google-cloud-secretmanager": {
+						"component": "google-cloud-secretmanager",
+						"extra-files": [
+							"google/cloud/secretmanager/gapic_version.py",
+							"google/cloud/secretmanager_v1/gapic_version.py",
+							{
+								"jsonpath": "$.clientLibrary.version",
+								"path": "samples/generated_samples/snippet_metadata_google.cloud.secretmanager.v1.json",
+								"type": "json"
+							}
+						]
+					}
+				}
+			}`,
+		},
+		{
+			name: "tracked in bulk config without manifest entry does not add filler",
+			library: &config.Library{
+				Name:    "google-cloud-biglake-hive",
+				Version: "0.3.2",
+				APIs: []*config.API{
+					{Path: "google/cloud/biglake/hive/v1"},
+				},
+			},
+			files: map[string]string{
+				bulkManifestFile: `{}`,
+				bulkConfigFile: `{
+					"packages": {
+						"packages/google-cloud-biglake-hive": {
+							"component": "google-cloud-biglake-hive"
+						}
+					}
+				}`,
+				individualManifestFile: `{}`,
+				individualConfigFile:   `{"packages": {}}`,
+			},
+			wantModifiedConfig:   bulkConfigFile,
+			wantUnmodifiedConfig: individualConfigFile,
+			wantManifest:         `{"packages/google-cloud-biglake-hive": "0.3.2"}`,
+			wantConfig: `{
+				"packages": {
+					"packages/google-cloud-biglake-hive": {
+						"component": "google-cloud-biglake-hive",
+						"extra-files": [
+							"google/cloud/biglake_hive/gapic_version.py",
+							"google/cloud/biglake_hive_v1/gapic_version.py",
+							{
+								"jsonpath": "$.clientLibrary.version",
+								"path": "samples/generated_samples/snippet_metadata_google.cloud.biglake.hive.v1.json",
 								"type": "json"
 							}
 						]
