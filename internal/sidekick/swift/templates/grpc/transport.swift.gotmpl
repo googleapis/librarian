@@ -25,14 +25,18 @@ limitations under the License.
 {{- end }}
 @_spi(GoogleCloudInternal) import GoogleGax
 @_spi(GoogleCloudInternal) import GoogleGaxGRPC
-{{- range .Codec.ServiceImports }}
+{{- range .Codec.GrpcTransportImports }}
 import {{ . }}
 {{- end }}
 {{- if .Codec.ModulePath }}
 internal import {{ .Codec.ModulePath }}
 {{- end }}
+{{- if .Codec.NeedsWktConvert }}
 @_spi(GoogleCloudInternal) import GoogleWKTConvert
+{{- end }}
+{{- if .Codec.NeedsSwiftProtobuf }}
 internal import SwiftProtobuf
+{{- end }}
 
 extension Clients {
   final class {{ .Codec.StubPrefix }}Transport: {{ .Codec.StubPrefix }}Stub {

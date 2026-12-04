@@ -320,6 +320,14 @@ func TestGenerateStub_Grpc(t *testing.T) {
 	if !strings.Contains(stubStr, "func createFolder(") || !strings.Contains(stubStr, "func deleteFolder(") || !strings.Contains(stubStr, "func getOperation(") {
 		t.Errorf("stub file missing methods:\n%s", stubStr)
 	}
+	if !strings.Contains(stubStr, "\nimport GoogleLongRunning\n") {
+		t.Errorf("stub file missing import GoogleLongRunning:\n%s", stubStr)
+	}
+	for _, unwanted := range []string{"GoogleWKT", "GoogleRpc"} {
+		if strings.Contains(stubStr, unwanted) {
+			t.Errorf("stub file unexpectedly imports %s:\n%s", unwanted, stubStr)
+		}
+	}
 
 	transportFilename := filepath.Join(outDir, "StorageControl+Transport.swift")
 	transportContent, err := os.ReadFile(transportFilename)
@@ -332,11 +340,22 @@ func TestGenerateStub_Grpc(t *testing.T) {
 	if !strings.Contains(transportStr, "@_spi(GoogleCloudInternal) import GoogleGax") {
 		t.Errorf("transport missing @_spi(GoogleCloudInternal) import GoogleGax:\n%s", transportStr)
 	}
+	if !strings.Contains(transportStr, "\nimport GoogleLongRunning\n") {
+		t.Errorf("transport missing import GoogleLongRunning:\n%s", transportStr)
+	}
 	if !strings.Contains(transportStr, "internal import StorageControlProtos") {
 		t.Errorf("transport missing internal import StorageControlProtos:\n%s", transportStr)
 	}
+	if !strings.Contains(transportStr, "internal import SwiftProtobuf") {
+		t.Errorf("transport missing internal import SwiftProtobuf:\n%s", transportStr)
+	}
 	if strings.Contains(transportStr, "import GoogleAuth") {
 		t.Errorf("transport unexpectedly contains import GoogleAuth:\n%s", transportStr)
+	}
+	for _, unwanted := range []string{"GoogleWKTConvert", "GoogleWKT"} {
+		if strings.Contains(transportStr, unwanted) {
+			t.Errorf("transport unexpectedly imports %s:\n%s", unwanted, transportStr)
+		}
 	}
 
 	// Check gRPC Transport class definition and inner client
@@ -628,5 +647,219 @@ func TestGenerateStub_GRPCClient_AdditionalBindingsRouting(t *testing.T) {
 	}
 	if strings.Contains(transportStr, "Foundation") {
 		t.Errorf("CloudBilling+Transport.swift unexpectedly imports Foundation:\n%s", transportStr)
+	}
+	for _, unwanted := range []string{"GoogleWKTConvert", "SwiftProtobuf", "GoogleWKT"} {
+		if strings.Contains(transportStr, unwanted) {
+			t.Errorf("CloudBilling+Transport.swift unexpectedly imports %s:\n%s", unwanted, transportStr)
+		}
+	}
+	if !strings.Contains(transportStr, "internal import CloudBillingProtos\n\nextension Clients {") {
+		t.Errorf("CloudBilling+Transport.swift missing expected import boundary:\n%s", transportStr)
+	}
+}
+
+func TestGenerateStub_TightenedImports(t *testing.T) {
+	t.Run("stub retry and logging use StubImports on HTTP service", func(t *testing.T) {
+		outDir := t.TempDir()
+		extIn := api.NewTestMessage("ExtReq").WithPackage("example.extin")
+		sigExt := api.NewTestMessage("SigExt").WithPackage("example.sig")
+		sigField := api.NewTestField("sig").WithMessageType(sigExt)
+		empty := api.NewTestMessage("Empty").WithPackage(wellKnownProtobufPackage)
+		lroResp := api.NewTestMessage("LroResp").WithPackage("google.cloud.test.v1")
+		lroMeta := api.NewTestMessage("LroMeta").WithPackage("google.cloud.test.v1")
+		lroOp := api.NewTestMessage("Operation").WithPackage("google.longrunning")
+
+		deleteMethod := api.NewTestMethod("Delete").
+			WithInput(extIn).
+			WithOutput(empty).
+			ReturnEmpty().
+			WithVerb("DELETE").
+			WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("items").Build())
+		startMethod := api.NewTestMethod("Start").
+			WithInput(api.NewTestMessage("StartReq").WithPackage("google.cloud.test.v1").WithFields(sigField)).
+			WithOutput(lroOp).
+			WithVerb("POST").
+			WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("start").Build()).
+			WithOperationInfo(api.NewTestOperationInfo(lroResp.ID(), lroMeta.ID())).
+			WithSignatures(api.NewTestMethodSignature().WithFields(sigField))
+
+		svc := api.NewTestService("TestService").
+			WithPackage("google.cloud.test.v1").
+			WithMethods(deleteMethod, startMethod)
+		model := api.NewTestAPI([]*api.Message{startMethod.InputType(), lroResp, lroMeta}, nil, []*api.Service{svc}).
+			WithPackageName("google.cloud.test.v1").
+			WithRegisteredMessages(extIn, sigExt, empty, lroOp)
+		if err := api.CrossReference(model); err != nil {
+			t.Fatal(err)
+		}
+
+		library := &config.Library{
+			Swift: swiftConfig(t, []config.SwiftDependency{
+				{Name: "GoogleExtIn", ApiPackage: "example.extin"},
+				{Name: "GoogleSig", ApiPackage: "example.sig"},
+				{Name: "GoogleGax", RequiredByServices: true},
+				{Name: "GoogleLongRunning", ApiPackage: "google.longrunning"},
+				{Name: "GoogleRpc", ApiPackage: "google.rpc"},
+			}),
+		}
+		if err := Generate(t.Context(), model, outDir, library, nil); err != nil {
+			t.Fatal(err)
+		}
+
+		for _, file := range []string{"TestService+Stub.swift", "TestService+Retry.swift", "TestService+Logging.swift"} {
+			b, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleCloudTestV1", file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(b)
+			for _, want := range []string{"\nimport GoogleExtIn\n", "\nimport GoogleLongRunning\n"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("%s missing %q:\n%s", file, want, got)
+				}
+			}
+			for _, unwanted := range []string{"GoogleRpc", "GoogleWKT", "GoogleSig"} {
+				if strings.Contains(got, unwanted) {
+					t.Errorf("%s unexpectedly contains %s:\n%s", file, unwanted, got)
+				}
+			}
+		}
+	})
+
+	for _, test := range []struct {
+		name             string
+		perServiceTraits bool
+		extraDeps        []config.SwiftDependency
+		buildModel       func() *api.API
+		wantLines        []string
+		unwant           []string
+	}{
+		{
+			name: "grpc plain omits GoogleWKTConvert and SwiftProtobuf",
+			buildModel: func() *api.API {
+				req := api.NewTestMessage("Req").WithPackage("test")
+				resp := api.NewTestMessage("Resp").WithPackage("test")
+				m := api.NewTestMethod("Get").WithInput(req).WithOutput(resp).WithPathInfo(nil)
+				svc := api.NewTestService("Svc").WithPackage("test").WithMethods(m)
+				return api.NewTestAPI([]*api.Message{req, resp}, nil, []*api.Service{svc}).WithPackageName("test")
+			},
+			wantLines: []string{"internal import TestProtos"},
+			unwant:    []string{"GoogleWKT", "GoogleWKTConvert", "SwiftProtobuf"},
+		},
+		{
+			name: "grpc empty return imports SwiftProtobuf without GoogleWKTConvert",
+			buildModel: func() *api.API {
+				req := api.NewTestMessage("Req").WithPackage("test")
+				empty := api.NewTestMessage("Empty").WithPackage(wellKnownProtobufPackage)
+				m := api.NewTestMethod("Delete").WithInput(req).WithOutput(empty).ReturnEmpty().WithPathInfo(nil)
+				svc := api.NewTestService("Svc").WithPackage("test").WithMethods(m)
+				return api.NewTestAPI([]*api.Message{req}, nil, []*api.Service{svc}).WithPackageName("test").WithRegisteredMessages(empty)
+			},
+			wantLines: []string{"internal import SwiftProtobuf"},
+			unwant:    []string{"GoogleWKT", "GoogleWKTConvert"},
+		},
+		{
+			name: "grpc wkt input imports GoogleWKT and GoogleWKTConvert without SwiftProtobuf",
+			buildModel: func() *api.API {
+				wktIn := api.NewTestMessage("Timestamp").WithPackage(wellKnownProtobufPackage)
+				resp := api.NewTestMessage("Resp").WithPackage("test")
+				m := api.NewTestMethod("Send").WithInput(wktIn).WithOutput(resp).WithPathInfo(nil)
+				svc := api.NewTestService("Svc").WithPackage("test").WithMethods(m)
+				return api.NewTestAPI([]*api.Message{resp}, nil, []*api.Service{svc}).WithPackageName("test").WithRegisteredMessages(wktIn)
+			},
+			wantLines: []string{"import GoogleWKT", "@_spi(GoogleCloudInternal) import GoogleWKTConvert"},
+			unwant:    []string{"SwiftProtobuf"},
+		},
+		{
+			name: "grpc non-empty wkt output imports GoogleWKT and GoogleWKTConvert without SwiftProtobuf",
+			buildModel: func() *api.API {
+				req := api.NewTestMessage("Req").WithPackage("test")
+				wktOut := api.NewTestMessage("Duration").WithPackage(wellKnownProtobufPackage)
+				m := api.NewTestMethod("Fetch").WithInput(req).WithOutput(wktOut).WithPathInfo(nil)
+				svc := api.NewTestService("Svc").WithPackage("test").WithMethods(m)
+				return api.NewTestAPI([]*api.Message{req}, nil, []*api.Service{svc}).WithPackageName("test").WithRegisteredMessages(wktOut)
+			},
+			wantLines: []string{"import GoogleWKT", "@_spi(GoogleCloudInternal) import GoogleWKTConvert"},
+			unwant:    []string{"SwiftProtobuf"},
+		},
+		{
+			name: "grpc wkt input with empty return imports GoogleWKT GoogleWKTConvert and SwiftProtobuf",
+			buildModel: func() *api.API {
+				wktIn := api.NewTestMessage("Timestamp").WithPackage(wellKnownProtobufPackage)
+				empty := api.NewTestMessage("Empty").WithPackage(wellKnownProtobufPackage)
+				m := api.NewTestMethod("Clear").WithInput(wktIn).WithOutput(empty).ReturnEmpty().WithPathInfo(nil)
+				svc := api.NewTestService("Svc").WithPackage("test").WithMethods(m)
+				return api.NewTestAPI(nil, nil, []*api.Service{svc}).WithPackageName("test").WithRegisteredMessages(wktIn, empty)
+			},
+			wantLines: []string{"import GoogleWKT", "@_spi(GoogleCloudInternal) import GoogleWKTConvert", "internal import SwiftProtobuf"},
+		},
+		{
+			name:             "grpc per-service gated transport omits unused WKT imports",
+			perServiceTraits: true,
+			buildModel: func() *api.API {
+				req := api.NewTestMessage("Req").WithPackage("test")
+				resp := api.NewTestMessage("Resp").WithPackage("test")
+				m := api.NewTestMethod("Get").WithInput(req).WithOutput(resp).WithPathInfo(nil)
+				svc := api.NewTestService("Svc").WithPackage("test").WithMethods(m)
+				return api.NewTestAPI([]*api.Message{req, resp}, nil, []*api.Service{svc}).WithPackageName("test")
+			},
+			wantLines: []string{"#if Svc\n@_spi(GoogleCloudInternal) import GoogleGax", "internal import TestProtos", "#endif"},
+			unwant:    []string{"GoogleWKT", "GoogleWKTConvert", "SwiftProtobuf"},
+		},
+		{
+			name:             "grpc per-service gated transport places needed imports inside #if block",
+			perServiceTraits: true,
+			extraDeps: []config.SwiftDependency{
+				{Name: "GoogleLongRunning", ApiPackage: "google.longrunning"},
+			},
+			buildModel: func() *api.API {
+				req := api.NewTestMessage("Req").WithPackage("test")
+				wktIn := api.NewTestMessage("Timestamp").WithPackage(wellKnownProtobufPackage)
+				empty := api.NewTestMessage("Empty").WithPackage(wellKnownProtobufPackage)
+				op := api.NewTestMessage("Operation").WithPackage("google.longrunning")
+				clearMethod := api.NewTestMethod("Clear").WithInput(wktIn).WithOutput(empty).ReturnEmpty().WithPathInfo(nil)
+				startMethod := api.NewTestMethod("Start").WithInput(req).WithOutput(op).WithPathInfo(nil)
+				svc := api.NewTestService("Svc").WithPackage("test").WithMethods(clearMethod, startMethod)
+				return api.NewTestAPI([]*api.Message{req}, nil, []*api.Service{svc}).WithPackageName("test").WithRegisteredMessages(wktIn, empty, op)
+			},
+			wantLines: []string{
+				"#if Svc\n@_spi(GoogleCloudInternal) import GoogleGax\n@_spi(GoogleCloudInternal) import GoogleGaxGRPC\nimport GoogleLongRunning\nimport GoogleWKT\ninternal import TestProtos\n@_spi(GoogleCloudInternal) import GoogleWKTConvert\ninternal import SwiftProtobuf",
+				"#endif",
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			outDir := t.TempDir()
+			model := test.buildModel()
+			if err := api.CrossReference(model); err != nil {
+				t.Fatal(err)
+			}
+			cfg := swiftConfig(t, test.extraDeps)
+			cfg.PerServiceTraits = test.perServiceTraits
+			library := &config.Library{Swift: cfg}
+			module := &config.SwiftModule{
+				Output:     outDir,
+				ModuleType: "grpc-client",
+				ModulePath: "TestProtos",
+			}
+			if err := Generate(t.Context(), model, outDir, library, module); err != nil {
+				t.Fatal(err)
+			}
+
+			b, err := os.ReadFile(filepath.Join(outDir, "Svc+Transport.swift"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(b)
+			for _, want := range test.wantLines {
+				if !strings.Contains(got, want) {
+					t.Errorf("Svc+Transport.swift missing %q:\n%s", want, got)
+				}
+			}
+			for _, unwanted := range test.unwant {
+				if strings.Contains(got, unwanted) {
+					t.Errorf("Svc+Transport.swift unexpectedly contains %s:\n%s", unwanted, got)
+				}
+			}
+		})
 	}
 }
