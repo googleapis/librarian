@@ -369,8 +369,8 @@ func makeRoutingFieldTypesModel(t *testing.T) *api.API {
 		[]*api.Message{innerMsg, requestMsg, responseMsg},
 		[]*api.Enum{stateEnum},
 		[]*api.Service{service},
-	).WithPackageName("google.cloud.test.v1")
-	model.AddMessage(extDetailMsg)
+	).WithPackageName("google.cloud.test.v1").
+		WithRegisteredMessages(extDetailMsg)
 	if err := api.CrossReference(model); err != nil {
 		t.Fatal(err)
 	}

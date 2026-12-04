@@ -206,38 +206,41 @@ func TestAnnotateMethod_HTTPClientSkipsRoutingParams(t *testing.T) {
 }
 
 func TestAnnotateMethod_RoutingError(t *testing.T) {
-	inputType := api.NewTestMessage("BadRouteRequest").
-		WithPackage("google.cloud.test.v1").
-		WithFields(
-			api.NewTestField("payload").WithType(api.TypezBytes),
-		)
-	outputType := api.NewTestMessage("BadRouteResponse").
-		WithPackage("google.cloud.test.v1")
-
 	for _, test := range []struct {
-		name   string
-		method *api.Method
+		name       string
+		makeMethod func(inputType, outputType *api.Message) *api.Method
 	}{
 		{
 			name: "explicit routing references missing field",
-			method: api.NewTestMethod("MissingExplicit").
-				WithInput(inputType).
-				WithOutput(outputType).
-				WithRouting(api.NewTestRoutingInfo("missing", api.NewTestRoutingInfoVariant("does_not_exist"))),
+			makeMethod: func(inputType, outputType *api.Message) *api.Method {
+				return api.NewTestMethod("MissingExplicit").
+					WithInput(inputType).
+					WithOutput(outputType).
+					WithRouting(api.NewTestRoutingInfo("missing", api.NewTestRoutingInfoVariant("does_not_exist")))
+			},
 		},
 		{
 			name: "implicit HTTP binding references bytes field",
-			method: api.NewTestMethod("BytesHTTP").
-				WithInput(inputType).
-				WithOutput(outputType).
-				WithVerb("GET").
-				WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithVariableNamed("payload").Build()),
+			makeMethod: func(inputType, outputType *api.Message) *api.Method {
+				return api.NewTestMethod("BytesHTTP").
+					WithInput(inputType).
+					WithOutput(outputType).
+					WithVerb("GET").
+					WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithVariableNamed("payload").Build())
+			},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			inputType := api.NewTestMessage("BadRouteRequest").
+				WithPackage("google.cloud.test.v1").
+				WithFields(
+					api.NewTestField("payload").WithType(api.TypezBytes),
+				)
+			outputType := api.NewTestMessage("BadRouteResponse").
+				WithPackage("google.cloud.test.v1")
 			service := api.NewTestService("TestService").
 				WithPackage("google.cloud.test.v1").
-				WithMethods(test.method)
+				WithMethods(test.makeMethod(inputType, outputType))
 			model := api.NewTestAPI([]*api.Message{inputType, outputType}, nil, []*api.Service{service}).
 				WithPackageName("google.cloud.test.v1")
 			if err := api.CrossReference(model); err != nil {

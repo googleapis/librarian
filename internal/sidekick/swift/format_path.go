@@ -204,13 +204,13 @@ func (c *codec) resolveRoutingFieldPath(message *api.Message, fieldPath []string
 	}
 	var modelAnn *modelAnnotations
 	if c.Model != nil {
-		modelAnn, _ = c.Model.Codec.(*modelAnnotations)
+		modelAnn, _ = c.Model.Codec().(*modelAnnotations)
 	}
 	current := message
 	var steps []*routingFieldStep
 	var requiredPackages []string
 	addRequiredPackage := func(pkg string) {
-		if pkg == "" || (c.Model != nil && pkg == c.Model.PackageName) {
+		if pkg == "" || (c.Model != nil && pkg == c.Model.PackageName()) {
 			return
 		}
 		if !slices.Contains(requiredPackages, pkg) {

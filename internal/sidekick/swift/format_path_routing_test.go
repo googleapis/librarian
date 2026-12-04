@@ -80,9 +80,9 @@ func TestResolveRoutingFieldPath(t *testing.T) {
 			[]*api.Message{innerMsg, requestMsg},
 			[]*api.Enum{statusEnum, extEnum},
 			nil,
-		).WithPackageName("google.cloud.test.v1")
-		model.AddMessage(extContainerMsg)
-		model.AddEnum(unconfiguredEnum)
+		).WithPackageName("google.cloud.test.v1").
+			WithRegisteredMessages(extContainerMsg).
+			WithRegisteredEnums(unconfiguredEnum)
 		if err := api.CrossReference(model); err != nil {
 			t.Fatal(err)
 		}
