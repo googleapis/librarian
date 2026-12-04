@@ -38,6 +38,7 @@ const (
 	defaultManifestFile         = ".release-please-manifest.json"
 	defaultConfigFile           = "release-please-config.json"
 	defaultReleasePleaseVersion = "0.0.0"
+	manifestFillerSuffix        = "+FILLER"
 )
 
 type extraFile struct {
@@ -49,6 +50,7 @@ type extraFile struct {
 type releasePleasePair struct {
 	manifestFile string
 	configFile   string
+	addFiller    bool
 }
 
 func (p releasePleasePair) exists(dir string) bool {
@@ -83,6 +85,7 @@ func releasePleaseFiles(cfg *config.Config) releasePleaseConfigFiles {
 			individual: releasePleasePair{
 				manifestFile: individualManifestFile,
 				configFile:   individualConfigFile,
+				addFiller:    true,
 			},
 		}
 	case config.LanguageNodejs, config.LanguageRuby:
@@ -185,7 +188,7 @@ func syncToReleasePlease(dir string, cfg *config.Config, name string) error {
 		manifest = ruby.AddManifest(manifest, pkgPath, lib.Version)
 		packages = ruby.AddPackage(packages, pkgPath)
 	}
-	if err := syncPackageToReleasePlease(manifest, packages, pkgPath, lib.Version, component, extraFiles); err != nil {
+	if err := syncPackageToReleasePlease(manifest, packages, pkgPath, lib.Version, component, extraFiles, target.addFiller); err != nil {
 		return err
 	}
 
@@ -223,13 +226,18 @@ func readJSONFile[T any](path string) (T, error) {
 
 // syncPackageToReleasePlease registers a package's version in the manifest and
 // merges its configuration/extra-files into the package configuration map.
-func syncPackageToReleasePlease(manifest map[string]string, packages map[string]any, pkgPath, version, component string, extraFiles []any) error {
+func syncPackageToReleasePlease(manifest map[string]string, packages map[string]any, pkgPath, version, component string, extraFiles []any, addFiller bool) error {
 	v := defaultReleasePleaseVersion
 	if version != "" {
 		v = version
 	}
 	if _, ok := manifest[pkgPath]; !ok {
 		manifest[pkgPath] = v
+		if addFiller {
+			// Separate adjacent entries so concurrent per-package release PRs
+			// do not produce merge conflicts on neighboring manifest lines.
+			manifest[pkgPath+manifestFillerSuffix] = defaultReleasePleaseVersion
+		}
 	}
 
 	pkgRaw, ok := packages[pkgPath]

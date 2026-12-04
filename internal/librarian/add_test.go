@@ -1436,3 +1436,51 @@ func TestAddLibraryCommand_Python_ExistingLibraryReleasePlease(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestAddLibraryCommand_Python_NewLibraryReleasePlease(t *testing.T) {
+	googleapisDir, err := filepath.Abs("../testdata/googleapis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
+	writeTestFiles(t, tmpDir, map[string]string{
+		bulkManifestFile:       `{}`,
+		bulkConfigFile:         `{"packages": {}}`,
+		individualManifestFile: `{"packages/google-auth": "2.63.3", "packages/google-auth+FILLER": "0.0.0"}`,
+		individualConfigFile:   `{"packages": {}}`,
+	})
+	cfg := sample.Config()
+	cfg.Language = config.LanguagePython
+	cfg.Default.Output = "output"
+	cfg.Sources.Googleapis.Dir = googleapisDir
+	cfg.Libraries = nil
+	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Run(t.Context(), "librarian", "add", "google/cloud/secretmanager/v1"); err != nil {
+		t.Fatal(err)
+	}
+
+	gotIndManifest, err := readJSONFile[map[string]string](filepath.Join(tmpDir, individualManifestFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIndManifest := map[string]string{
+		"packages/google-auth":                       "2.63.3",
+		"packages/google-auth+FILLER":                "0.0.0",
+		"packages/google-cloud-secretmanager":        "0.0.0",
+		"packages/google-cloud-secretmanager+FILLER": "0.0.0",
+	}
+	if diff := cmp.Diff(wantIndManifest, gotIndManifest); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	gotBulkManifest, err := readJSONFile[map[string]string](filepath.Join(tmpDir, bulkManifestFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(map[string]string{}, gotBulkManifest); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
