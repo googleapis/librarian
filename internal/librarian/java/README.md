@@ -27,7 +27,7 @@ generation failure or other breakages in the `google-cloud-java` repository
 
    ```yaml
    integration:
-     runs-on: ubuntu-24.04
+     runs-on: ubuntu-26.04
      if: false && github.event_name == 'push' && (github.ref == 'refs/heads/main')
    ```
 2. **Add a TODO:**
@@ -37,7 +37,7 @@ generation failure or other breakages in the `google-cloud-java` repository
 
    ```yaml
    integration:
-     runs-on: ubuntu-24.04
+     runs-on: ubuntu-26.04
      # TODO(https://github.com/googleapis/librarian/issues/XXXX): Reinstate this job
      if: false && github.event_name == 'push' && (github.ref == 'refs/heads/main')
    ```
