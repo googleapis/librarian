@@ -150,21 +150,17 @@ func TestAnnotateMessage(t *testing.T) {
 func TestAnnotateMessage_ImportAttributes(t *testing.T) {
 	noSpiConfig := &config.Library{
 		Swift: &config.SwiftPackage{
-			SwiftDefault: config.SwiftDefault{
-				Dependencies: []config.SwiftDependency{
-					{Name: wellKnownSwiftPackage, ApiPackage: wellKnownProtobufPackage},
-					{Name: paginationSwiftPackage, RequiredByServices: true},
-				},
+			Dependencies: []config.SwiftDependency{
+				{Name: wellKnownSwiftPackage, ApiPackage: wellKnownProtobufPackage},
+				{Name: paginationSwiftPackage, RequiredByServices: true},
 			},
 		},
 	}
 	withSpiConfig := &config.Library{
 		Swift: &config.SwiftPackage{
-			SwiftDefault: config.SwiftDefault{
-				Dependencies: []config.SwiftDependency{
-					{Name: wellKnownSwiftPackage, ApiPackage: wellKnownProtobufPackage, SpiAttribute: "Test001"},
-					{Name: paginationSwiftPackage, RequiredByServices: true, SpiAttribute: "Test002"},
-				},
+			Dependencies: []config.SwiftDependency{
+				{Name: wellKnownSwiftPackage, ApiPackage: wellKnownProtobufPackage, SpiAttribute: "Test001"},
+				{Name: paginationSwiftPackage, RequiredByServices: true, SpiAttribute: "Test002"},
 			},
 		},
 	}
@@ -237,10 +233,8 @@ func TestAnnotateMessage_ConvertImports(t *testing.T) {
 			message: api.NewTestMessage("SimpleMessage"),
 			config: &config.Library{
 				Swift: &config.SwiftPackage{
-					SwiftDefault: config.SwiftDefault{
-						Dependencies: []config.SwiftDependency{
-							{Name: wellKnownSwiftPackage, ApiPackage: wellKnownProtobufPackage},
-						},
+					Dependencies: []config.SwiftDependency{
+						{Name: wellKnownSwiftPackage, ApiPackage: wellKnownProtobufPackage},
 					},
 				},
 			},
@@ -254,10 +248,8 @@ func TestAnnotateMessage_ConvertImports(t *testing.T) {
 			message: api.NewTestMessage("CustomSpi"),
 			config: &config.Library{
 				Swift: &config.SwiftPackage{
-					SwiftDefault: config.SwiftDefault{
-						Dependencies: []config.SwiftDependency{
-							{Name: wellKnownSwiftPackage, ApiPackage: wellKnownProtobufPackage, SpiAttribute: "CustomSPI"},
-						},
+					Dependencies: []config.SwiftDependency{
+						{Name: wellKnownSwiftPackage, ApiPackage: wellKnownProtobufPackage, SpiAttribute: "CustomSPI"},
 					},
 				},
 			},
@@ -654,10 +646,8 @@ func TestAnnotateMessage_ParameterTypeName_Qualification(t *testing.T) {
 	model := api.NewTestAPI([]*api.Message{parent, extParent}, nil, nil).
 		WithPackageName("google.cloud.secretmanager.v1")
 	swiftPkg := &config.SwiftPackage{
-		SwiftDefault: config.SwiftDefault{
-			Dependencies: []config.SwiftDependency{
-				{Name: "GoogleType", ApiPackage: "google.type"},
-			},
+		Dependencies: []config.SwiftDependency{
+			{Name: "GoogleType", ApiPackage: "google.type"},
 		},
 	}
 	library := &config.Library{
@@ -699,10 +689,8 @@ func TestAnnotateMessage_ParameterTypeName_Qualification(t *testing.T) {
 	extModuleCodec := newTestCodec(t, extModuleModel, &config.Library{
 		Name: "google-cloud-storage",
 		Swift: &config.SwiftPackage{
-			SwiftDefault: config.SwiftDefault{
-				Dependencies: []config.SwiftDependency{
-					{Name: "GoogleType", ApiPackage: "google.type"},
-				},
+			Dependencies: []config.SwiftDependency{
+				{Name: "GoogleType", ApiPackage: "google.type"},
 			},
 			LibraryNameOverride: "GoogleCloudStorage",
 		},

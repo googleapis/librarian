@@ -352,13 +352,13 @@ func TestMakeMethodError(t *testing.T) {
 		{"responseMustHaveRef", method{Response: &schema{}}},
 		{"badPath", method{Path: "{+var"}},
 		{"badParameter", method{Path: "a/b", Parameters: []*parameter{
-			{Name: "badParameter", schema: schema{Type: "string", Format: "--invalid--"}},
+			{Name: "badParameter", Type: "string", Format: "--invalid--"},
 		}}},
 		{"badParameterName", method{
 			Path:    "a/b",
 			Request: &schema{Ref: "Zone"},
 			Parameters: []*parameter{
-				{Name: "body", schema: schema{Type: "string"}},
+				{Name: "body", Type: "string"},
 			}}},
 	} {
 		doc := document{}

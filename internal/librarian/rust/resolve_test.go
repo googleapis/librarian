@@ -112,10 +112,8 @@ func TestResolveDependencies_Success(t *testing.T) {
 					{Path: "google/cloud/secretmanager/v1"},
 				},
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						PackageDependencies: []*config.RustPackageDependency{
-							{Name: "custom", Package: "custom-crate", Source: "custom.proto"},
-						},
+					PackageDependencies: []*config.RustPackageDependency{
+						{Name: "custom", Package: "custom-crate", Source: "custom.proto"},
 					},
 				},
 			},

@@ -410,9 +410,7 @@ func TestFindExistingLibraryForNewAPI(t *testing.T) {
 						{Path: "google/cloud/other/v1"},
 					},
 					Python: &config.PythonPackage{
-						PythonDefault: config.PythonDefault{
-							LibraryType: libraryTypeCore,
-						},
+						LibraryType: libraryTypeCore,
 					},
 				},
 			},
@@ -428,9 +426,7 @@ func TestFindExistingLibraryForNewAPI(t *testing.T) {
 						{Path: "google/cloud/test/other/v1"},
 					},
 					Python: &config.PythonPackage{
-						PythonDefault: config.PythonDefault{
-							LibraryType: "GAPIC",
-						},
+						LibraryType: "GAPIC",
 					},
 				},
 			},

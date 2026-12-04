@@ -1393,12 +1393,10 @@ func (c *codec) tryDocLinkWithId(id string, model *api.API, scope string) (strin
 }
 
 func (c *codec) tryFieldRustdocLink(id string, model *api.API, scope string) (string, error) {
-	idx := strings.LastIndex(id, ".")
-	if idx == -1 {
+	messageId, fieldName, ok := strings.CutLast(id, ".")
+	if !ok {
 		return "", nil
 	}
-	messageId := id[0:idx]
-	fieldName := id[idx+1:]
 	m := model.Message(messageId)
 	if m == nil {
 		return "", nil
@@ -1443,12 +1441,10 @@ func (c *codec) tryOneOfRustdocLink(field *api.Field, message *api.Message, scop
 }
 
 func (c *codec) tryEnumValueRustdocLink(id string, model *api.API, scope string) (string, error) {
-	idx := strings.LastIndex(id, ".")
-	if idx == -1 {
+	enumId, valueName, ok := strings.CutLast(id, ".")
+	if !ok {
 		return "", nil
 	}
-	enumId := id[0:idx]
-	valueName := id[idx+1:]
 	e := model.Enum(enumId)
 	if e == nil {
 		return "", nil

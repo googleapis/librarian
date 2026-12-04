@@ -241,8 +241,8 @@ func (a *API) WithMaps(maps ...*Map) *API {
 
 // parentName returns the parent's name from a fully qualified identifier.
 func parentName(id string) string {
-	if lastIndex := strings.LastIndex(id, "."); lastIndex != -1 {
-		return id[:lastIndex]
+	if before, _, ok := strings.CutLast(id, "."); ok {
+		return before
 	}
 	return "."
 }

@@ -258,8 +258,8 @@ func appendLines(path string, lines []string) error {
 // segments except the last one, joined by dashes.
 func DefaultLibraryName(api string) string {
 	path := api
-	if idx := strings.LastIndex(api, "/"); idx != -1 {
-		path = api[:idx]
+	if before, _, ok := strings.CutLast(api, "/"); ok {
+		path = before
 	}
 	for _, p := range knownPrefixes {
 		if after, ok := strings.CutPrefix(path, p); ok {

@@ -241,9 +241,7 @@ func TestResolveDependencyVersions(t *testing.T) {
 			library := &config.Library{
 				Name: "test-lib",
 				Swift: &config.SwiftPackage{
-					SwiftDefault: config.SwiftDefault{
-						Dependencies: test.dependencies,
-					},
+					Dependencies: test.dependencies,
 				},
 			}
 			ResolveDependencyVersions(cfg, library)

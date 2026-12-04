@@ -1077,10 +1077,8 @@ func TestGenerate(t *testing.T) {
 		},
 		Python: &config.PythonPackage{
 			MetadataNameOverride: "secretmanager",
-			PythonDefault: config.PythonDefault{
-				LibraryType: "GAPIC_AUTO",
-			},
-			DefaultVersion: "v1",
+			LibraryType:          "GAPIC_AUTO",
+			DefaultVersion:       "v1",
 		},
 	}
 	srcs := &sources.Sources{
@@ -1160,9 +1158,7 @@ func TestGenerate_APIOrder(t *testing.T) {
 		},
 		Python: &config.PythonPackage{
 			DefaultVersion: "v1",
-			PythonDefault: config.PythonDefault{
-				LibraryType: "GAPIC_AUTO",
-			},
+			LibraryType:    "GAPIC_AUTO",
 		},
 	}
 	if err := Generate(t.Context(), cfg, library, &sources.Sources{Googleapis: googleapisDir}); err != nil {
@@ -1224,9 +1220,7 @@ func TestCreateRepoMetadata(t *testing.T) {
 				// default.
 				Python: &config.PythonPackage{
 					DefaultVersion: "v1",
-					PythonDefault: config.PythonDefault{
-						LibraryType: "GAPIC_AUTO",
-					},
+					LibraryType:    "GAPIC_AUTO",
 				},
 			},
 			want: &repometadata.RepoMetadata{
@@ -1258,9 +1252,7 @@ func TestCreateRepoMetadata(t *testing.T) {
 				},
 				Python: &config.PythonPackage{
 					DefaultVersion: "v2",
-					PythonDefault: config.PythonDefault{
-						LibraryType: "GAPIC_AUTO",
-					},
+					LibraryType:    "GAPIC_AUTO",
 				},
 			},
 			want: &repometadata.RepoMetadata{
@@ -1293,9 +1285,7 @@ func TestCreateRepoMetadata(t *testing.T) {
 					MetadataNameOverride:        "secretmanager",
 					ClientDocumentationOverride: "overridden client_documentation",
 					IssueTrackerOverride:        "overridden issue_tracker",
-					PythonDefault: config.PythonDefault{
-						LibraryType: libraryTypeCore,
-					},
+					LibraryType:                 libraryTypeCore,
 				},
 			},
 			want: &repometadata.RepoMetadata{
@@ -1320,9 +1310,7 @@ func TestCreateRepoMetadata(t *testing.T) {
 			library: &config.Library{
 				Name: "google-auth",
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						LibraryType: "AUTH",
-					},
+					LibraryType: "AUTH",
 				},
 				Version: "1.2.3",
 			},
@@ -1341,9 +1329,7 @@ func TestCreateRepoMetadata(t *testing.T) {
 			library: &config.Library{
 				Name: "google-auth",
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						LibraryType: "AUTH",
-					},
+					LibraryType: "AUTH",
 				},
 				Version: "0.1.2",
 			},
@@ -1363,9 +1349,7 @@ func TestCreateRepoMetadata(t *testing.T) {
 				Name: "google-auth",
 				Python: &config.PythonPackage{
 					DefaultVersion: "oauth2",
-					PythonDefault: config.PythonDefault{
-						LibraryType: "AUTH",
-					},
+					LibraryType:    "AUTH",
 				},
 			},
 			want: &repometadata.RepoMetadata{

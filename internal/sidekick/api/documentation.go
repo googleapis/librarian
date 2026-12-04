@@ -53,12 +53,10 @@ func PatchDocumentation(model *API, overrides []DocumentationOverride) error {
 			}
 			continue
 		}
-		idx := strings.LastIndex(id, ".")
-		if idx == -1 {
+		parentId, childId, ok := strings.CutLast(id, ".")
+		if !ok {
 			return fmt.Errorf("cannot find element %s to apply comment overrides", id)
 		}
-		parentId := id[0:idx]
-		childId := id[idx+1:]
 		if msg := model.Message(parentId); msg != nil {
 			if err := patchFieldDocs(msg, childId, &override); err != nil {
 				return err

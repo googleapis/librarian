@@ -245,11 +245,9 @@ func TestFormatConfig(t *testing.T) {
 					{
 						Name: "lib",
 						Rust: &config.RustCrate{
-							RustDefault: config.RustDefault{
-								PackageDependencies: []*config.RustPackageDependency{
-									{Name: "y"},
-									{Name: "b"},
-								},
+							PackageDependencies: []*config.RustPackageDependency{
+								{Name: "y"},
+								{Name: "b"},
 							},
 						},
 					},
@@ -292,11 +290,9 @@ func TestFormatConfig(t *testing.T) {
 					{
 						Name: "lib",
 						Swift: &config.SwiftPackage{
-							SwiftDefault: config.SwiftDefault{
-								Dependencies: []config.SwiftDependency{
-									{Name: "y"},
-									{Name: "b"},
-								},
+							Dependencies: []config.SwiftDependency{
+								{Name: "y"},
+								{Name: "b"},
 							},
 						},
 					},

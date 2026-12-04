@@ -46,11 +46,11 @@ func ExtractPackageName(serviceConfig *serviceconfig.Service) *ServiceNames {
 // splitQualifiedServiceName splits a service name into the package name and the
 // unqualified service name.
 func splitQualifiedServiceName(name string) ServiceNames {
-	li := strings.LastIndex(name, ".")
-	if li == -1 {
+	before, after, ok := strings.CutLast(name, ".")
+	if !ok {
 		return ServiceNames{PackageName: "", ServiceName: name}
 	}
-	return ServiceNames{PackageName: name[:li], ServiceName: name[li+1:]}
+	return ServiceNames{PackageName: before, ServiceName: after}
 }
 
 // wellKnownMixin returns true if the qualified service name is one of the

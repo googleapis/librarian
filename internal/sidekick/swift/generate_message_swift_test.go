@@ -32,9 +32,7 @@ func swiftConfig(t *testing.T, extraDependencies []config.SwiftDependency) *conf
 	}
 	deps = append(deps, extraDependencies...)
 	return &config.SwiftPackage{
-		SwiftDefault: config.SwiftDefault{
-			Dependencies: deps,
-		},
+		Dependencies: deps,
 	}
 }
 

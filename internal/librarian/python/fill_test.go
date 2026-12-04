@@ -115,9 +115,7 @@ func TestFill(t *testing.T) {
 			name: "preview library merges Python config",
 			library: &config.Library{
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						LibraryType: "GAPIC",
-					},
+					LibraryType:          "GAPIC",
 					MetadataNameOverride: "secretmanager",
 					OptArgsByAPI: map[string][]string{
 						"google/cloud/secretmanager/v1": {"opt1"},
@@ -134,9 +132,7 @@ func TestFill(t *testing.T) {
 			},
 			want: &config.Library{
 				Python: &config.PythonPackage{
-					PythonDefault: config.PythonDefault{
-						LibraryType: "GAPIC",
-					},
+					LibraryType:          "GAPIC",
 					MetadataNameOverride: "secretmanager",
 					OptArgsByAPI: map[string][]string{
 						"google/cloud/secretmanager/v1": {"opt1"},

@@ -104,9 +104,7 @@ func TestLibraryToModelConfig(t *testing.T) {
 			library: &config.Library{
 				Name: "google-cloud-secretmanager",
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						ResourceNameHeuristic: new(true),
-					},
+					ResourceNameHeuristic: new(true),
 				},
 			},
 			api: &config.API{
@@ -182,12 +180,10 @@ func TestLibraryToModelConfig(t *testing.T) {
 				Name: "google-cloud-secretmanager",
 				Keep: []string{"src/extra-module.rs"},
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						DisabledRustdocWarnings: []string{"broken_intra_doc_links"},
-						GenerateSetterSamples:   "true",
-						GenerateRpcSamples:      "true",
-						ResourceNameHeuristic:   new(true),
-					},
+					DisabledRustdocWarnings: []string{"broken_intra_doc_links"},
+					GenerateSetterSamples:   "true",
+					GenerateRpcSamples:      "true",
+					ResourceNameHeuristic:   new(true),
 					ModulePath:              "gcs",
 					PerServiceFeatures:      true,
 					IncludeGrpcOnlyMethods:  true,
@@ -246,16 +242,14 @@ func TestLibraryToModelConfig(t *testing.T) {
 			library: &config.Library{
 				Name: "google-cloud-secretmanager",
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						PackageDependencies: []*config.RustPackageDependency{
-							{
-								Name:      "tokio",
-								Package:   "tokio",
-								Source:    "1.0",
-								ForceUsed: true,
-								UsedIf:    "feature = \"async\"",
-								Feature:   "async",
-							},
+					PackageDependencies: []*config.RustPackageDependency{
+						{
+							Name:      "tokio",
+							Package:   "tokio",
+							Source:    "1.0",
+							ForceUsed: true,
+							UsedIf:    "feature = \"async\"",
+							Feature:   "async",
 						},
 					},
 				},
@@ -685,9 +679,7 @@ func TestModuleToModelConfig(t *testing.T) {
 			library: &config.Library{
 				Name: "google-cloud-secretmanager",
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						ResourceNameHeuristic: new(false),
-					},
+					ResourceNameHeuristic: new(false),
 				},
 			},
 			want: &parser.ModelConfig{
@@ -704,9 +696,7 @@ func TestModuleToModelConfig(t *testing.T) {
 			library: &config.Library{
 				Name: "google-cloud-secretmanager",
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						ResourceNameHeuristic: new(true),
-					},
+					ResourceNameHeuristic: new(true),
 				},
 			},
 			want: &parser.ModelConfig{
@@ -1219,9 +1209,7 @@ func TestBuildModuleCodec(t *testing.T) {
 			name: "with DisabledRustdocWarnings overrides library level",
 			library: &config.Library{
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						DisabledRustdocWarnings: []string{"lib-warning1"},
-					},
+					DisabledRustdocWarnings: []string{"lib-warning1"},
 				},
 			},
 			module: &config.RustModule{
@@ -1267,14 +1255,12 @@ func TestBuildModuleCodec(t *testing.T) {
 				Name:          "google-cloud-example",
 				CopyrightYear: "2024",
 				Rust: &config.RustCrate{
-					DisabledClippyWarnings: []string{"clippy1"},
-					RustDefault: config.RustDefault{
-						DisabledRustdocWarnings: []string{"lib-warning"},
-						PackageDependencies: []*config.RustPackageDependency{
-							{
-								Name:    "dep1",
-								Package: "pkg1",
-							},
+					DisabledClippyWarnings:  []string{"clippy1"},
+					DisabledRustdocWarnings: []string{"lib-warning"},
+					PackageDependencies: []*config.RustPackageDependency{
+						{
+							Name:    "dep1",
+							Package: "pkg1",
 						},
 					},
 				},
@@ -1377,25 +1363,23 @@ func TestBuildCodec(t *testing.T) {
 			library: &config.Library{
 				Name: "google-cloud-secretmanager",
 				Rust: &config.RustCrate{
-					RustDefault: config.RustDefault{
-						GenerateSetterSamples:   "true",
-						GenerateRpcSamples:      "true",
-						ResourceNameHeuristic:   new(true),
-						DisabledRustdocWarnings: []string{"warning1", "warning2"},
-						PackageDependencies: []*config.RustPackageDependency{
-							{
-								Name:    "dep1",
-								Package: "pkg1",
-								Source:  "1.0",
-							},
-							{
-								Name:    "dep2",
-								Feature: "feat2",
-								Ignore:  true,
-							},
+					GenerateSetterSamples:   "true",
+					GenerateRpcSamples:      "true",
+					ResourceNameHeuristic:   new(true),
+					DisabledRustdocWarnings: []string{"warning1", "warning2"},
+					PackageDependencies: []*config.RustPackageDependency{
+						{
+							Name:    "dep1",
+							Package: "pkg1",
+							Source:  "1.0",
 						},
-						GrpcClient: "crate::storage::bidi::GrpcClient",
+						{
+							Name:    "dep2",
+							Feature: "feat2",
+							Ignore:  true,
+						},
 					},
+					GrpcClient:                "crate::storage::bidi::GrpcClient",
 					ModulePath:                "gcs",
 					TemplateOverride:          "custom-template",
 					IncludeGrpcOnlyMethods:    true,
@@ -1514,9 +1498,7 @@ func TestBuildModuleCodec_GrpcClient(t *testing.T) {
 		library := &config.Library{
 			Name: "google-cloud-storage",
 			Rust: &config.RustCrate{
-				RustDefault: config.RustDefault{
-					GrpcClient: "crate::storage::bidi::GrpcClient",
-				},
+				GrpcClient: "crate::storage::bidi::GrpcClient",
 			},
 		}
 		module := &config.RustModule{}
@@ -1530,9 +1512,7 @@ func TestBuildModuleCodec_GrpcClient(t *testing.T) {
 		library := &config.Library{
 			Name: "google-cloud-storage",
 			Rust: &config.RustCrate{
-				RustDefault: config.RustDefault{
-					GrpcClient: "crate::storage::default::GrpcClient",
-				},
+				GrpcClient: "crate::storage::default::GrpcClient",
 			},
 		}
 		module := &config.RustModule{
