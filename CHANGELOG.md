@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.55.0](https://github.com/googleapis/librarian/compare/v0.54.0...v0.55.0) (2026-12-04)
+
+
+### Features
+
+* **java:** harden Maven downloads and caching ([#8005](https://github.com/googleapis/librarian/issues/8005)) ([2753d72](https://github.com/googleapis/librarian/commit/2753d72f8528bdba8a744bb11412bfa2f773324e))
+* **librarian:** add filler entry to python individual manifest ([#8016](https://github.com/googleapis/librarian/issues/8016)) ([6a383c1](https://github.com/googleapis/librarian/commit/6a383c1c1e93f5bc140e8ec437e77428af416090))
+* **sidekick/parser:** capture protobuf go_package option ([#8011](https://github.com/googleapis/librarian/issues/8011)) ([27f853a](https://github.com/googleapis/librarian/commit/27f853a3b4775d239706d1e96557f83a2cdff400)), refs [#8006](https://github.com/googleapis/librarian/issues/8006)
+
+
+### Bug Fixes
+
+* **sidekick/api:** panic on duplicate codec ([#7993](https://github.com/googleapis/librarian/issues/7993)) ([16510b5](https://github.com/googleapis/librarian/commit/16510b57cbb052700d07ca013ce12228b801d39f))
+* **sidekick/api:** panic on duplicate codec ([#8004](https://github.com/googleapis/librarian/issues/8004)) ([a508f14](https://github.com/googleapis/librarian/commit/a508f14cbea1418744aa8cbdf3e9cd8d6bb733ba))
+* **sidekick/language:** normalize CRLF line endings in Go templates ([#8012](https://github.com/googleapis/librarian/issues/8012)) ([1161ac5](https://github.com/googleapis/librarian/commit/1161ac5c5a678b8c4201be66247fe49a41d9d241)), refs [#8006](https://github.com/googleapis/librarian/issues/8006)
+* **sidekick/rust:** set tracing target for veneer templates ([#8002](https://github.com/googleapis/librarian/issues/8002)) ([756f328](https://github.com/googleapis/librarian/commit/756f3287d69ffac7bb68eb4c5d3516083161f955))
+* **sidekick/swift:** honor name_overrides ([#7971](https://github.com/googleapis/librarian/issues/7971)) ([0859fd9](https://github.com/googleapis/librarian/commit/0859fd958a90e88f4c941a6159e23723c97b399b))
+* **sidekick/swift:** route scalar and enum fields ([#7975](https://github.com/googleapis/librarian/issues/7975)) ([f15a84d](https://github.com/googleapis/librarian/commit/f15a84d2b7292b53fe629f3ae0cc4e758f5c0f70))
+* **sidekick/swift:** tighten stub imports ([#8009](https://github.com/googleapis/librarian/issues/8009)) ([c2bc6b4](https://github.com/googleapis/librarian/commit/c2bc6b42012fa70a4ed043919363b245e4f2b982))
+* **sidekick/swift:** trim Foundation imports ([#7992](https://github.com/googleapis/librarian/issues/7992)) ([6397d93](https://github.com/googleapis/librarian/commit/6397d937ad668427dbc5889253daae7edefd03ff))
+
 ## [0.54.0](https://github.com/googleapis/librarian/compare/v0.53.0...v0.54.0) (2026-12-02)
 
 
