@@ -156,7 +156,7 @@ done
 			"snippets/snippet.rb":                "x = 1\n# formatted\n",
 			"lib/client_pb.rb":                   "x = 1\n",
 			"lib/kept.rb":                        "x = 1\n",
-			"lib/" + libraryName + "/version.rb": "x = 1\n",
+			"lib/" + libraryName + "/version.rb": "x = 1\n# formatted\n",
 			"test/client_test.rb":                "x = 1\n",
 		} {
 			libraryRelPath := filepath.ToSlash(filepath.Join(libraryName, relPath))
@@ -183,5 +183,52 @@ done
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestCollectRubyFiles_VersionFile(t *testing.T) {
+	t.Parallel()
+	const versionRelPath = "lib/google/cloud/foo/v1/version.rb"
+	for _, test := range []struct {
+		name      string
+		keep      []string
+		wantCount int
+	}{
+		{
+			name:      "includes version.rb by default",
+			wantCount: 1,
+		},
+		{
+			name:      "skips version.rb when explicitly kept",
+			keep:      []string{versionRelPath},
+			wantCount: 0,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			outDir := t.TempDir()
+			versionPath := filepath.Join(outDir, filepath.FromSlash(versionRelPath))
+			if err := os.MkdirAll(filepath.Dir(versionPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(versionPath, []byte("VERSION = \"0.0.1\"\n\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			files, err := collectRubyFiles(&config.Library{
+				Name:   "google-cloud-foo-v1",
+				Output: outDir,
+				Keep:   test.keep,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []string
+			if test.wantCount == 1 {
+				want = []string{versionPath}
+			}
+			if diff := cmp.Diff(want, files); diff != "" {
+				t.Errorf("collectRubyFiles() mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
