@@ -29,6 +29,8 @@ jobs:
         run: go version
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+        with:
+          toolchain: stable
       - name: Display Cargo version
         run: cargo version
       - name: Display rustc version
@@ -50,6 +52,8 @@ jobs:
       - uses: ./.github/actions/setup-librarian
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
+        with:
+          toolchain: stable
       - name: Checkout google-cloud-rust
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
