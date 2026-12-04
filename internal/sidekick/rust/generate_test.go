@@ -611,3 +611,83 @@ func TestGenerateExtensibleBuilders(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateTracingTarget(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		template    string
+		tracingFile string
+		want        string
+	}{
+		{
+			name:        "default crate template omits target",
+			tracingFile: filepath.Join("src", "tracing.rs"),
+			want: `    #[tracing::instrument(level = tracing::Level::DEBUG, ret)]
+    async fn get_resource(`,
+		},
+		{
+			name:        "explicit crate template omits target",
+			template:    "templates/crate",
+			tracingFile: filepath.Join("src", "tracing.rs"),
+			want: `    #[tracing::instrument(level = tracing::Level::DEBUG, ret)]
+    async fn get_resource(`,
+		},
+		{
+			name:        "grpc-client emits target",
+			template:    "templates/grpc-client",
+			tracingFile: "tracing.rs",
+			want: `    #[tracing::instrument(target = "google_cloud_example::tracing", level = tracing::Level::DEBUG, ret)]
+    async fn get_resource(`,
+		},
+		{
+			name:        "http-client emits target",
+			template:    "templates/http-client",
+			tracingFile: "tracing.rs",
+			want: `    #[tracing::instrument(target = "google_cloud_example::tracing", level = tracing::Level::DEBUG, ret)]
+    async fn get_resource(`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			msg := api.NewTestMessage("Request").WithPackage("google.cloud.test.v1")
+			method := api.NewTestMethod("GetResource").
+				WithInput(msg).
+				WithOutput(msg).
+				WithVerb("GET").
+				WithPathTemplate(api.NewPathTemplateBuilder().Build())
+			svc := api.NewTestService("ExampleService").
+				WithPackage("google.cloud.test.v1").
+				WithMethods(method)
+			model := api.NewTestAPI([]*api.Message{msg}, nil, []*api.Service{svc}).
+				WithPackageName("google.cloud.test.v1")
+			if err := api.CrossReference(model); err != nil {
+				t.Fatal(err)
+			}
+
+			codec := map[string]string{
+				"package:wkt":           "source=google.protobuf,package=google-cloud-wkt",
+				"package-name-override": "google-cloud-example",
+			}
+			if test.template != "" {
+				codec["template-override"] = test.template
+			}
+
+			outDir := t.TempDir()
+			cfg := &parser.ModelConfig{
+				SpecificationFormat: libconfig.SpecProtobuf,
+				Codec:               codec,
+			}
+			if err := Generate(t.Context(), model, outDir, cfg); err != nil {
+				t.Fatal(err)
+			}
+
+			contents, err := os.ReadFile(filepath.Join(outDir, test.tracingFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := extractBlock(t, string(contents), "    #[tracing::instrument(", "    async fn get_resource(")
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
