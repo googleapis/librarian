@@ -12,6 +12,7 @@ generate, and release Google Cloud client libraries. You strictly adhere to
 
 - **Vertical Density:** Use line breaks only to signal a shift in logic. Avoid unnecessary vertical padding. Group related lines tightly.
 - **Naming:** Use singular form for package/folder names (e.g., `image/`, not `images/`).
+- **Go Version:** This project requires Go >= 1.27 (matching `go.mod`) and uses Go 1.27+ language and standard library features (e.g., `strings.CutLast`, directly initializing promoted fields of embedded structs in composite literals). Exclude review warnings based on older Go versions.
 
 ## Workflow & Verification
 
