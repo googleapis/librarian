@@ -284,7 +284,7 @@ func (c *codec) annotateModel() error {
 			// Messages that are placeholders for services just get the same
 			// gating traits as the service.
 			annotation.GatedOp = " || "
-			annotation.GatedBy = []string{pascalCase(c.placeholderServiceName(msg))}
+			annotation.GatedBy = []string{pascalCase(msg.Name())}
 		} else {
 			annotation.GatedOp = " && "
 			annotation.GatedBy = allTraitNames

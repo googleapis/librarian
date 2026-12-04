@@ -188,7 +188,7 @@ func (c *codec) annotateMessage(message *api.Message, model *modelAnnotations) e
 		ModulePath:        c.ModulePath,
 	}
 	if message.ServicePlaceholder() {
-		annotations.PlaceholderName = c.messageSimpleName(message)
+		annotations.PlaceholderName = pascalCase(message.Name() + "Client")
 	}
 
 	// Ensure the entire package depends on the package this message belongs to.
