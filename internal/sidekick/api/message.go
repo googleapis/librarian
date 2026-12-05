@@ -33,6 +33,9 @@ type Message struct {
 	packagez           string
 	pagination         *PaginationInfo
 	resource           *Resource
+	sourceFile         string
+	sourceLine         int
+	rawDocumentation   string
 	codec              any
 }
 
@@ -128,6 +131,21 @@ func (m *Message) Pagination() *PaginationInfo {
 // Resource returns the data from the `google.api.resource` annotation.
 func (m *Message) Resource() *Resource {
 	return m.resource
+}
+
+// SourceFile returns the proto file where the message is declared.
+func (m *Message) SourceFile() string {
+	return m.sourceFile
+}
+
+// SourceLine returns the 1-based line number where the message is declared.
+func (m *Message) SourceLine() int {
+	return m.sourceLine
+}
+
+// RawDocumentation returns the unmodified leading comments from protobuf SourceCodeInfo.
+func (m *Message) RawDocumentation() string {
+	return m.rawDocumentation
 }
 
 // Codec returns the language-specific annotations.

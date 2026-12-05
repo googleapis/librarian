@@ -95,6 +95,18 @@ type Field struct {
 	// ResourceNamePattern is a parsed representation of the resource pattern associated
 	// with this field.
 	resourceNamePattern *ResourceNamePattern
+	// number is the protobuf field tag number.
+	number int32
+	// hasPresence matches protobuf C++ FieldDescriptor::has_presence().
+	hasPresence bool
+	// formatUUID4 is true when (google.api.field_info).format == UUID4.
+	formatUUID4 bool
+	// sourceFile is the proto file where the field is declared.
+	sourceFile string
+	// sourceLine is the 1-based line number where the field is declared.
+	sourceLine int
+	// rawDocumentation is the unmodified leading comments from protobuf SourceCodeInfo.
+	rawDocumentation string
 	// Codec is a placeholder to put language specific annotations.
 	codec any
 }
@@ -167,6 +179,25 @@ func (f *Field) ResourceReference() *ResourceReference { return f.resourceRefere
 
 // ResourceNamePattern returns the parsed resource pattern associated with this field.
 func (f *Field) ResourceNamePattern() *ResourceNamePattern { return f.resourceNamePattern }
+
+// Number returns the protobuf field tag number.
+func (f *Field) Number() int32 { return f.number }
+
+// HasPresence returns true if this field tracks explicit presence, matching
+// protobuf C++ FieldDescriptor::has_presence().
+func (f *Field) HasPresence() bool { return f.hasPresence }
+
+// FormatUUID4 returns true when (google.api.field_info).format is UUID4.
+func (f *Field) FormatUUID4() bool { return f.formatUUID4 }
+
+// SourceFile returns the proto file where the field is declared.
+func (f *Field) SourceFile() string { return f.sourceFile }
+
+// SourceLine returns the 1-based line number where the field is declared.
+func (f *Field) SourceLine() int { return f.sourceLine }
+
+// RawDocumentation returns the unmodified leading comments from protobuf SourceCodeInfo.
+func (f *Field) RawDocumentation() string { return f.rawDocumentation }
 
 // Codec returns the language-specific annotations for the field.
 func (f *Field) Codec() any { return f.codec }

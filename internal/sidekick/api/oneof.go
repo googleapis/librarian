@@ -19,12 +19,15 @@ import "slices"
 // OneOf is a group of fields that are mutually exclusive. Notably, proto3 optional
 // fields are all their own one-of.
 type OneOf struct {
-	name          string
-	id            string
-	documentation string
-	fields        []*Field
-	exampleField  *Field
-	codec         any
+	name             string
+	id               string
+	documentation    string
+	fields           []*Field
+	exampleField     *Field
+	sourceFile       string
+	sourceLine       int
+	rawDocumentation string
+	codec            any
 }
 
 // Name returns the name of the attribute.
@@ -52,6 +55,21 @@ func (o *OneOf) Fields() []*Field {
 // in that order.
 func (o *OneOf) ExampleField() *Field {
 	return o.exampleField
+}
+
+// SourceFile returns the proto file where the one-of is declared.
+func (o *OneOf) SourceFile() string {
+	return o.sourceFile
+}
+
+// SourceLine returns the 1-based line number where the one-of is declared.
+func (o *OneOf) SourceLine() int {
+	return o.sourceLine
+}
+
+// RawDocumentation returns the unmodified leading comments from protobuf SourceCodeInfo.
+func (o *OneOf) RawDocumentation() string {
+	return o.rawDocumentation
 }
 
 // Codec returns a placeholder to put language specific annotations.

@@ -113,6 +113,31 @@ type Method struct {
 	sampleInfo *SampleInfo
 	// signatures defines alternative signatures (overloads) for the method.
 	signatures []*MethodSignature
+	// sourceFile is the proto file where the method is declared.
+	sourceFile string
+	// sourceLine is the 1-based line number where the method is declared.
+	sourceLine int
+	// rawDocumentation is the unmodified leading comments from protobuf SourceCodeInfo.
+	rawDocumentation string
+	// operationService is the google.cloud.operation_service option value, if any.
+	operationService string
+	// rawMethodSignatures preserves exact google.api.method_signature values in
+	// proto declaration order, including empty signatures.
+	rawMethodSignatures []string
+	// rawHTTP preserves the unmodified google.api.http annotation or mixin
+	// service config HTTP override rule.
+	rawHTTP *RawHTTPRule
+	// rawRoutingParameters preserves exact google.api.routing parameters in
+	// proto declaration order.
+	rawRoutingParameters []*RawRoutingParameter
+	// mixinFromHTTPRules is true when this mixin method was enabled by an
+	// explicit serviceConfig.Http.Rules entry rather than auto-injection.
+	mixinFromHTTPRules bool
+	// configuredAutoPopulatedFieldNames holds the raw auto_populated_fields
+	// names configured in service_config.publishing.method_settings.
+	configuredAutoPopulatedFieldNames []string
+	// idempotencyLevel holds the protobuf MethodOptions.IdempotencyLevel enum value.
+	idempotencyLevel int32
 	// codec contains language specific annotations.
 	codec any
 }
@@ -307,6 +332,61 @@ func (m *Method) Signatures() []*MethodSignature {
 	return slices.Clone(m.signatures)
 }
 
+// SourceFile returns the proto file where the method is declared.
+func (m *Method) SourceFile() string {
+	return m.sourceFile
+}
+
+// SourceLine returns the 1-based line number where the method is declared.
+func (m *Method) SourceLine() int {
+	return m.sourceLine
+}
+
+// RawDocumentation returns the unmodified leading comments from protobuf SourceCodeInfo.
+func (m *Method) RawDocumentation() string {
+	return m.rawDocumentation
+}
+
+// OperationService returns the google.cloud.operation_service annotation value.
+func (m *Method) OperationService() string {
+	return m.operationService
+}
+
+// RawMethodSignatures returns a copy of the exact google.api.method_signature
+// strings in proto declaration order, including empty strings.
+func (m *Method) RawMethodSignatures() []string {
+	return slices.Clone(m.rawMethodSignatures)
+}
+
+// RawHTTP returns a deep copy of the unmodified google.api.http rule or mixin
+// HTTP override rule.
+func (m *Method) RawHTTP() *RawHTTPRule {
+	return m.rawHTTP.Clone()
+}
+
+// RawRoutingParameters returns a deep copy of the unmodified
+// google.api.routing parameters in proto declaration order.
+func (m *Method) RawRoutingParameters() []*RawRoutingParameter {
+	return cloneRawRoutingParameters(m.rawRoutingParameters)
+}
+
+// MixinFromHTTPRules returns true when this mixin method matched an explicit
+// serviceConfig.Http.Rules selector rather than being auto-injected.
+func (m *Method) MixinFromHTTPRules() bool {
+	return m.mixinFromHTTPRules
+}
+
+// ConfiguredAutoPopulatedFieldNames returns a copy of the raw
+// auto_populated_fields configured in service_config.publishing.method_settings.
+func (m *Method) ConfiguredAutoPopulatedFieldNames() []string {
+	return slices.Clone(m.configuredAutoPopulatedFieldNames)
+}
+
+// IdempotencyLevel returns the protobuf MethodOptions.IdempotencyLevel value.
+func (m *Method) IdempotencyLevel() int32 {
+	return m.idempotencyLevel
+}
+
 // Codec returns language specific annotations.
 func (m *Method) Codec() any {
 	return m.codec
@@ -340,6 +420,10 @@ func (m *Method) CloneForService(svc *Service) *Method {
 			mCopy.routing[i] = r.Clone()
 		}
 	}
+	mCopy.rawMethodSignatures = slices.Clone(m.rawMethodSignatures)
+	mCopy.rawHTTP = m.rawHTTP.Clone()
+	mCopy.rawRoutingParameters = cloneRawRoutingParameters(m.rawRoutingParameters)
+	mCopy.configuredAutoPopulatedFieldNames = slices.Clone(m.configuredAutoPopulatedFieldNames)
 	return &mCopy
 }
 

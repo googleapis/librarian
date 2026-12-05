@@ -16,6 +16,7 @@ package api
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 )
 
@@ -97,6 +98,9 @@ func (a *API) Filter(keep func(id string) bool) *API {
 		phpNamespace:        a.PhpNamespace(),
 		csharpNamespace:     a.CsharpNamespace(),
 		goPackage:           a.GoPackage(),
+		sourceLocations:     maps.Clone(a.sourceLocations),
+		fileDependencies:    cloneFileDependencies(a.fileDependencies),
+		serviceProtoFiles:   slices.Clone(a.serviceProtoFiles),
 	}
 	for _, s := range services {
 		s.model = filtered

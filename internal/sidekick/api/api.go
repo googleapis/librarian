@@ -18,6 +18,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // API represents an API surface.
@@ -114,6 +115,16 @@ type API struct {
 	// Protobuf file options (for example,
 	// `cloud.google.com/go/secretmanager/apiv1/secretmanagerpb;secretmanagerpb`).
 	goPackage string
+
+	// sourceLocations indexes proto symbol full names (without leading ".") to
+	// their defining proto file and 1-based line number across all parsed files.
+	sourceLocations map[string]SourceLocation
+
+	// fileDependencies maps each proto filename to its direct import list.
+	fileDependencies map[string][]string
+
+	// serviceProtoFiles lists the primary proto filenames targeted for generation.
+	serviceProtoFiles []string
 }
 
 // ModelOverride holds configuration overrides for an API model.
@@ -218,6 +229,36 @@ func (a *API) CsharpNamespace() string {
 // GoPackage returns the Go package option from Protobuf file options.
 func (a *API) GoPackage() string {
 	return a.goPackage
+}
+
+// SourceLocation looks up the defining proto file and 1-based line number for
+// fullName (accepting names with or without a leading ".").
+func (a *API) SourceLocation(fullName string) (string, int, bool) {
+	if a == nil || a.sourceLocations == nil {
+		return "", 0, false
+	}
+	loc, ok := a.sourceLocations[strings.TrimPrefix(fullName, ".")]
+	if !ok {
+		return "", 0, false
+	}
+	return loc.File, loc.Line, true
+}
+
+// FileDependencies returns a copy of the direct proto import list for protoFile.
+func (a *API) FileDependencies(protoFile string) []string {
+	if a == nil || a.fileDependencies == nil {
+		return nil
+	}
+	return slices.Clone(a.fileDependencies[protoFile])
+}
+
+// ServiceProtoFiles returns a copy of the primary proto filenames targeted for
+// generation.
+func (a *API) ServiceProtoFiles() []string {
+	if a == nil {
+		return nil
+	}
+	return slices.Clone(a.serviceProtoFiles)
 }
 
 // HasMessages returns true if the API contains messages (most do).

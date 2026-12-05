@@ -41,6 +41,12 @@ type FieldBuilder struct {
 	mapType             *Map
 	resourceReference   *ResourceReference
 	resourceNamePattern *ResourceNamePattern
+	number              int32
+	hasPresence         bool
+	formatUUID4         bool
+	sourceFile          string
+	sourceLine          int
+	rawDocumentation    string
 }
 
 // NewFieldBuilder creates a new [FieldBuilder].
@@ -75,6 +81,12 @@ func NewFieldBuilderFrom(f *Field) *FieldBuilder {
 		mapType:             f.mapType,
 		resourceReference:   f.resourceReference,
 		resourceNamePattern: f.resourceNamePattern,
+		number:              f.number,
+		hasPresence:         f.hasPresence,
+		formatUUID4:         f.formatUUID4,
+		sourceFile:          f.sourceFile,
+		sourceLine:          f.sourceLine,
+		rawDocumentation:    f.rawDocumentation,
 	}
 }
 
@@ -216,6 +228,42 @@ func (b *FieldBuilder) WithResourceNamePattern(resourceNamePattern *ResourceName
 	return b
 }
 
+// WithNumber sets the protobuf field tag number.
+func (b *FieldBuilder) WithNumber(number int32) *FieldBuilder {
+	b.number = number
+	return b
+}
+
+// WithHasPresence sets whether the field tracks explicit presence.
+func (b *FieldBuilder) WithHasPresence(hasPresence bool) *FieldBuilder {
+	b.hasPresence = hasPresence
+	return b
+}
+
+// WithFormatUUID4 sets whether (google.api.field_info).format is UUID4.
+func (b *FieldBuilder) WithFormatUUID4(formatUUID4 bool) *FieldBuilder {
+	b.formatUUID4 = formatUUID4
+	return b
+}
+
+// WithSourceFile sets the proto file where the field is declared.
+func (b *FieldBuilder) WithSourceFile(file string) *FieldBuilder {
+	b.sourceFile = file
+	return b
+}
+
+// WithSourceLine sets the 1-based line number where the field is declared.
+func (b *FieldBuilder) WithSourceLine(line int) *FieldBuilder {
+	b.sourceLine = line
+	return b
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the field.
+func (b *FieldBuilder) WithRawDocumentation(doc string) *FieldBuilder {
+	b.rawDocumentation = doc
+	return b
+}
+
 // Build returns the constructed [Field].
 func (b *FieldBuilder) Build() *Field {
 	return &Field{
@@ -242,5 +290,11 @@ func (b *FieldBuilder) Build() *Field {
 		mapType:             b.mapType,
 		resourceReference:   b.resourceReference,
 		resourceNamePattern: b.resourceNamePattern,
+		number:              b.number,
+		hasPresence:         b.hasPresence,
+		formatUUID4:         b.formatUUID4,
+		sourceFile:          b.sourceFile,
+		sourceLine:          b.sourceLine,
+		rawDocumentation:    b.rawDocumentation,
 	}
 }
