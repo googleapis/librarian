@@ -15,7 +15,9 @@
 package cpp
 
 import (
+	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -205,7 +207,7 @@ cp "` + descFile + `" "$out"
 			t.Errorf("grafeas_stub.h missing %q:\n%s", wantSub, string(grafeasStub))
 		}
 	}
-	if _, err := os.Stat("google/cloud/secretmanager/v1/omitted_helper_client.h"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat("google/cloud/secretmanager/v1/omitted_helper_client.h"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("omitted service unexpectedly generated client header (err=%v)", err)
 	}
 
@@ -235,7 +237,7 @@ cp "` + descFile + `" "$out"
 	if !strings.Contains(string(gotMeta), `"issue_tracker": "https://issuetracker.google.com/issues?q=componentid:784854%20status=open"`) {
 		t.Errorf("unexpected v1/.repo-metadata.json:\n%s", string(gotMeta))
 	}
-	if _, err := os.Stat("google/cloud/secretmanager/v2/.repo-metadata.json"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat("google/cloud/secretmanager/v2/.repo-metadata.json"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("v2 without publishing metadata unexpectedly wrote .repo-metadata.json (err=%v)", err)
 	}
 
@@ -295,9 +297,7 @@ title: Beta Service
 		lib          *config.Library
 		jobs         []serviceJob
 		wantDocTitle string
-		wantNoDocs   bool
 		wantMetaAPI  string
-		wantNoMeta   bool
 	}{
 		{
 			name: "omit_doc_dir skips doc files while still writing repo metadata",
@@ -313,7 +313,6 @@ title: Beta Service
 					diskYAMLPath: yamlA,
 				},
 			},
-			wantNoDocs:  true,
 			wantMetaAPI: "alpha.googleapis.com",
 		},
 		{
@@ -335,7 +334,6 @@ title: Beta Service
 					diskYAMLPath: yamlB,
 				},
 			},
-			wantNoDocs:  true,
 			wantMetaAPI: "alpha.googleapis.com",
 		},
 		{
@@ -358,7 +356,6 @@ title: Beta Service
 				},
 			},
 			wantDocTitle: "Beta Service",
-			wantNoMeta:   true,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -370,8 +367,8 @@ title: Beta Service
 			}
 			optPath := filepath.Join(test.lib.Output, "doc", "options.dox")
 			gotDoc, err := os.ReadFile(optPath)
-			if test.wantNoDocs {
-				if !errors.Is(err, os.ErrNotExist) {
+			if test.wantDocTitle == "" {
+				if !errors.Is(err, fs.ErrNotExist) {
 					t.Errorf("expected no options.dox, err = %v", err)
 				}
 			} else {
@@ -385,8 +382,8 @@ title: Beta Service
 
 			metaPath := filepath.Join(test.jobs[0].outDir, ".repo-metadata.json")
 			gotMeta, err := os.ReadFile(metaPath)
-			if test.wantNoMeta {
-				if !errors.Is(err, os.ErrNotExist) {
+			if test.wantMetaAPI == "" {
+				if !errors.Is(err, fs.ErrNotExist) {
 					t.Errorf("expected no .repo-metadata.json, err = %v", err)
 				}
 			} else {
@@ -401,7 +398,7 @@ title: Beta Service
 	}
 }
 
-func TestServiceToModelConfig(t *testing.T) {
+func TestBuildServiceModelConfigs(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Chdir(tmpDir)
 
@@ -622,17 +619,53 @@ title: Custom API
 				},
 			},
 		},
+		{
+			name: "local service falls back to sourceCfg.Resolve for explicit ServiceConfigYAML",
+			cfg:  &config.Config{},
+			lib: &config.Library{
+				Name: "local",
+				Cpp:  &config.CppLibrary{LocalProtoPath: localRoot},
+			},
+			svc: &config.CppService{
+				ServiceProtoPath:  "generator/integration_tests/test.proto",
+				ProductPath:       "generator/integration_tests/local/v1",
+				ProtoFileSource:   protoSourceLocal,
+				ServiceConfigYAML: "google/cloud/secretmanager/v1/secretmanager_v1.yaml",
+			},
+			want: &parser.ModelConfig{
+				Language:            config.LanguageCpp,
+				SpecificationFormat: config.SpecProtobuf,
+				SpecificationSource: "generator/integration_tests",
+				ExplicitProtoFiles:  []string{"generator/integration_tests/test.proto"},
+				ExtraProtoFiles: []string{
+					"google/cloud/location/locations.proto",
+					"google/iam/v1/iam_policy.proto",
+					"google/longrunning/operations.proto",
+				},
+				ExtraImportPaths: []string{localRoot},
+				ServiceConfig:    "google/cloud/secretmanager/v1/secretmanager_v1.yaml",
+				Source: &sources.SourceConfig{
+					Sources:     baseSrc,
+					ActiveRoots: []string{"protobuf-src", "googleapis"},
+				},
+			},
+			wantOmitted: []string{
+				"google.cloud.location.Locations",
+				"google.iam.v1.IAMPolicy",
+				"google.longrunning.Operations",
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, gotOmitted, err := serviceToModelConfig(test.cfg, test.lib, test.svc, baseSrc, nil)
+			gotCfgs, gotOmitted, _, err := buildServiceModelConfigs(test.cfg, test.lib, test.svc, baseSrc, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if diff := cmp.Diff(test.want, got); diff != "" {
+			if diff := cmp.Diff(test.want, gotCfgs[0]); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 			if diff := cmp.Diff(test.wantOmitted, gotOmitted); diff != "" {
-				t.Errorf("omitted mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -703,7 +736,176 @@ apis:
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if diff := cmp.Diff([]string{"google.iam.v1.IAMPolicy"}, gotOmitted); diff != "" {
-		t.Errorf("omitted mismatch (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestGroupCodeGenJobs(t *testing.T) {
+	modelA := &parser.ModelConfig{ExplicitProtoFiles: []string{"a.proto"}}
+	modelB := &parser.ModelConfig{ExplicitProtoFiles: []string{"b.proto"}}
+	svcReadOnly := &config.CppService{
+		ServiceProtoPath: "a.proto",
+		ProductPath:      "google/cloud/foo/v1",
+		CopyrightYear:    "2021",
+		OmittedServices:  []string{"WriteService"},
+	}
+	svcWriteOnly := &config.CppService{
+		ServiceProtoPath: "a.proto",
+		ProductPath:      "google/cloud/foo/v1",
+		CopyrightYear:    "2022",
+		OmittedServices:  []string{"ReadService"},
+	}
+	svcDup := *svcReadOnly
+	svcB := &config.CppService{
+		ServiceProtoPath: "b.proto",
+		ProductPath:      "google/cloud/foo/v1",
+		CopyrightYear:    "2023",
+	}
+
+	got := groupCodeGenJobs([]codeGenJob{
+		{protoPath: "a.proto", outDir: "google/cloud/foo/v1", modelConfig: modelA, effectiveSvc: svcReadOnly},
+		{protoPath: "b.proto", outDir: "google/cloud/foo/v1", modelConfig: modelB, effectiveSvc: svcB},
+		// Exact duplicate of the first job should be deduplicated.
+		{protoPath: "a.proto", outDir: "google/cloud/foo/v1", modelConfig: modelA, effectiveSvc: &svcDup},
+		// Distinct split-omitted_services job on the same (outDir, protoPath) stays in the same bucket in order.
+		{protoPath: "a.proto", outDir: "google/cloud/foo/v1", modelConfig: modelA, effectiveSvc: svcWriteOnly},
+	})
+	want := [][]codeGenJob{
+		{
+			{protoPath: "a.proto", outDir: "google/cloud/foo/v1", modelConfig: modelA, effectiveSvc: svcReadOnly},
+			{protoPath: "a.proto", outDir: "google/cloud/foo/v1", modelConfig: modelA, effectiveSvc: svcWriteOnly},
+		},
+		{
+			{protoPath: "b.proto", outDir: "google/cloud/foo/v1", modelConfig: modelB, effectiveSvc: svcB},
+		},
+	}
+	if diff := cmp.Diff(want, got, cmp.AllowUnexported(codeGenJob{})); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestGenerate_OverlappingServices(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("skipping on windows, POSIX shell stub does not work")
+	}
+	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
+
+	googleapisDir := filepath.Join(tmpDir, "googleapis")
+	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/dup/v1/dup.proto"), "syntax = \"proto3\";\n")
+	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/split/v1/split.proto"), "syntax = \"proto3\";\n")
+
+	descSet := &descriptorpb.FileDescriptorSet{
+		File: []*descriptorpb.FileDescriptorProto{
+			{
+				Name:    new("google/cloud/dup/v1/dup.proto"),
+				Package: new("google.cloud.dup.v1"),
+				Syntax:  new("proto3"),
+				Service: []*descriptorpb.ServiceDescriptorProto{
+					{Name: new("DupService")},
+				},
+			},
+			{
+				Name:    new("google/cloud/split/v1/split.proto"),
+				Package: new("google.cloud.split.v1"),
+				Syntax:  new("proto3"),
+				Service: []*descriptorpb.ServiceDescriptorProto{
+					{Name: new("AlphaService")},
+					{Name: new("BetaService")},
+				},
+			},
+		},
+	}
+	descBytes, err := proto.Marshal(descSet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	descFile := filepath.Join(tmpDir, "descriptors.pb")
+	if err := os.WriteFile(descFile, descBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	callsLog := filepath.Join(tmpDir, "protoc-calls.log")
+	bin := t.TempDir()
+	fakeProtoc := `#!/bin/sh
+echo "call" >> "` + callsLog + `"
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--descriptor_set_out" ]; then
+    out="$2"
+    shift 2
+    continue
+  fi
+  shift
+done
+cp "` + descFile + `" "$out"
+`
+	testhelper.WriteExecutable(t, filepath.Join(bin, "protoc"), fakeProtoc)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	lib := &config.Library{
+		Name:   "overlap",
+		Output: "google/cloud/overlap",
+		Cpp: &config.CppLibrary{
+			Services: []*config.CppService{
+				// Two identical entries on the same (outDir, protoPath) must deduplicate.
+				{
+					ServiceProtoPath: "google/cloud/dup/v1/dup.proto",
+					ProductPath:      "google/cloud/overlap/dup/v1",
+					CopyrightYear:    "2023",
+				},
+				{
+					ServiceProtoPath: "google/cloud/dup/v1/dup.proto",
+					ProductPath:      "google/cloud/overlap/dup/v1",
+					CopyrightYear:    "2023",
+				},
+				// Two split-omitted_services entries on the same (outDir, protoPath) must both run sequentially.
+				{
+					ServiceProtoPath: "google/cloud/split/v1/split.proto",
+					ProductPath:      "google/cloud/overlap/split/v1",
+					CopyrightYear:    "2021",
+					OmittedServices:  []string{"BetaService"},
+				},
+				{
+					ServiceProtoPath: "google/cloud/split/v1/split.proto",
+					ProductPath:      "google/cloud/overlap/split/v1",
+					CopyrightYear:    "2022",
+					OmittedServices:  []string{"AlphaService"},
+				},
+			},
+		},
+	}
+	src := &sources.Sources{Googleapis: googleapisDir}
+
+	if err := Generate(t.Context(), &config.Config{Language: config.LanguageCpp}, lib, src); err != nil {
+		t.Fatal(err)
+	}
+
+	alphaClient, err := os.ReadFile("google/cloud/overlap/split/v1/alpha_client.h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(alphaClient), "// Copyright 2021 Google LLC") {
+		t.Errorf("alpha_client.h missing 2021 copyright header:\n%s", string(alphaClient))
+	}
+	betaClient, err := os.ReadFile("google/cloud/overlap/split/v1/beta_client.h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(betaClient), "// Copyright 2022 Google LLC") {
+		t.Errorf("beta_client.h missing 2022 copyright header:\n%s", string(betaClient))
+	}
+	if _, err := os.Stat("google/cloud/overlap/dup/v1/dup_client.h"); err != nil {
+		t.Errorf("expected dup_client.h to be generated: %v", err)
+	}
+
+	callsBytes, err := os.ReadFile(callsLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := strings.Split(strings.TrimSpace(string(callsBytes)), "\n")
+	if len(calls) != 3 {
+		t.Errorf("got %d protoc calls, want 3 (1 deduplicated dup + 2 split-omitted services)", len(calls))
 	}
 }
 
@@ -837,6 +1039,59 @@ func TestGenerate_Error(t *testing.T) {
 			src:     src,
 			wantErr: serviceconfig.ErrReadServiceConfig,
 		},
+		{
+			name: "unrecognized proto_file_source",
+			lib: &config.Library{
+				Name:   "secretmanager",
+				Output: "google/cloud/secretmanager",
+				Cpp: &config.CppLibrary{
+					Services: []*config.CppService{
+						{
+							ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
+							ProductPath:      "google/cloud/secretmanager/v1",
+							ProtoFileSource:  "discovery",
+						},
+					},
+				},
+			},
+			src:     src,
+			wantErr: ErrUnsupportedProtoFileSource,
+		},
+		{
+			name: "traversal service_proto_path",
+			lib: &config.Library{
+				Name:   "secretmanager",
+				Output: "google/cloud/secretmanager",
+				Cpp: &config.CppLibrary{
+					Services: []*config.CppService{
+						{
+							ServiceProtoPath: "../../etc/evil.proto",
+							ProductPath:      "google/cloud/secretmanager/v1",
+						},
+					},
+				},
+			},
+			src:     src,
+			wantErr: ErrInvalidServiceProtoPath,
+		},
+		{
+			name: "traversal additional_proto_files",
+			lib: &config.Library{
+				Name:   "secretmanager",
+				Output: "google/cloud/secretmanager",
+				Cpp: &config.CppLibrary{
+					Services: []*config.CppService{
+						{
+							ServiceProtoPath:     "google/cloud/secretmanager/v1/service.proto",
+							ProductPath:          "google/cloud/secretmanager/v1",
+							AdditionalProtoFiles: []string{"../evil.proto"},
+						},
+					},
+				},
+			},
+			src:     src,
+			wantErr: ErrInvalidServiceProtoPath,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			gotErr := Generate(t.Context(), &config.Config{}, test.lib, test.src)
@@ -845,4 +1100,62 @@ func TestGenerate_Error(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("symlinked product_path rejects generate", func(t *testing.T) {
+		workspace := t.TempDir()
+		outside := t.TempDir()
+		t.Chdir(workspace)
+
+		if err := os.MkdirAll("google/cloud/foo", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, "google/cloud/foo/v1"); err != nil {
+			t.Fatal(err)
+		}
+
+		lib := &config.Library{
+			Name:   "foo",
+			Output: "google/cloud/foo",
+			Cpp: &config.CppLibrary{
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/cloud/foo/v1/foo.proto",
+						ProductPath:      "google/cloud/foo/v1",
+					},
+				},
+			},
+		}
+		gotErr := Generate(t.Context(), &config.Config{}, lib, &sources.Sources{Googleapis: workspace})
+		if !errors.Is(gotErr, ErrInvalidProductPath) {
+			t.Errorf("Generate() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
+		}
+	})
+
+	t.Run("canceled context skips protoc invocation", func(t *testing.T) {
+		workspace := t.TempDir()
+		t.Chdir(workspace)
+		t.Setenv("PATH", t.TempDir())
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		lib := &config.Library{
+			Name:   "secretmanager",
+			Output: "google/cloud/secretmanager",
+			Cpp: &config.CppLibrary{
+				OmitDocDir: true,
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
+						ProductPath:      "google/cloud/secretmanager/v1",
+						OmitRepoMetadata: true,
+					},
+				},
+			},
+		}
+		gotErr := Generate(ctx, &config.Config{}, lib, &sources.Sources{Googleapis: workspace})
+		if !errors.Is(gotErr, context.Canceled) {
+			t.Errorf("Generate() error = %v, wantErr %v", gotErr, context.Canceled)
+		}
+	})
 }

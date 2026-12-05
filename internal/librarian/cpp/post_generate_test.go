@@ -261,6 +261,65 @@ func TestPostGenerate_Error(t *testing.T) {
 			},
 			wantErr: ErrInvalidProductPath,
 		},
+		{
+			name: "parent traversal service_proto_path",
+			cfg: &config.Config{
+				Libraries: []*config.Library{
+					{
+						Name:   "alpha",
+						Output: "google/cloud/alpha",
+						Cpp: &config.CppLibrary{
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "../../etc/evil.proto",
+									ProductPath:      "google/cloud/alpha/v1",
+								},
+							},
+						},
+					},
+				},
+			},
+			wantErr: ErrInvalidServiceProtoPath,
+		},
+		{
+			name: "absolute service_proto_path",
+			cfg: &config.Config{
+				Libraries: []*config.Library{
+					{
+						Name:   "alpha",
+						Output: "google/cloud/alpha",
+						Cpp: &config.CppLibrary{
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "/etc/evil.proto",
+									ProductPath:      "google/cloud/alpha/v1",
+								},
+							},
+						},
+					},
+				},
+			},
+			wantErr: ErrInvalidServiceProtoPath,
+		},
+		{
+			name: "path traversal library name with empty output",
+			cfg: &config.Config{
+				Libraries: []*config.Library{
+					{
+						Name: "../../evil",
+						Cpp: &config.CppLibrary{
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "google/cloud/alpha/v1/alpha.proto",
+									ProductPath:      "google/cloud/alpha/v1",
+								},
+							},
+						},
+					},
+				},
+			},
+			wantErr: ErrInvalidLibraryName,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -269,10 +328,76 @@ func TestPostGenerate_Error(t *testing.T) {
 				ctx, cancel = context.WithCancel(ctx)
 				cancel()
 			}
-			err := PostGenerate(ctx, t.TempDir(), test.cfg)
-			if !errors.Is(err, test.wantErr) {
-				t.Errorf("PostGenerate() error = %v, wantErr %v", err, test.wantErr)
+			gotErr := PostGenerate(ctx, t.TempDir(), test.cfg)
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("PostGenerate() error = %v, wantErr %v", gotErr, test.wantErr)
 			}
 		})
 	}
+
+	t.Run("symlinked expected_install_directories rejects overwrite", func(t *testing.T) {
+		repoDir := t.TempDir()
+		outside := t.TempDir()
+		victim := filepath.Join(outside, "victim")
+		writeTestFile(t, victim, "DO_NOT_OVERWRITE\n")
+
+		if err := os.MkdirAll(filepath.Join(repoDir, "ci/etc"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(victim, filepath.Join(repoDir, "ci/etc/expected_install_directories")); err != nil {
+			t.Fatal(err)
+		}
+
+		cfg := &config.Config{
+			Language: config.LanguageCpp,
+			Libraries: []*config.Library{
+				{
+					Name:   "alpha",
+					Output: "google/cloud/alpha",
+					Cpp: &config.CppLibrary{
+						Services: []*config.CppService{
+							{
+								ServiceProtoPath: "google/cloud/alpha/v1/alpha.proto",
+								ProductPath:      "google/cloud/alpha/v1",
+							},
+						},
+					},
+				},
+			},
+		}
+		gotErr := PostGenerate(t.Context(), repoDir, cfg)
+		if !errors.Is(gotErr, ErrInvalidProductPath) {
+			t.Fatalf("PostGenerate() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
+		}
+		got, err := os.ReadFile(victim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff("DO_NOT_OVERWRITE\n", string(got)); diff != "" {
+			t.Errorf("mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("symlinked ci/etc directory rejects writes", func(t *testing.T) {
+		repoDir := t.TempDir()
+		outside := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(repoDir, "ci"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(repoDir, "ci/etc")); err != nil {
+			t.Fatal(err)
+		}
+
+		gotErr := PostGenerate(t.Context(), repoDir, &config.Config{Language: config.LanguageCpp})
+		if !errors.Is(gotErr, ErrInvalidProductPath) {
+			t.Fatalf("PostGenerate() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
+		}
+		entries, err := os.ReadDir(outside)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 0 {
+			t.Errorf("outside directory should remain empty, got %d entries", len(entries))
+		}
+	})
 }

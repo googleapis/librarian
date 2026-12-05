@@ -17,6 +17,7 @@ package cpp
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 
@@ -80,26 +81,26 @@ func runClangFormatBatches(ctx context.Context, styleArgs, files []string, batch
 	return nil
 }
 
-func snapshotFiles(files []string) (map[string][]byte, error) {
-	contents := make(map[string][]byte, len(files))
+func snapshotFiles(files []string) (map[string][sha256.Size]byte, error) {
+	digests := make(map[string][sha256.Size]byte, len(files))
 	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if err != nil {
 			return nil, fmt.Errorf("reading %q: %w", file, err)
 		}
-		contents[file] = data
+		digests[file] = sha256.Sum256(data)
 	}
-	return contents, nil
+	return digests, nil
 }
 
-func modifiedFiles(files []string, before map[string][]byte) ([]string, error) {
+func modifiedFiles(files []string, before map[string][sha256.Size]byte) ([]string, error) {
 	var changed []string
 	for _, file := range files {
 		after, err := os.ReadFile(file)
 		if err != nil {
 			return nil, fmt.Errorf("reading %q: %w", file, err)
 		}
-		if !bytes.Equal(before[file], after) {
+		if before[file] != sha256.Sum256(after) {
 			changed = append(changed, file)
 		}
 	}
@@ -108,9 +109,12 @@ func modifiedFiles(files []string, before map[string][]byte) ([]string, error) {
 
 func stripTrailingWhitespaceFiles(files []string) error {
 	for _, file := range files {
-		info, err := os.Stat(file)
+		info, err := os.Lstat(file)
 		if err != nil {
 			return fmt.Errorf("stat %q: %w", file, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: %q is a symlink", ErrInvalidProductPath, file)
 		}
 		original, err := os.ReadFile(file)
 		if err != nil {

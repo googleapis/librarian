@@ -23,6 +23,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -59,6 +60,8 @@ var (
 	ErrMissingSources = errors.New("cpp generation requires non-nil sources")
 	// ErrMissingServiceProtoPath indicates that a CppService has an empty service_proto_path.
 	ErrMissingServiceProtoPath = errors.New("cpp service requires a non-empty service_proto_path")
+	// ErrUnsupportedProtoFileSource indicates that a CppService specifies an unrecognized proto_file_source.
+	ErrUnsupportedProtoFileSource = errors.New("unsupported cpp proto_file_source")
 )
 
 type serviceJob struct {
@@ -76,16 +79,17 @@ type codeGenJob struct {
 
 // Generate parses each configured protobuf service in library, writes
 // library-level documentation and repository metadata sequentially in
-// configured service order, and invokes the C++ sidekick codec concurrently.
+// configured service order, and invokes the C++ sidekick codec concurrently
+// across distinct (product_path, proto_path) targets.
 func Generate(ctx context.Context, cfg *config.Config, library *config.Library, src *sources.Sources) error {
 	if library == nil {
 		return ErrMissingLibrary
 	}
 	if library.Cpp == nil {
-		return fmt.Errorf("library %q: %w", library.Name, ErrMissingCppConfig)
+		return fmt.Errorf("%w: library %q", ErrMissingCppConfig, library.Name)
 	}
 	if len(library.Cpp.Services) == 0 {
-		return fmt.Errorf("library %q: %w", library.Name, ErrNoServices)
+		return fmt.Errorf("%w: library %q", ErrNoServices, library.Name)
 	}
 	if src == nil {
 		return ErrMissingSources
@@ -102,11 +106,14 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 		if svc == nil {
 			continue
 		}
-		if strings.TrimSpace(svc.ServiceProtoPath) == "" {
-			return fmt.Errorf("library %q: %w", library.Name, ErrMissingServiceProtoPath)
+		if _, err := validateProtoPath(svc.ServiceProtoPath); err != nil {
+			return fmt.Errorf("%w: library %q", err, library.Name)
 		}
 		outDir, err := validateServiceProductPath(library.Output, svc.ProductPath)
 		if err != nil {
+			return err
+		}
+		if err := validatePathWithinRoot(".", outDir); err != nil {
 			return err
 		}
 		modelCfgs, mixinOmitted, diskYAMLPath, err := buildServiceModelConfigs(cfg, library, svc, src, pc)
@@ -132,28 +139,67 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 		}
 	}
 	if len(artifactJobs) == 0 {
-		return fmt.Errorf("library %q: %w", library.Name, ErrNoServices)
+		return fmt.Errorf("%w: library %q", ErrNoServices, library.Name)
 	}
 
 	if err := generateLibraryArtifacts(library, artifactJobs); err != nil {
 		return err
 	}
 
+	buckets := groupCodeGenJobs(codeGenJobs)
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(runtime.GOMAXPROCS(0))
-	for _, job := range codeGenJobs {
+	for _, bucket := range buckets {
 		g.Go(func() error {
-			model, err := parser.CreateModel(job.modelConfig)
-			if err != nil {
-				return fmt.Errorf("parsing service %q: %w", job.protoPath, err)
-			}
-			if err := sidekickcpp.Generate(gctx, model, job.outDir, library.Cpp, job.effectiveSvc); err != nil {
-				return fmt.Errorf("generating service %q: %w", job.protoPath, err)
+			for _, job := range bucket {
+				if err := gctx.Err(); err != nil {
+					return err
+				}
+				model, err := parser.CreateModel(job.modelConfig)
+				if err != nil {
+					return fmt.Errorf("parsing service %q: %w", job.protoPath, err)
+				}
+				if err := sidekickcpp.Generate(gctx, model, job.outDir, library.Cpp, job.effectiveSvc); err != nil {
+					return fmt.Errorf("generating service %q: %w", job.protoPath, err)
+				}
 			}
 			return nil
 		})
 	}
 	return g.Wait()
+}
+
+type codeGenKey struct {
+	outDir    string
+	protoPath string
+}
+
+// groupCodeGenJobs buckets jobs by (outDir, protoPath) in encounter order so
+// overlapping output files never race across goroutines, while deduplicating
+// exact duplicate entries and preserving distinct multi-pass entries (such as
+// split omitted_services) sequentially in config order.
+func groupCodeGenJobs(jobs []codeGenJob) [][]codeGenJob {
+	keys := make([]codeGenKey, 0, len(jobs))
+	byKey := make(map[codeGenKey][]codeGenJob, len(jobs))
+	for _, job := range jobs {
+		key := codeGenKey{outDir: job.outDir, protoPath: job.protoPath}
+		bucket, exists := byKey[key]
+		if !exists {
+			keys = append(keys, key)
+		}
+		if slices.ContainsFunc(bucket, func(prev codeGenJob) bool {
+			return reflect.DeepEqual(prev.modelConfig, job.modelConfig) &&
+				reflect.DeepEqual(prev.effectiveSvc, job.effectiveSvc)
+		}) {
+			continue
+		}
+		byKey[key] = append(bucket, job)
+	}
+	buckets := make([][]codeGenJob, 0, len(keys))
+	for _, key := range keys {
+		buckets = append(buckets, byKey[key])
+	}
+	return buckets
 }
 
 func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error {
@@ -208,24 +254,22 @@ func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error 
 	return nil
 }
 
-func serviceToModelConfig(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) (*parser.ModelConfig, []string, error) {
-	modelCfgs, mixinOmitted, _, err := buildServiceModelConfigs(cfg, library, svc, src, pc)
-	if err != nil {
-		return nil, nil, err
-	}
-	return modelCfgs[0], mixinOmitted, nil
-}
-
 // buildServiceModelConfigs creates one ModelConfig per target proto file in
 // [svc.ServiceProtoPath, ...svc.AdditionalProtoFiles], matching protoc's
 // per-file plugin invocation in google-cloud-cpp's standalone_main.cc while
 // passing sibling target protos and mixin protos via ExtraProtoFiles so
 // cross-package file options do not collide.
 func buildServiceModelConfigs(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) ([]*parser.ModelConfig, []string, string, error) {
-	effectiveSrc, activeRoots, extraImportPaths, primaryRoot := resolveProtoSources(cfg, library, svc, src)
+	effectiveSrc, activeRoots, extraImportPaths, primaryRoot, err := resolveProtoSources(cfg, library, svc, src)
+	if err != nil {
+		return nil, nil, "", err
+	}
 	sourceCfg := sources.NewSourceConfig(effectiveSrc, activeRoots)
 
-	protoSlash := cleanProtoPath(svc.ServiceProtoPath)
+	protoSlash, err := validateProtoPath(svc.ServiceProtoPath)
+	if err != nil {
+		return nil, nil, "", err
+	}
 	protoDir := path.Dir(protoSlash)
 
 	serviceConfigPath, diskYAMLPath, err := resolveServiceConfigYAML(primaryRoot, protoDir, svc.ServiceConfigYAML, sourceCfg)
@@ -236,8 +280,14 @@ func buildServiceModelConfigs(cfg *config.Config, library *config.Library, svc *
 	targetProtos := []string{protoSlash}
 	seenTargets := map[string]bool{protoSlash: true}
 	for _, additional := range svc.AdditionalProtoFiles {
-		cleaned := cleanProtoPath(additional)
-		if cleaned == "" || seenTargets[cleaned] {
+		if strings.TrimSpace(additional) == "" {
+			continue
+		}
+		cleaned, err := validateProtoPath(additional)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		if seenTargets[cleaned] {
 			continue
 		}
 		seenTargets[cleaned] = true
@@ -337,6 +387,9 @@ func resolveServiceConfigYAML(primaryRoot, protoDir, explicitYAML string, source
 				return candidate, candidate, nil
 			}
 		}
+		if resolved := sourceCfg.Resolve(explicitYAML); resolved != explicitYAML && isRegularFile(resolved) {
+			return explicitYAML, resolved, nil
+		}
 		return explicitYAML, "", nil
 	}
 	if primaryRoot == "" {
@@ -373,22 +426,10 @@ func isRegularFile(p string) bool {
 	return err == nil && !stat.IsDir()
 }
 
-func cleanProtoPath(p string) string {
-	trimmed := strings.TrimSpace(p)
-	if trimmed == "" {
-		return ""
-	}
-	cleaned := path.Clean(filepath.ToSlash(trimmed))
-	if cleaned == "." {
-		return ""
-	}
-	return strings.TrimPrefix(cleaned, "./")
-}
-
 // resolveProtoSources builds a non-mutated copy of src, ordered active roots
 // (with protobuf-src first so pinned well-known type protos precede protoc's
 // built-in includes), extra import paths, and the primary proto root directory.
-func resolveProtoSources(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources) (*sources.Sources, []string, []string, string) {
+func resolveProtoSources(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources) (*sources.Sources, []string, []string, string, error) {
 	effective := *src
 	if cfg != nil && cfg.Default != nil && cfg.Default.Cpp != nil && cfg.Default.Cpp.DiscoveryProtoPath != "" {
 		effective.Discovery = cfg.Default.Cpp.DiscoveryProtoPath
@@ -435,9 +476,9 @@ func resolveProtoSources(cfg *config.Config, library *config.Library, svc *confi
 	case "", protoSourceGoogleapis:
 		primaryRoot = effective.Googleapis
 	default:
-		primaryRoot = effective.Googleapis
+		return nil, nil, nil, "", fmt.Errorf("%w: %q", ErrUnsupportedProtoFileSource, svc.ProtoFileSource)
 	}
-	return &effective, roots, extraImportPaths, primaryRoot
+	return &effective, roots, extraImportPaths, primaryRoot, nil
 }
 
 func effectiveServiceConfig(library *config.Library, svc *config.CppService, productPath string, extraOmittedServices []string) *config.CppService {

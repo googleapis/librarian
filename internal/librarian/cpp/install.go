@@ -27,12 +27,12 @@ import (
 const clangFormatCommand = "clang-format"
 
 // ErrMissingExecutable indicates that a required external C++ tool is missing from PATH.
-var ErrMissingExecutable = errors.New("is not installed or not in PATH")
+var ErrMissingExecutable = errors.New("required executable not found in PATH")
 
 // Install verifies that required C++ code formatting tools are installed and runnable.
 func Install(ctx context.Context, _ *config.Tools) error {
 	if _, err := exec.LookPath(clangFormatCommand); err != nil {
-		return fmt.Errorf("%s %w: %w", clangFormatCommand, ErrMissingExecutable, err)
+		return fmt.Errorf("%w: %s: %w", ErrMissingExecutable, clangFormatCommand, err)
 	}
 	if _, err := command.Output(ctx, clangFormatCommand, "--version"); err != nil {
 		return fmt.Errorf("verifying %s: %w", clangFormatCommand, err)

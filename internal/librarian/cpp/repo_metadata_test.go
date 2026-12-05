@@ -128,7 +128,7 @@ func TestLoadServiceYAMLMetadata_Error(t *testing.T) {
 	badYAML := filepath.Join(tmpDir, "bad.yaml")
 	writeTestFile(t, badYAML, "type: [unterminated\n")
 
-	if _, err := loadServiceYAMLMetadata(badYAML); err == nil {
+	if _, gotErr := loadServiceYAMLMetadata(badYAML); gotErr == nil {
 		t.Fatal("loadServiceYAMLMetadata() succeeded on malformed YAML, want error")
 	}
 }
@@ -140,7 +140,6 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 		svc         *config.CppService
 		productPath string
 		meta        *serviceYAMLMetadata
-		wantWritten bool
 		wantJSON    string
 	}{
 		{
@@ -157,7 +156,6 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 				DocumentationURI: "https://cloud.google.com/secret-manager/docs",
 				IssueTracker:     "https://issuetracker.google.com/issues?q=componentid:784854%20status=open",
 			},
-			wantWritten: true,
 			wantJSON: `{
     "api_id": "secretmanager.googleapis.com",
     "api_shortname": "secretmanager",
@@ -188,7 +186,6 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 				DocumentationURI: "https://cloud.google.com/widget/docs",
 				IssueTracker:     "https://github.com/example/issues",
 			},
-			wantWritten: true,
 			wantJSON: `{
     "api_id": "widget.googleapis.com",
     "api_shortname": "widget",
@@ -219,7 +216,6 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 				DocumentationURI: "https://cloud.google.com/widget/docs",
 				IssueTracker:     "https://github.com/example/issues",
 			},
-			wantWritten: false,
 		},
 		{
 			name: "skips when documentation_uri is missing",
@@ -234,7 +230,6 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 				Name:         "widget.googleapis.com",
 				IssueTracker: "https://github.com/example/issues",
 			},
-			wantWritten: false,
 		},
 		{
 			name: "skips when issue_tracker is missing",
@@ -249,7 +244,6 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 				Name:             "widget.googleapis.com",
 				DocumentationURI: "https://cloud.google.com/widget/docs",
 			},
-			wantWritten: false,
 		},
 		{
 			name: "skips when service YAML metadata is nil",
@@ -260,7 +254,6 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 			svc:         &config.CppService{},
 			productPath: "google/cloud/widget/v1",
 			meta:        nil,
-			wantWritten: false,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -271,8 +264,9 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if ok != test.wantWritten {
-				t.Fatalf("buildRepoMetadata() ok = %v, want %v", ok, test.wantWritten)
+			wantWritten := test.wantJSON != ""
+			if ok != wantWritten {
+				t.Fatalf("buildRepoMetadata() ok = %v, want %v", ok, wantWritten)
 			}
 			if !ok {
 				if _, err := os.Stat(filepath.Join(test.productPath, ".repo-metadata.json")); !errors.Is(err, fs.ErrNotExist) {
@@ -295,7 +289,7 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 }
 
 func TestBuildRepoMetadata_Error(t *testing.T) {
-	_, _, err := buildRepoMetadata(
+	_, _, gotErr := buildRepoMetadata(
 		&config.Library{Output: "../escape"},
 		&config.CppService{},
 		"google/cloud/widget/v1",
@@ -306,7 +300,66 @@ func TestBuildRepoMetadata_Error(t *testing.T) {
 			IssueTracker:     "https://github.com/example/issues",
 		},
 	)
-	if !errors.Is(err, ErrInvalidProductPath) {
-		t.Errorf("buildRepoMetadata() error = %v, wantErr %v", err, ErrInvalidProductPath)
+	if !errors.Is(gotErr, ErrInvalidProductPath) {
+		t.Errorf("buildRepoMetadata() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
 	}
+}
+
+func TestWriteRepoMetadata_SymlinkEscapeError(t *testing.T) {
+	meta := &repoMetadata{
+		APIID:    "foo.googleapis.com",
+		Language: config.LanguageCpp,
+	}
+
+	t.Run("symlinked metadata file", func(t *testing.T) {
+		workspace := t.TempDir()
+		outside := t.TempDir()
+		t.Chdir(workspace)
+
+		victim := filepath.Join(outside, "victim.json")
+		writeTestFile(t, victim, "DO_NOT_OVERWRITE\n")
+		if err := os.MkdirAll("google/cloud/foo/v1", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(victim, "google/cloud/foo/v1/.repo-metadata.json"); err != nil {
+			t.Fatal(err)
+		}
+
+		gotErr := writeRepoMetadata("google/cloud/foo/v1", meta)
+		if !errors.Is(gotErr, ErrInvalidProductPath) {
+			t.Fatalf("writeRepoMetadata() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
+		}
+		got, err := os.ReadFile(victim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff("DO_NOT_OVERWRITE\n", string(got)); diff != "" {
+			t.Errorf("mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("symlinked product directory", func(t *testing.T) {
+		workspace := t.TempDir()
+		outside := t.TempDir()
+		t.Chdir(workspace)
+
+		if err := os.MkdirAll("google/cloud/foo", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, "google/cloud/foo/v1"); err != nil {
+			t.Fatal(err)
+		}
+
+		gotErr := writeRepoMetadata("google/cloud/foo/v1", meta)
+		if !errors.Is(gotErr, ErrInvalidProductPath) {
+			t.Fatalf("writeRepoMetadata() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
+		}
+		entries, err := os.ReadDir(outside)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 0 {
+			t.Errorf("outside directory should remain empty, got %d entries", len(entries))
+		}
+	})
 }

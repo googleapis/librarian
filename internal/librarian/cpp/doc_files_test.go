@@ -216,10 +216,64 @@ func TestWriteDocFiles_Error(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			tmpDir := t.TempDir()
 			t.Chdir(tmpDir)
-			err := writeDocFiles(test.library, test.productPath, nil)
-			if !errors.Is(err, test.wantErr) {
-				t.Errorf("writeDocFiles() error = %v, wantErr %v", err, test.wantErr)
+			gotErr := writeDocFiles(test.library, test.productPath, nil)
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("writeDocFiles() error = %v, wantErr %v", gotErr, test.wantErr)
 			}
 		})
 	}
+
+	t.Run("symlinked doc directory rejects writes", func(t *testing.T) {
+		workspace := t.TempDir()
+		outside := t.TempDir()
+		t.Chdir(workspace)
+
+		if err := os.MkdirAll("google/cloud/foo", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, "google/cloud/foo/doc"); err != nil {
+			t.Fatal(err)
+		}
+
+		lib := &config.Library{Name: "foo", Output: "google/cloud/foo"}
+		gotErr := writeDocFiles(lib, "google/cloud/foo/v1", &serviceYAMLMetadata{Title: "Foo"})
+		if !errors.Is(gotErr, ErrInvalidProductPath) {
+			t.Fatalf("writeDocFiles() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
+		}
+		entries, err := os.ReadDir(outside)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 0 {
+			t.Errorf("outside directory should remain empty, got %d entries", len(entries))
+		}
+	})
+
+	t.Run("symlinked doc file rejects all writes", func(t *testing.T) {
+		workspace := t.TempDir()
+		outside := t.TempDir()
+		t.Chdir(workspace)
+
+		victim := filepath.Join(outside, "victim.dox")
+		writeTestFile(t, victim, "DO_NOT_OVERWRITE\n")
+		if err := os.MkdirAll("google/cloud/foo/doc", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(victim, "google/cloud/foo/doc/options.dox"); err != nil {
+			t.Fatal(err)
+		}
+
+		lib := &config.Library{Name: "foo", Output: "google/cloud/foo"}
+		gotErr := writeDocFiles(lib, "google/cloud/foo/v1", &serviceYAMLMetadata{Title: "Foo"})
+		if !errors.Is(gotErr, ErrInvalidProductPath) {
+			t.Fatalf("writeDocFiles() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
+		}
+		got, err := os.ReadFile(victim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff("DO_NOT_OVERWRITE\n", string(got)); diff != "" {
+			t.Errorf("mismatch (-want +got):\n%s", diff)
+		}
+	})
 }

@@ -139,6 +139,9 @@ func buildRepoMetadata(library *config.Library, svc *config.CppService, productP
 }
 
 func writeRepoMetadata(productPath string, meta *repoMetadata) error {
+	if err := validatePathWithinRoot(".", path.Join(productPath, ".repo-metadata.json")); err != nil {
+		return err
+	}
 	dir := filepath.FromSlash(productPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("creating metadata directory %q: %w", dir, err)

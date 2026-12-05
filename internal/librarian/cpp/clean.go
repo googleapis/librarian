@@ -74,8 +74,18 @@ func collectGeneratedFiles(library *config.Library) ([]string, error) {
 	}
 	var files []string
 	for _, productPath := range productPaths {
+		if err := validatePathWithinRoot(".", productPath); err != nil {
+			return nil, err
+		}
 		for _, subdir := range generatedSubdirs {
-			dir := filepath.Join(filepath.FromSlash(productPath), subdir)
+			dirSlash := productPath
+			if subdir != "" {
+				dirSlash = path.Join(productPath, subdir)
+				if err := validatePathWithinRoot(".", dirSlash); err != nil {
+					return nil, err
+				}
+			}
+			dir := filepath.FromSlash(dirSlash)
 			entries, err := os.ReadDir(dir)
 			if err != nil {
 				if errors.Is(err, fs.ErrNotExist) {
@@ -134,32 +144,4 @@ func uniqueProductPaths(library *config.Library) ([]string, error) {
 	}
 	slices.Sort(paths)
 	return paths, nil
-}
-
-func validateServiceProductPath(libraryOutput, productPath string) (string, error) {
-	if strings.TrimSpace(productPath) == "" {
-		return "", fmt.Errorf("%w: empty product_path", ErrInvalidProductPath)
-	}
-	if strings.HasPrefix(productPath, "/") || filepath.IsAbs(productPath) {
-		return "", fmt.Errorf("%w: %q must be relative", ErrInvalidProductPath, productPath)
-	}
-	cleaned := strings.TrimSuffix(path.Clean(filepath.ToSlash(productPath)), "/")
-	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
-		return "", fmt.Errorf("%w: %q escapes workspace root", ErrInvalidProductPath, productPath)
-	}
-	if libraryOutput != "" {
-		absOut, err := filepath.Abs(libraryOutput)
-		if err != nil {
-			return "", fmt.Errorf("resolving library output %q: %w", libraryOutput, err)
-		}
-		absProduct, err := filepath.Abs(filepath.FromSlash(cleaned))
-		if err != nil {
-			return "", fmt.Errorf("resolving product_path %q: %w", productPath, err)
-		}
-		rel, err := filepath.Rel(absOut, absProduct)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-			return "", fmt.Errorf("%w: %q is outside library output %q", ErrInvalidProductPath, productPath, libraryOutput)
-		}
-	}
-	return cleaned, nil
 }

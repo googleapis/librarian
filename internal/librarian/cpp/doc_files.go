@@ -27,22 +27,24 @@ import (
 	"github.com/googleapis/librarian/internal/config"
 )
 
-//go:embed templates/*.dox.gotmpl
-var docTemplatesFS embed.FS
+var (
+	//go:embed templates/*.dox.gotmpl
+	docTemplatesFS embed.FS
 
-var docTemplates = template.Must(template.New("").ParseFS(docTemplatesFS, "templates/*.dox.gotmpl"))
+	docTemplates = template.Must(template.New("").ParseFS(docTemplatesFS, "templates/*.dox.gotmpl"))
 
-var docTemplateFiles = []struct {
-	templateName string
-	outputName   string
-}{
-	{"environment-variables.dox.gotmpl", "environment-variables.dox"},
-	{"override-authentication.dox.gotmpl", "override-authentication.dox"},
-	{"override-endpoint.dox.gotmpl", "override-endpoint.dox"},
-	{"override-universe-domain.dox.gotmpl", "override-universe-domain.dox"},
-	{"override-retry-policies.dox.gotmpl", "override-retry-policies.dox"},
-	{"options.dox.gotmpl", "options.dox"},
-}
+	docTemplateFiles = []struct {
+		templateName string
+		outputName   string
+	}{
+		{"environment-variables.dox.gotmpl", "environment-variables.dox"},
+		{"override-authentication.dox.gotmpl", "override-authentication.dox"},
+		{"override-endpoint.dox.gotmpl", "override-endpoint.dox"},
+		{"override-universe-domain.dox.gotmpl", "override-universe-domain.dox"},
+		{"override-retry-policies.dox.gotmpl", "override-retry-policies.dox"},
+		{"options.dox.gotmpl", "options.dox"},
+	}
+)
 
 type docTemplateData struct {
 	Library      string
@@ -65,7 +67,17 @@ func writeDocFiles(library *config.Library, productPath string, meta *serviceYAM
 		Title:        title,
 	}
 
-	docDir := filepath.Join(filepath.FromSlash(libDir), "doc")
+	docDirSlash := path.Join(libDir, "doc")
+	if err := validatePathWithinRoot(".", docDirSlash); err != nil {
+		return err
+	}
+	for _, spec := range docTemplateFiles {
+		if err := validatePathWithinRoot(".", path.Join(docDirSlash, spec.outputName)); err != nil {
+			return err
+		}
+	}
+
+	docDir := filepath.FromSlash(docDirSlash)
 	if err := os.MkdirAll(docDir, 0o755); err != nil {
 		return fmt.Errorf("creating doc directory %q: %w", docDir, err)
 	}
@@ -89,18 +101,4 @@ func libraryBaseDir(library *config.Library, productPath string) (string, error)
 		return validateRelativePath(library.Output)
 	}
 	return validateRelativePath(productPath)
-}
-
-func validateRelativePath(p string) (string, error) {
-	if strings.TrimSpace(p) == "" {
-		return "", fmt.Errorf("%w: empty path", ErrInvalidProductPath)
-	}
-	if strings.HasPrefix(p, "/") || filepath.IsAbs(p) {
-		return "", fmt.Errorf("%w: %q must be relative", ErrInvalidProductPath, p)
-	}
-	cleaned := strings.TrimSuffix(path.Clean(filepath.ToSlash(p)), "/")
-	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
-		return "", fmt.Errorf("%w: %q escapes workspace root", ErrInvalidProductPath, p)
-	}
-	return cleaned, nil
 }

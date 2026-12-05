@@ -43,7 +43,11 @@ func PostGenerate(ctx context.Context, repoPath string, cfg *config.Config) erro
 	if err != nil {
 		return err
 	}
-	dest := filepath.Join(repoPath, "ci", "etc", "expected_install_directories")
+	const installDirsRelPath = "ci/etc/expected_install_directories"
+	if err := validatePathWithinRoot(repoPath, installDirsRelPath); err != nil {
+		return err
+	}
+	dest := filepath.Join(repoPath, filepath.FromSlash(installDirsRelPath))
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return fmt.Errorf("creating install directories parent %q: %w", filepath.Dir(dest), err)
 	}
@@ -68,9 +72,9 @@ func expectedInstallDirectories(cfg *config.Config) ([]string, error) {
 			if err != nil {
 				return nil, fmt.Errorf("library %q: %w", lib.Name, err)
 			}
-			protoPath := cleanProtoPath(svc.ServiceProtoPath)
-			if protoPath == "" {
-				return nil, fmt.Errorf("library %q: %w", lib.Name, ErrMissingServiceProtoPath)
+			protoPath, err := validateProtoPath(svc.ServiceProtoPath)
+			if err != nil {
+				return nil, fmt.Errorf("%w: library %q", err, lib.Name)
 			}
 
 			dirs = append(dirs, parentPaths("./include/"+productPath)...)
@@ -105,7 +109,11 @@ func installLibraryName(lib *config.Library, productPath string) (string, error)
 		return path.Base(dir), nil
 	}
 	if lib != nil && strings.TrimSpace(lib.Name) != "" {
-		return lib.Name, nil
+		name := strings.TrimSpace(lib.Name)
+		if name == "." || name == ".." || strings.ContainsAny(name, "/\\") {
+			return "", fmt.Errorf("%w: %q", ErrInvalidLibraryName, lib.Name)
+		}
+		return name, nil
 	}
 	return path.Base(productPath), nil
 }
