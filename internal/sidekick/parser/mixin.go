@@ -16,6 +16,8 @@ package parser
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"cloud.google.com/go/longrunning/autogen/longrunningpb"
@@ -32,6 +34,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
+	"google.golang.org/protobuf/types/pluginpb"
 )
 
 const (
@@ -43,12 +46,39 @@ const (
 	longrunningService = longrunningPackage + ".Operations"
 )
 
+var mixinServiceProtoPaths = map[string]string{
+	locationService:    "google/cloud/location/locations.proto",
+	iamService:         "google/iam/v1/iam_policy.proto",
+	longrunningService: "google/longrunning/operations.proto",
+}
+
 type mixinMethods map[string]bool
 
 // loadMixins loads file descriptors for configured mixins.
 func loadMixins(serviceConfig *serviceconfig.Service, withLongrunning bool) (mixinMethods, []*descriptorpb.FileDescriptorProto) {
+	enabled, _, files := loadMixinsWithOptions(serviceConfig, withLongrunning, false)
+	return enabled, files
+}
+
+// loadMixinsForRequest loads file descriptors for configured mixins and also
+// returns the subset of mixin methods explicitly matched by serviceConfig.Http.Rules.
+func loadMixinsForRequest(serviceConfig *serviceconfig.Service, req *pluginpb.CodeGeneratorRequest, withLongrunning bool) (mixinMethods, mixinMethods, []*descriptorpb.FileDescriptorProto) {
+	allowSingleAPI := false
+	if apis := serviceConfig.GetApis(); len(apis) == 1 {
+		name := apis[0].GetName()
+		if protoPath, ok := mixinServiceProtoPaths[name]; ok {
+			if hasProtoFile(req.GetProtoFile(), protoPath) && !hasSourceService(req.GetSourceFileDescriptors(), "."+name) {
+				allowSingleAPI = true
+			}
+		}
+	}
+	return loadMixinsWithOptions(serviceConfig, withLongrunning, allowSingleAPI)
+}
+
+func loadMixinsWithOptions(serviceConfig *serviceconfig.Service, withLongrunning, allowSingleAPI bool) (mixinMethods, mixinMethods, []*descriptorpb.FileDescriptorProto) {
 	var files []*descriptorpb.FileDescriptorProto
 	var enabledMixinMethods mixinMethods = make(map[string]bool)
+	var httpRuleMethods mixinMethods = make(map[string]bool)
 	var apiNames []string
 	hasLongrunning := false
 	for _, api := range serviceConfig.GetApis() {
@@ -62,8 +92,8 @@ func loadMixins(serviceConfig *serviceconfig.Service, withLongrunning bool) (mix
 	if withLongrunning && !hasLongrunning {
 		apiNames = append(apiNames, longrunningService)
 	}
-	if len(apiNames) < 2 {
-		return enabledMixinMethods, files
+	if len(apiNames) < 2 && !allowSingleAPI {
+		return enabledMixinMethods, httpRuleMethods, files
 	}
 	known := map[string]bool{}
 	appendIfNew := func(desc protoreflect.FileDescriptor) {
@@ -93,14 +123,37 @@ func loadMixins(serviceConfig *serviceconfig.Service, withLongrunning bool) (mix
 			appendIfNew(longrunningpb.File_google_longrunning_operations_proto)
 		}
 	}
-	enabledMixinMethods = loadMixinMethods(serviceConfig)
+	httpRuleMethods = loadMixinMethods(serviceConfig)
+	enabledMixinMethods = maps.Clone(httpRuleMethods)
 	if withLongrunning {
 		// We prefer using the `http.rules` section from the service config, but
 		// if we must implement the longrunning mixin, we must also implement
 		// the GetOperation method.
 		enabledMixinMethods[".google.longrunning.Operations.GetOperation"] = true
 	}
-	return enabledMixinMethods, files
+	return enabledMixinMethods, httpRuleMethods, files
+}
+
+func hasProtoFile(files []*descriptorpb.FileDescriptorProto, name string) bool {
+	return slices.ContainsFunc(files, func(f *descriptorpb.FileDescriptorProto) bool {
+		return f.GetName() == name
+	})
+}
+
+func hasSourceService(files []*descriptorpb.FileDescriptorProto, serviceID string) bool {
+	for _, f := range files {
+		pkg := f.GetPackage()
+		for _, s := range f.Service {
+			id := "." + s.GetName()
+			if pkg != "" {
+				id = "." + pkg + "." + s.GetName()
+			}
+			if id == serviceID {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // loadMixinMethods determines which mixins methods should be generated.
@@ -124,10 +177,12 @@ func loadMixinMethods(serviceConfig *serviceconfig.Service) mixinMethods {
 func serviceConfigMethodOverrides(
 	methodID, originalID, inputTypeID string,
 	defaultPathInfo *api.PathInfo,
+	defaultRawHTTP *api.RawHTTPRule,
 	serviceConfig *serviceconfig.Service,
 	model *api.APIBuilder,
-	mixin *api.Service) (*api.PathInfo, string, error) {
+	mixin *api.Service) (*api.PathInfo, *api.RawHTTPRule, string, error) {
 	pathInfo := defaultPathInfo
+	rawHTTP := defaultRawHTTP
 	for _, rule := range serviceConfig.GetHttp().GetRules() {
 		selector := rule.GetSelector()
 		if !strings.HasPrefix(selector, ".") {
@@ -139,8 +194,9 @@ func serviceConfigMethodOverrides(
 		var err error
 		pathInfo, err = processRule(rule, model, inputTypeID)
 		if err != nil {
-			return nil, "", fmt.Errorf("unsupported http rule %q in method %s", rule, methodID)
+			return nil, nil, "", fmt.Errorf("unsupported http rule %q in method %s", rule, methodID)
 		}
+		rawHTTP = parseRawHTTPRule(rule)
 	}
 
 	var documentation string
@@ -157,5 +213,5 @@ func serviceConfigMethodOverrides(
 	if documentation == "" {
 		documentation = fmt.Sprintf("Provides the [%s][%s] service functionality in this service.", mixin.Name(), mixin.ID()[1:])
 	}
-	return pathInfo, documentation, nil
+	return pathInfo, rawHTTP, documentation, nil
 }

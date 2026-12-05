@@ -43,7 +43,7 @@ func TestProtobuf_FileOptions(t *testing.T) {
 		WithGoPackage("cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb").
 		WithPhpNamespace("Google\\Cloud\\TestData\\V1").
 		WithRubyPackage("Google::Cloud::TestData::V1")
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreProtoMetadata()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -122,7 +122,7 @@ func TestProtobuf_FileOptionsFromRequest(t *testing.T) {
 				WithGoPackage("cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb").
 				WithPhpNamespace("Google\\Cloud\\TestData\\V1").
 				WithRubyPackage("Google::Cloud::TestData::V1")
-			if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+			if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreProtoMetadata()); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})

@@ -86,7 +86,7 @@ func TestProtobuf_LocationMixin(t *testing.T) {
 		WithSourceServiceID(".google.cloud.location.Locations").
 		WithInputTypeID(".google.cloud.location.GetLocationRequest").
 		WithOutputTypeID(".google.cloud.location.Location")
-	apitest.CheckMethod(t, service, "GetLocation", want)
+	apitest.CheckMethod(t, service, "GetLocation", want, apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_IAMMixin(t *testing.T) {
@@ -152,7 +152,7 @@ func TestProtobuf_IAMMixin(t *testing.T) {
 		WithSourceServiceID(".google.iam.v1.IAMPolicy").
 		WithInputTypeID(".google.iam.v1.GetIamPolicyRequest").
 		WithOutputTypeID(".google.iam.v1.Policy")
-	apitest.CheckMethod(t, service, "GetIamPolicy", want)
+	apitest.CheckMethod(t, service, "GetIamPolicy", want, apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_OperationMixin(t *testing.T) {
@@ -224,7 +224,7 @@ func TestProtobuf_OperationMixin(t *testing.T) {
 		WithInputTypeID(".google.longrunning.GetOperationRequest").
 		WithOutputTypeID(".google.longrunning.Operation").
 		WithRawSignatures(api.NewTestMethodSignature("name"))
-	apitest.CheckMethod(t, service, "GetOperation", want)
+	apitest.CheckMethod(t, service, "GetOperation", want, apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_OperationMixinNoEmpty(t *testing.T) {
@@ -308,13 +308,13 @@ func TestProtobuf_OperationMixinNoEmpty(t *testing.T) {
 		WithInputTypeID(".google.longrunning.CancelOperationRequest").
 		WithOutputTypeID(".google.protobuf.Empty").
 		WithRawSignatures(api.NewTestMethodSignature("name"))
-	apitest.CheckMethod(t, service, "CancelOperation", want)
+	apitest.CheckMethod(t, service, "CancelOperation", want, apitest.IgnoreProtoMetadata())
 	got := test.Message(".google.protobuf.Empty")
 	if got == nil {
 		t.Fatal("Cannot find .google.protobuf.Empty")
 	}
 	apitest.CheckMessage(t, got, api.NewTestMessage("Empty").
-		WithPackage("google.protobuf"))
+		WithPackage("google.protobuf"), apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_DuplicateMixin(t *testing.T) {
@@ -384,5 +384,5 @@ func TestProtobuf_DuplicateMixin(t *testing.T) {
 		WithSourceServiceID(".test.LroService").
 		WithInputTypeID(".google.longrunning.GetOperationRequest").
 		WithOutputTypeID(".google.longrunning.Operation")
-	apitest.CheckMethod(t, service, "GetOperation", want)
+	apitest.CheckMethod(t, service, "GetOperation", want, apitest.IgnoreProtoMetadata())
 }
