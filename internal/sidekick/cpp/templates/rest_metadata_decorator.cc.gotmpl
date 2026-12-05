@@ -14,3 +14,101 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+{{- include "templates/partials/includes" .Codec.RestMetadataCcIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+
+{{ .Codec.RestMetadataClassName }}::{{ .Codec.RestMetadataClassName }}(
+    std::shared_ptr<{{ .Codec.RestStubClassName }}> child,
+    std::string api_client_header)
+    : child_(std::move(child)),
+      api_client_header_(
+          api_client_header.empty()
+              ? google::cloud::internal::GeneratedLibClientHeader()
+              : std::move(api_client_header)) {}
+{{- range .Codec.Methods }}
+{{- if .Codec.IsRestMethod }}
+{{- if .Codec.IsLongrunning }}
+
+future<StatusOr<{{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.RestMetadataClassName }}::Async{{ .Codec.Name }}(
+      CompletionQueue& cq,
+      std::unique_ptr<rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request) {
+{{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataPtrPtr }}
+  return child_->Async{{ .Codec.Name }}(
+      cq, std::move(rest_context), std::move(options), request);
+}
+
+StatusOr<{{ .Codec.ResponseCppType }}>
+{{ .Codec.Service.RestMetadataClassName }}::{{ .Codec.Name }}(
+    rest_internal::RestContext& rest_context,
+    Options const& options, {{ .Codec.RequestCppType }} const& request) {
+{{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataRefRef }}
+  return child_->{{ .Codec.Name }}(rest_context, options, request);
+}
+{{- else }}
+
+{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}
+{{ .Codec.Service.RestMetadataClassName }}::{{ .Codec.Name }}(
+    rest_internal::RestContext& rest_context,
+    Options const& options, {{ .Codec.RequestCppType }} const& request) {
+{{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataRefRef }}
+  return child_->{{ .Codec.Name }}(rest_context, options, request);
+}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range .Codec.AsyncMethods }}
+{{- if .Codec.IsRestAsyncMethod }}
+
+future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}>
+{{ .Codec.Service.RestMetadataClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue& cq,
+    std::unique_ptr<rest_internal::RestContext> rest_context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.RequestCppType }} const& request) {
+{{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataPtrPtr }}
+  return child_->Async{{ .Codec.Name }}(
+      cq, std::move(rest_context), std::move(options), request);
+}
+{{- end }}
+{{- end }}
+{{- if .Codec.HasLongrunningMethod }}
+
+future<StatusOr<{{ .Codec.LongrunningService.ResponseCppType }}>>
+{{ .Codec.RestMetadataClassName }}::AsyncGetOperation(
+    google::cloud::CompletionQueue& cq,
+    std::unique_ptr<rest_internal::RestContext> rest_context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.LongrunningService.GetOperationRequestType }} const& request) {
+  SetMetadata(*rest_context, *options);
+  return child_->AsyncGetOperation(
+      cq, std::move(rest_context), std::move(options), request);
+}
+
+future<Status>
+{{ .Codec.RestMetadataClassName }}::AsyncCancelOperation(
+    google::cloud::CompletionQueue& cq,
+    std::unique_ptr<rest_internal::RestContext> rest_context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.LongrunningService.CancelOperationRequestType }} const& request) {
+  SetMetadata(*rest_context, *options);
+  return child_->AsyncCancelOperation(
+      cq, std::move(rest_context), std::move(options), request);
+}
+{{- end }}
+
+void {{ .Codec.RestMetadataClassName }}::SetMetadata(
+      rest_internal::RestContext& rest_context,
+      Options const& options, std::vector<std::string> const& params) {
+{{- if .Codec.HasAPIVersion }}
+  rest_context.AddHeader("x-goog-api-version", "{{ .Codec.APIVersion }}");
+{{- end }}
+  google::cloud::rest_internal::SetMetadata(
+      rest_context, options, params, api_client_header_);
+}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}

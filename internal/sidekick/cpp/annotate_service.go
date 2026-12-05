@@ -55,6 +55,24 @@ type iamConcurrencyAnnotation struct {
 	ResponseCppType   string
 }
 
+type lroOperationField struct {
+	Name        string
+	IsOperation bool
+}
+
+type longrunningServiceAnnotation struct {
+	IsGRPC                     bool
+	IsHTTP                     bool
+	IncludeHeader              string
+	ResponseCppType            string
+	GetOperationRequestType    string
+	CancelOperationRequestType string
+	OperationFields            []lroOperationField
+	ClangFormatOffSetFields    bool
+	GetOperationPath           restPathContext
+	CancelOperationPath        restPathContext
+}
+
 type bespokeMethodAnnotation struct {
 	ConnectionClassName string
 	Name                string
@@ -94,10 +112,15 @@ type serviceAnnotations struct {
 	MetadataClassName                string
 	TracingStubClassName             string
 	RoundRobinClassName              string
+	RestConnectionImplClassName      string
+	RestStubClassName                string
+	RestLoggingClassName             string
+	RestMetadataClassName            string
 	ClientHeaderPath                 string
 	ConnectionHeaderPath             string
 	RestConnectionHeaderPath         string
 	ConnectionImplHeaderPath         string
+	RestConnectionImplHeaderPath     string
 	TracingConnectionHeaderPath      string
 	IdempotencyPolicyHeaderPath      string
 	OptionDefaultsHeaderPath         string
@@ -110,9 +133,15 @@ type serviceAnnotations struct {
 	MetadataHeaderPath               string
 	TracingStubHeaderPath            string
 	RoundRobinHeaderPath             string
+	RestStubHeaderPath               string
+	RestStubFactoryHeaderPath        string
+	RestLoggingHeaderPath            string
+	RestMetadataHeaderPath           string
 	ProtoHeaderPath                  string
 	ProtoGrpcHeaderPath              string
 	MergeOptionsFn                   string
+	PreserveProtoFieldNamesInJSON    bool
+	LongrunningService               *longrunningServiceAnnotation
 	ClassComments                    classComments
 	HasClassCommentReferences        bool
 	IAMConcurrency                   *iamConcurrencyAnnotation
@@ -186,6 +215,18 @@ type serviceAnnotations struct {
 	TracingStubCcIncludes            includeSet
 	RoundRobinHeaderIncludes         includeSet
 	RoundRobinCcIncludes             includeSet
+	RestConnectionHeaderIncludes     includeSet
+	RestConnectionCcIncludes         includeSet
+	RestConnectionImplHeaderIncludes includeSet
+	RestConnectionImplCcIncludes     includeSet
+	RestLoggingHeaderIncludes        includeSet
+	RestLoggingCcIncludes            includeSet
+	RestMetadataHeaderIncludes       includeSet
+	RestMetadataCcIncludes           includeSet
+	RestStubFactoryHeaderIncludes    includeSet
+	RestStubFactoryCcIncludes        includeSet
+	RestStubHeaderIncludes           includeSet
+	RestStubCcIncludes               includeSet
 	ClientHeaderGuard                string
 	ConnectionHeaderGuard            string
 	IdempotencyPolicyHeaderGuard     string
@@ -276,6 +317,7 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	connectionHeaderPath := fullPath(prefix + "_connection.h")
 	restConnectionHeaderPath := fullPath(prefix + "_rest_connection.h")
 	connectionImplHeaderPath := fullPath(path.Join("internal", prefix+"_connection_impl.h"))
+	restConnectionImplHeaderPath := fullPath(path.Join("internal", prefix+"_rest_connection_impl.h"))
 	tracingConnectionHeaderPath := fullPath(path.Join("internal", prefix+"_tracing_connection.h"))
 	idempotencyHeaderPath := fullPath(prefix + "_connection_idempotency_policy.h")
 	optionDefaultsHeaderPath := fullPath(path.Join("internal", prefix+"_option_defaults.h"))
@@ -288,8 +330,22 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	metadataHeaderPath := fullPath(path.Join("internal", prefix+"_metadata_decorator.h"))
 	tracingStubHeaderPath := fullPath(path.Join("internal", prefix+"_tracing_stub.h"))
 	roundRobinHeaderPath := fullPath(path.Join("internal", prefix+"_round_robin_decorator.h"))
+	restStubHeaderPath := fullPath(path.Join("internal", prefix+"_rest_stub.h"))
+	restStubFactoryHeaderPath := fullPath(path.Join("internal", prefix+"_rest_stub_factory.h"))
+	restLoggingHeaderPath := fullPath(path.Join("internal", prefix+"_rest_logging_decorator.h"))
+	restMetadataHeaderPath := fullPath(path.Join("internal", prefix+"_rest_metadata_decorator.h"))
 	protoHeaderPath := protoFileToHeaderPath(protoFile, false)
 	protoGrpcHeaderPath := protoFileToHeaderPath(protoFile, true)
+
+	lroSvcInfo, err := analyzeLongrunningService(methods)
+	if err != nil {
+		return err
+	}
+	lroSvcAnn := buildLongrunningServiceAnnotation(lroSvcInfo)
+	lroIncludeHeader := ""
+	if lroSvcAnn != nil {
+		lroIncludeHeader = lroSvcAnn.IncludeHeader
+	}
 
 	optionDefaultsHeaderSys := []string(nil)
 	if hasLocationParam {
@@ -462,6 +518,36 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	sourcesIncludes := buildSourcesIncludes(c, fullPath, prefix)
 	bespokeMethods := buildBespokeMethods(effectiveName+"Connection", c.BespokeMethods)
 
+	restConnectionHeaderSys := []string{"memory"}
+	if hasLocationParam {
+		restConnectionHeaderSys = []string{"memory", "string"}
+	}
+	mixinPbHeaders := mixinHeaderPaths(mixinMethods, false)
+	restStubLROHeader := ""
+	if hasLongrunning && lroIncludeHeader != "" && !slices.Contains(mixinPbHeaders, lroIncludeHeader) {
+		restStubLROHeader = lroIncludeHeader
+	}
+	restConnImplCcLROExtract := ""
+	restConnImplCcLROOp := ""
+	restConnImplCcLROHelper := ""
+	if hasLongrunning {
+		restConnImplCcLROExtract = "google/cloud/internal/extract_long_running_result.h"
+		if hasGRPCLongrunning {
+			restConnImplCcLROOp = "google/cloud/internal/async_rest_long_running_operation.h"
+		} else {
+			restConnImplCcLROOp = "google/cloud/internal/async_rest_long_running_operation_custom.h"
+			restConnImplCcLROHelper = "google/cloud/internal/rest_lro_helpers.h"
+		}
+	}
+	restStubCcLocal := sortedCcIncludes(restStubHeaderPath, []string{
+		"google/cloud/common_options.h",
+		"google/cloud/internal/rest_stub_helpers.h",
+		"google/cloud/status_or.h",
+	})
+	restStubCcLocal = append(restStubCcLocal, sortedCcIncludes(protoHeaderPath, []string{
+		ifStr(hasLongrunning, lroIncludeHeader),
+	})...)
+
 	sAnn := &serviceAnnotations{
 		Model:        mAnn,
 		Name:         effectiveName,
@@ -496,10 +582,15 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		MetadataClassName:                effectiveName + "Metadata",
 		TracingStubClassName:             effectiveName + "TracingStub",
 		RoundRobinClassName:              effectiveName + "RoundRobin",
+		RestConnectionImplClassName:      effectiveName + "RestConnectionImpl",
+		RestStubClassName:                effectiveName + "RestStub",
+		RestLoggingClassName:             effectiveName + "RestLogging",
+		RestMetadataClassName:            effectiveName + "RestMetadata",
 		ClientHeaderPath:                 clientHeaderPath,
 		ConnectionHeaderPath:             connectionHeaderPath,
 		RestConnectionHeaderPath:         restConnectionHeaderPath,
 		ConnectionImplHeaderPath:         connectionImplHeaderPath,
+		RestConnectionImplHeaderPath:     restConnectionImplHeaderPath,
 		TracingConnectionHeaderPath:      tracingConnectionHeaderPath,
 		IdempotencyPolicyHeaderPath:      idempotencyHeaderPath,
 		OptionDefaultsHeaderPath:         optionDefaultsHeaderPath,
@@ -512,9 +603,15 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		MetadataHeaderPath:               metadataHeaderPath,
 		TracingStubHeaderPath:            tracingStubHeaderPath,
 		RoundRobinHeaderPath:             roundRobinHeaderPath,
+		RestStubHeaderPath:               restStubHeaderPath,
+		RestStubFactoryHeaderPath:        restStubFactoryHeaderPath,
+		RestLoggingHeaderPath:            restLoggingHeaderPath,
+		RestMetadataHeaderPath:           restMetadataHeaderPath,
 		ProtoHeaderPath:                  protoHeaderPath,
 		ProtoGrpcHeaderPath:              protoGrpcHeaderPath,
 		MergeOptionsFn:                   mergeOptionsFn,
+		PreserveProtoFieldNamesInJSON:    c.PreserveProtoFieldNamesInJSON,
+		LongrunningService:               lroSvcAnn,
 		ClassComments:                    classComment,
 		HasClassCommentReferences:        len(classComment.References) > 0,
 		IAMConcurrency:                   iamAnn,
@@ -813,6 +910,156 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 			Local:  sortedCcIncludes(roundRobinHeaderPath),
 			System: []string{"memory", "mutex", "vector"},
 		},
+		RestConnectionHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes([]string{
+				connectionHeaderPath,
+				"google/cloud/options.h",
+				"google/cloud/version.h",
+			}),
+			System: restConnectionHeaderSys,
+		},
+		RestConnectionCcIncludes: includeSet{
+			Local: sortedCcIncludes(restConnectionHeaderPath, []string{
+				optionsHeaderPath,
+				restConnectionImplHeaderPath,
+				optionDefaultsHeaderPath,
+				restStubFactoryHeaderPath,
+				tracingConnectionHeaderPath,
+				"google/cloud/common_options.h",
+				"google/cloud/internal/rest_options.h",
+				"google/cloud/credentials.h",
+				"google/cloud/internal/rest_background_threads_impl.h",
+			}),
+			System: []string{"memory", "utility"},
+		},
+		RestConnectionImplHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes(
+				[]string{
+					idempotencyHeaderPath,
+					optionsHeaderPath,
+					restStubHeaderPath,
+					connectionHeaderPath,
+					retryTraitsHeaderPath,
+					"google/cloud/backoff_policy.h",
+					"google/cloud/background_threads.h",
+					"google/cloud/options.h",
+					"google/cloud/status_or.h",
+					ifStr(hasPaginated, "google/cloud/stream_range.h"),
+					"google/cloud/version.h",
+				},
+				[]string{ifStr(hasLongrunning, lroIncludeHeader)},
+			),
+			System: []string{"memory"},
+		},
+		RestConnectionImplCcIncludes: includeSet{
+			Local: sortedCcIncludes(restConnectionImplHeaderPath, []string{
+				restStubFactoryHeaderPath,
+				"google/cloud/common_options.h",
+				"google/cloud/credentials.h",
+				"google/cloud/rest_options.h",
+				ifStr(hasPaginated, "google/cloud/internal/pagination_range.h"),
+				restConnImplCcLROExtract,
+				restConnImplCcLROOp,
+				restConnImplCcLROHelper,
+				ifStr(len(asyncMethods) > 0, "google/cloud/internal/async_rest_retry_loop.h"),
+				"google/cloud/internal/rest_retry_loop.h",
+			}),
+			System: []string{"memory", "utility"},
+		},
+		RestLoggingHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes(
+				[]string{
+					restStubHeaderPath,
+					"google/cloud/internal/rest_context.h",
+					"google/cloud/future.h",
+					"google/cloud/tracing_options.h",
+					"google/cloud/version.h",
+				},
+				[]string{
+					protoHeaderPath,
+					ifStr(hasLongrunning, lroIncludeHeader),
+				},
+			),
+			System: []string{"memory", "set", "string"},
+		},
+		RestLoggingCcIncludes: includeSet{
+			Local: sortedCcIncludes(restLoggingHeaderPath, []string{
+				"google/cloud/internal/log_wrapper.h",
+				"google/cloud/status_or.h",
+			}),
+			System: []string{"memory", "utility"},
+		},
+		RestMetadataHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes(
+				[]string{
+					restStubHeaderPath,
+					"google/cloud/future.h",
+					"google/cloud/rest_options.h",
+					"google/cloud/version.h",
+				},
+				[]string{
+					protoHeaderPath,
+					ifStr(hasLongrunning, lroIncludeHeader),
+				},
+			),
+			System: []string{"memory", "string"},
+		},
+		RestMetadataCcIncludes: includeSet{
+			Local: sortedCcIncludes(restMetadataHeaderPath, []string{
+				"google/cloud/internal/api_client_header.h",
+				ifStr(hasExplicitRouting, "google/cloud/internal/routing_matcher.h"),
+				"google/cloud/status_or.h",
+				"absl/strings/str_cat.h",
+				"google/cloud/internal/rest_set_metadata.h",
+				"absl/strings/str_format.h",
+			}),
+			System: []string{"memory", "utility"},
+		},
+		RestStubFactoryHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes([]string{
+				restStubHeaderPath,
+				"google/cloud/options.h",
+				"google/cloud/version.h",
+			}),
+			System: []string{"memory"},
+		},
+		RestStubFactoryCcIncludes: includeSet{
+			Local: sortedCcIncludes(restStubFactoryHeaderPath, []string{
+				restLoggingHeaderPath,
+				restMetadataHeaderPath,
+				restStubHeaderPath,
+				"google/cloud/common_options.h",
+				"google/cloud/internal/populate_rest_options.h",
+				"google/cloud/rest_options.h",
+				"google/cloud/internal/algorithm.h",
+				"google/cloud/options.h",
+				"google/cloud/log.h",
+				"absl/strings/match.h",
+			}),
+			System: []string{"memory", "utility"},
+		},
+		RestStubHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes(
+				[]string{
+					"google/cloud/internal/rest_client.h",
+					"google/cloud/completion_queue.h",
+					"google/cloud/internal/rest_context.h",
+					"google/cloud/status_or.h",
+					"google/cloud/version.h",
+				},
+				additionalPbHeaders,
+				mixinPbHeaders,
+				[]string{
+					protoHeaderPath,
+					restStubLROHeader,
+				},
+			),
+			System: []string{"memory"},
+		},
+		RestStubCcIncludes: includeSet{
+			Local:  restStubCcLocal,
+			System: []string{"memory", "utility"},
+		},
 		ClientHeaderGuard:                guard(prefix + "_client.h"),
 		ConnectionHeaderGuard:            guard(prefix + "_connection.h"),
 		IdempotencyPolicyHeaderGuard:     guard(prefix + "_connection_idempotency_policy.h"),
@@ -967,6 +1214,61 @@ func messageHasMapField(msg *api.Message) bool {
 		}
 	}
 	return false
+}
+
+func buildLongrunningServiceAnnotation(info *longrunningServiceInfo) *longrunningServiceAnnotation {
+	if info == nil {
+		return nil
+	}
+	var opFields []lroOperationField
+	for _, name := range info.OperationFieldNames {
+		opFields = append(opFields, lroOperationField{
+			Name:        name,
+			IsOperation: name == "operation",
+		})
+	}
+	return &longrunningServiceAnnotation{
+		IsGRPC:                     info.IsGRPC,
+		IsHTTP:                     info.IsHTTP,
+		IncludeHeader:              info.IncludeHeader,
+		ResponseCppType:            info.ResponseCppType,
+		GetOperationRequestType:    info.GetOperationRequestType,
+		CancelOperationRequestType: info.CancelOperationRequestType,
+		OperationFields:            opFields,
+		ClangFormatOffSetFields:    info.ClangFormatOffSetFields,
+		GetOperationPath:           buildLROPathContext(info.GetOperationPathPieces, info.GetOperationVerb),
+		CancelOperationPath:        buildLROPathContext(info.CancelOperationPathPieces, info.CancelOperationVerb),
+	}
+}
+
+func buildLROPathContext(pieces []longrunningPathPiece, verb string) restPathContext {
+	out := make([]restPathPieceAnnotation, len(pieces))
+	for i, p := range pieces {
+		ann := restPathPieceAnnotation{
+			IsFirst: i == 0,
+		}
+		switch p.Kind {
+		case lroPathLiteral:
+			ann.IsLiteral = true
+			ann.Literal = p.Value
+		case lroPathAPIVersion:
+			ann.IsAPIVersion = true
+			ann.Literal = p.Value
+		case lroPathRequestField:
+			ann.IsSingleSegment = true
+			ann.AccessorChain = []string{p.Value}
+		case lroPathMultiSegmentRequestField:
+			ann.IsMultiSegment = true
+			ann.AccessorChain = []string{p.Value}
+		}
+		out[i] = ann
+	}
+	return restPathContext{
+		Pieces:  out,
+		Verb:    verb,
+		HasVerb: verb != "",
+		IsAsync: true,
+	}
 }
 
 func ifStr(cond bool, val string) string {

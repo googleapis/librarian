@@ -17,4 +17,13 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.RestStubFactoryHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.RestStubFactoryHeaderIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+
+std::shared_ptr<{{ .Codec.RestStubClassName }}> CreateDefault{{ .Codec.RestStubClassName }}(
+    Options const& options);
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.RestStubFactoryHeaderGuard }}

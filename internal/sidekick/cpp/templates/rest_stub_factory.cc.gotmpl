@@ -14,3 +14,26 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+{{- include "templates/partials/includes" .Codec.RestStubFactoryCcIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+
+std::shared_ptr<{{ .Codec.RestStubClassName }}>
+CreateDefault{{ .Codec.RestStubClassName }}(Options const& options) {
+  auto opts = internal::PopulateRestOptions(options);
+  std::shared_ptr<{{ .Codec.RestStubClassName }}> stub =
+      std::make_shared<Default{{ .Codec.RestStubClassName }}>(std::move(opts));
+  stub = std::make_shared<{{ .Codec.RestMetadataClassName }}>(std::move(stub));
+  if (internal::Contains(
+      options.get<LoggingComponentsOption>(), "rpc")) {
+    GCP_LOG(INFO) << "Enabled logging for REST rpc calls";
+    stub = std::make_shared<{{ .Codec.RestLoggingClassName }}>(
+        std::move(stub),
+        options.get<RestTracingOptionsOption>(),
+        options.get<LoggingComponentsOption>());
+  }
+  return stub;
+}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}

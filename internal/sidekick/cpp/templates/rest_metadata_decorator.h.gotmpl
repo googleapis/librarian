@@ -17,4 +17,71 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.RestMetadataDecoratorHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.RestMetadataHeaderIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+
+class {{ .Codec.RestMetadataClassName }} : public {{ .Codec.RestStubClassName }} {
+ public:
+  ~{{ .Codec.RestMetadataClassName }}() override = default;
+  explicit {{ .Codec.RestMetadataClassName }}(
+      std::shared_ptr<{{ .Codec.RestStubClassName }}> child,
+      std::string api_client_header = "");
+{{- range .Codec.Methods }}
+{{- if .Codec.IsRestMethod }}
+{{- if .Codec.IsLongrunning }}
+
+  google::cloud::future<StatusOr<{{ .Codec.ResponseCppType }}>> Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue& cq,
+      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request) override;
+
+  StatusOr<{{ .Codec.ResponseCppType }}> {{ .Codec.Name }}(
+      google::cloud::rest_internal::RestContext& rest_context,
+      Options const& options, {{ .Codec.RequestCppType }} const& request) override;
+{{- else }}
+
+  {{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }} {{ .Codec.Name }}(
+      google::cloud::rest_internal::RestContext& rest_context,
+      Options const& options, {{ .Codec.RequestCppType }} const& request) override;
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range .Codec.AsyncMethods }}
+{{- if .Codec.IsRestAsyncMethod }}
+
+  google::cloud::future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}> Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue& cq,
+      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request) override;
+{{- end }}
+{{- end }}
+{{- if .Codec.HasLongrunningMethod }}
+
+  google::cloud::future<StatusOr<{{ .Codec.LongrunningService.ResponseCppType }}>> AsyncGetOperation(
+      google::cloud::CompletionQueue& cq,
+      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.LongrunningService.GetOperationRequestType }} const& request) override;
+
+  google::cloud::future<Status> AsyncCancelOperation(
+      google::cloud::CompletionQueue& cq,
+      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.LongrunningService.CancelOperationRequestType }} const& request) override;
+{{- end }}
+
+ private:
+  void SetMetadata(rest_internal::RestContext& rest_context,
+                   Options const& options,
+                   std::vector<std::string> const& params = {});
+
+  std::shared_ptr<{{ .Codec.RestStubClassName }}> child_;
+  std::string api_client_header_;
+};
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.RestMetadataDecoratorHeaderGuard }}

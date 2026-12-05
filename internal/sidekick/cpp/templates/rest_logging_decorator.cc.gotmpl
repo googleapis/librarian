@@ -14,3 +14,129 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+{{- include "templates/partials/includes" .Codec.RestLoggingCcIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+
+{{ .Codec.RestLoggingClassName }}::{{ .Codec.RestLoggingClassName }}(
+    std::shared_ptr<{{ .Codec.RestStubClassName }}> child,
+    TracingOptions tracing_options,
+    std::set<std::string> components)
+    : child_(std::move(child)), tracing_options_(std::move(tracing_options)),
+      components_(std::move(components)) {}
+{{- range .Codec.Methods }}
+{{- if .Codec.IsRestMethod }}
+{{- if .Codec.IsLongrunning }}
+
+future<StatusOr<{{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.RestLoggingClassName }}::Async{{ .Codec.Name }}(
+      CompletionQueue& cq,
+      std::unique_ptr<rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request) {
+  return google::cloud::internal::LogWrapper(
+      [this](CompletionQueue& cq,
+             std::unique_ptr<rest_internal::RestContext> rest_context,
+             google::cloud::internal::ImmutableOptions options,
+             {{ .Codec.RequestCppType }} const& request) {
+        return child_->Async{{ .Codec.Name }}(
+            cq, std::move(rest_context), std::move(options), request);
+      },
+      cq, std::move(rest_context), std::move(options), request, __func__,
+      tracing_options_);
+}
+
+StatusOr<{{ .Codec.ResponseCppType }}>
+{{ .Codec.Service.RestLoggingClassName }}::{{ .Codec.Name }}(
+    rest_internal::RestContext& rest_context,
+    Options const& options,
+    {{ .Codec.RequestCppType }} const& request) {
+  return google::cloud::internal::LogWrapper(
+      [this](rest_internal::RestContext& rest_context,
+             Options const& options,
+             {{ .Codec.RequestCppType }} const& request) {
+        return child_->{{ .Codec.Name }}(rest_context, options, request);
+      },
+      rest_context, options, request, __func__, tracing_options_);
+}
+{{- else }}
+
+{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}
+{{ .Codec.Service.RestLoggingClassName }}::{{ .Codec.Name }}(
+    rest_internal::RestContext& rest_context,
+    Options const& options,
+    {{ .Codec.RequestCppType }} const& request) {
+  return google::cloud::internal::LogWrapper(
+      [this](rest_internal::RestContext& rest_context,
+             Options const& options,
+             {{ .Codec.RequestCppType }} const& request) {
+        return child_->{{ .Codec.Name }}(rest_context, options, request);
+      },
+      rest_context, options, request, __func__, tracing_options_);
+}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range .Codec.AsyncMethods }}
+{{- if .Codec.IsRestAsyncMethod }}
+
+future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}>
+{{ .Codec.Service.RestLoggingClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue& cq,
+    std::unique_ptr<rest_internal::RestContext> rest_context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.RequestCppType }} const& request) {
+  return google::cloud::internal::LogWrapper(
+      [this](CompletionQueue& cq,
+             std::unique_ptr<rest_internal::RestContext> rest_context,
+             google::cloud::internal::ImmutableOptions options,
+             {{ .Codec.RequestCppType }} const& request) {
+        return child_->Async{{ .Codec.Name }}(
+            cq, std::move(rest_context), std::move(options), request);
+      },
+      cq, std::move(rest_context), std::move(options), request, __func__,
+      tracing_options_);
+}
+{{- end }}
+{{- end }}
+{{- if .Codec.HasLongrunningMethod }}
+
+future<StatusOr<{{ .Codec.LongrunningService.ResponseCppType }}>>
+{{ .Codec.RestLoggingClassName }}::AsyncGetOperation(
+    google::cloud::CompletionQueue& cq,
+    std::unique_ptr<rest_internal::RestContext> rest_context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.LongrunningService.GetOperationRequestType }} const& request) {
+  return google::cloud::internal::LogWrapper(
+      [this](CompletionQueue& cq,
+             std::unique_ptr<rest_internal::RestContext> rest_context,
+             google::cloud::internal::ImmutableOptions options,
+             {{ .Codec.LongrunningService.GetOperationRequestType }} const& request) {
+        return child_->AsyncGetOperation(
+            cq, std::move(rest_context), std::move(options), request);
+      },
+      cq, std::move(rest_context), std::move(options), request, __func__,
+      tracing_options_);
+}
+
+future<Status>
+{{ .Codec.RestLoggingClassName }}::AsyncCancelOperation(
+    google::cloud::CompletionQueue& cq,
+    std::unique_ptr<rest_internal::RestContext> rest_context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.LongrunningService.CancelOperationRequestType }} const& request) {
+  return google::cloud::internal::LogWrapper(
+      [this](CompletionQueue& cq,
+             std::unique_ptr<rest_internal::RestContext> rest_context,
+             google::cloud::internal::ImmutableOptions options,
+             {{ .Codec.LongrunningService.CancelOperationRequestType }} const& request) {
+        return child_->AsyncCancelOperation(
+            cq, std::move(rest_context), std::move(options), request);
+      },
+      cq, std::move(rest_context), std::move(options), request, __func__,
+      tracing_options_);
+}
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}

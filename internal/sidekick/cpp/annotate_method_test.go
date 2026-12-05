@@ -66,6 +66,18 @@ func TestAnnotateMethod(t *testing.T) {
 					{IsFirst: true, EncodedFieldPath: "name", AccessorChain: []string{"name"}},
 				},
 				HasImplicitRouting: true,
+				HasHTTP:            true,
+				IsRestMethod:       true,
+				IsRestAsyncMethod:  true,
+				RestHTTPVerb:       "Get",
+				RestPathPieces: []restPathPieceAnnotation{
+					{IsFirst: true, IsAPIVersion: true, Literal: "v1"},
+					{IsMultiSegment: true, AccessorChain: []string{"name"}},
+				},
+				RestQueryParams: []restQueryParamAnnotation{
+					{Name: "request_id", IsString: true},
+				},
+				HasRestQueryParams: true,
 			},
 		},
 		{
@@ -98,6 +110,15 @@ func TestAnnotateMethod(t *testing.T) {
 					{IsFirst: true, EncodedFieldPath: "parent", AccessorChain: []string{"parent"}},
 				},
 				HasImplicitRouting: true,
+				HasHTTP:            true,
+				IsRestMethod:       true,
+				IsRestAsyncMethod:  true,
+				RestHTTPVerb:       "Post",
+				RestPathPieces: []restPathPieceAnnotation{
+					{IsFirst: true, IsAPIVersion: true, Literal: "v1"},
+					{IsMultiSegment: true, AccessorChain: []string{"parent"}},
+					{IsLiteral: true, Literal: "secrets"},
+				},
 			},
 		},
 		{

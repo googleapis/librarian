@@ -49,6 +49,32 @@ type metadataCallContext struct {
 	OptionsIsPtr bool
 }
 
+type restPathPieceAnnotation struct {
+	IsFirst         bool
+	IsLiteral       bool
+	IsAPIVersion    bool
+	IsSingleSegment bool
+	IsMultiSegment  bool
+	Literal         string
+	AccessorChain   []string
+}
+
+type restPathContext struct {
+	Pieces  []restPathPieceAnnotation
+	Verb    string
+	HasVerb bool
+	IsAsync bool
+}
+
+type restQueryParamAnnotation struct {
+	Name          string
+	IsString      bool
+	IsBool        bool
+	IsNumeric     bool
+	CheckPresence bool
+	IsWrapper     bool
+}
+
 type clientMethodCommentContext struct {
 	Method            *methodAnnotations
 	Comments          methodComments
@@ -114,10 +140,38 @@ type methodAnnotations struct {
 	ExplicitRoutingCount         int
 	ImplicitRouting              []implicitRoutingParam
 	HasImplicitRouting           bool
+	HasHTTP                      bool
+	IsRestMethod                 bool
+	IsRestAsyncMethod            bool
+	RestHTTPVerb                 string
+	RequestResourceField         string
+	RestPathPieces               []restPathPieceAnnotation
+	RestPathVerb                 string
+	HasRestPathVerb              bool
+	RestQueryParams              []restQueryParamAnnotation
+	HasRestQueryParams           bool
 	Deprecated                   bool
 	Signatures                   []methodSignatureAnnotation
 	UsesDeprecatedSignatureField bool
 	ProtobufRequestComments      methodComments
+}
+
+func (m *methodAnnotations) RestPathSync() restPathContext {
+	return restPathContext{
+		Pieces:  m.RestPathPieces,
+		Verb:    m.RestPathVerb,
+		HasVerb: m.HasRestPathVerb,
+		IsAsync: false,
+	}
+}
+
+func (m *methodAnnotations) RestPathAsync() restPathContext {
+	return restPathContext{
+		Pieces:  m.RestPathPieces,
+		Verb:    m.RestPathVerb,
+		HasVerb: m.HasRestPathVerb,
+		IsAsync: true,
+	}
 }
 
 func (m *methodAnnotations) MetadataPtrRef() metadataCallContext {
@@ -194,6 +248,23 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 	}
 	explicitGroups := buildRoutingGroupAnnotations(rawExplicit, reqType)
 
+	httpInfo, err := parseHTTPExtension(m.RawHTTP(), m.InputType())
+	if err != nil {
+		return err
+	}
+	var restHTTPVerb string
+	var requestResourceField string
+	var restPathPieces []restPathPieceAnnotation
+	var restPathVerb string
+	var restQueryParams []restQueryParamAnnotation
+	if httpInfo != nil {
+		restHTTPVerb = httpInfo.Verb
+		requestResourceField = determineRequestResource(m.InputType(), httpInfo.Body)
+		restPathPieces = buildRestPathPieceAnnotations(httpInfo.RestPathPieces)
+		restPathVerb = httpInfo.RestPathVerb
+		restQueryParams = buildRestQueryParamAnnotations(determineQueryParameters(m, httpInfo))
+	}
+
 	rawImplicit, err := extractImplicitRouting(m)
 	if err != nil {
 		return err
@@ -210,6 +281,7 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		}
 	}
 
+	hasHTTP := httpInfo != nil
 	mAnn := &methodAnnotations{
 		Service:                     sAnn,
 		Name:                        m.Name(),
@@ -243,6 +315,16 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		ExplicitRoutingCount:        len(explicitGroups),
 		ImplicitRouting:             implicitParams,
 		HasImplicitRouting:          len(implicitParams) > 0,
+		HasHTTP:                     hasHTTP,
+		IsRestMethod:                !streaming && hasHTTP,
+		IsRestAsyncMethod:           !streaming && lroInfo == nil && hasHTTP,
+		RestHTTPVerb:                restHTTPVerb,
+		RequestResourceField:        requestResourceField,
+		RestPathPieces:              restPathPieces,
+		RestPathVerb:                restPathVerb,
+		HasRestPathVerb:             restPathVerb != "",
+		RestQueryParams:             restQueryParams,
+		HasRestQueryParams:          len(restQueryParams) > 0,
 		Deprecated:                  m.Deprecated(),
 		ProtobufRequestComments: formatMethodComments(
 			m,
@@ -358,6 +440,50 @@ func buildSignatureParam(field *api.Field) methodSignatureParam {
 		p.CppType = cppTypeToString(field)
 	}
 	return p
+}
+
+func buildRestPathPieceAnnotations(pieces []restPathPiece) []restPathPieceAnnotation {
+	if len(pieces) == 0 {
+		return nil
+	}
+	out := make([]restPathPieceAnnotation, len(pieces))
+	for i, p := range pieces {
+		ann := restPathPieceAnnotation{
+			IsFirst:       i == 0,
+			Literal:       p.Literal,
+			AccessorChain: p.AccessorChain,
+		}
+		switch p.Kind {
+		case restPathLiteral:
+			ann.IsLiteral = true
+		case restPathAPIVersion:
+			ann.IsAPIVersion = true
+		case restPathSingleSegmentVar:
+			ann.IsSingleSegment = true
+		case restPathMultiSegmentVar:
+			ann.IsMultiSegment = true
+		}
+		out[i] = ann
+	}
+	return out
+}
+
+func buildRestQueryParamAnnotations(params []queryParameter) []restQueryParamAnnotation {
+	if len(params) == 0 {
+		return nil
+	}
+	out := make([]restQueryParamAnnotation, len(params))
+	for i, p := range params {
+		out[i] = restQueryParamAnnotation{
+			Name:          p.Name,
+			IsString:      p.Kind == queryParamString,
+			IsBool:        p.Kind == queryParamBool,
+			IsNumeric:     p.Kind == queryParamNumeric,
+			CheckPresence: p.CheckPresence,
+			IsWrapper:     p.IsWrapper,
+		}
+	}
+	return out
 }
 
 func buildRoutingGroupAnnotations(groups []routingGroup, reqType string) []routingGroupAnnotation {

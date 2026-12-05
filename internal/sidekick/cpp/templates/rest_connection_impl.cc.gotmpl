@@ -14,3 +14,251 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+{{- include "templates/partials/includes" .Codec.RestConnectionImplCcIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+
+{{ .Codec.RestConnectionImplClassName }}::{{ .Codec.RestConnectionImplClassName }}(
+    std::unique_ptr<google::cloud::BackgroundThreads> background,
+    std::shared_ptr<{{ .Codec.Namespaces.Internal }}::{{ .Codec.RestStubClassName }}> stub,
+    Options options)
+  : background_(std::move(background)), stub_(std::move(stub)),
+    options_(internal::MergeOptions(
+        std::move(options),
+        {{ .Codec.ConnectionClassName }}::options())) {}
+{{- range .Codec.Methods }}
+{{- if .Codec.IsRestMethod }}
+{{- if .Codec.IsPaginated }}
+
+StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
+{{ .Codec.Service.RestConnectionImplClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} request) {
+  request.clear_page_token();
+  auto current = google::cloud::internal::SaveCurrentOptions();
+  auto idempotency = idempotency_policy(*current)->{{ .Codec.Name }}(request);
+  char const* function_name = __func__;
+  return google::cloud::internal::MakePaginationRange<StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>>(
+      current, std::move(request),
+      [idempotency, function_name, stub = stub_,
+       retry = std::shared_ptr<{{ .Codec.Service.Namespaces.Public }}::{{ .Codec.Service.RetryPolicyName }}>(retry_policy(*current)),
+       backoff = std::shared_ptr<BackoffPolicy>(backoff_policy(*current))](
+          Options const& options, {{ .Codec.RequestCppType }} const& r) {
+        return google::cloud::rest_internal::RestRetryLoop(
+            retry->clone(), backoff->clone(), idempotency,
+            [stub](rest_internal::RestContext& rest_context,
+                   Options const& options,
+                   {{ .Codec.RequestCppType }} const& request) {
+              return stub->{{ .Codec.Name }}(rest_context, options, request);
+            },
+            options, r, function_name);
+      },
+      []({{ .Codec.ResponseCppType }} r) {
+        std::vector<{{ .Codec.Pagination.RangeOutputCppType }}> result(r.{{ .Codec.Pagination.FieldName }}().size());
+        auto& messages = *r.mutable_{{ .Codec.Pagination.FieldName }}();
+        std::move(messages.begin(), messages.end(), result.begin());
+        return result;
+      });
+}
+{{- else if .Codec.IsLongrunning }}
+
+{{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}
+{{ .Codec.Service.RestConnectionImplClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) {
+  auto current = google::cloud::internal::SaveCurrentOptions();
+{{- if .Codec.Longrunning.IsGRPC }}
+  return rest_internal::AsyncRestLongRunningOperation<{{ .Codec.Longrunning.DeducedResponseCppType }}>(
+{{- else }}
+  return rest_internal::AsyncRestLongRunningOperation<
+    {{ .Codec.Longrunning.DeducedResponseCppType }},
+    {{ .Codec.Service.LongrunningService.ResponseCppType }},
+    {{ .Codec.Service.LongrunningService.GetOperationRequestType }},
+    {{ .Codec.Service.LongrunningService.CancelOperationRequestType }}>(
+{{- end }}
+    background_->cq(), current, request,
+    [stub = stub_](CompletionQueue& cq,
+                   std::unique_ptr<rest_internal::RestContext> context,
+                   google::cloud::internal::ImmutableOptions options, {{ .Codec.RequestCppType }} const& request) {
+      return stub->Async{{ .Codec.Name }}(
+          cq, std::move(context), std::move(options), request);
+    },
+    [stub = stub_](CompletionQueue& cq,
+                   std::unique_ptr<rest_internal::RestContext> context,
+                   google::cloud::internal::ImmutableOptions options,
+                   {{ .Codec.Service.LongrunningService.GetOperationRequestType }} const& request) {
+      return stub->AsyncGetOperation(
+          cq, std::move(context), std::move(options), request);
+    },
+    [stub = stub_](CompletionQueue& cq,
+                   std::unique_ptr<rest_internal::RestContext> context,
+                   google::cloud::internal::ImmutableOptions options,
+                   {{ .Codec.Service.LongrunningService.CancelOperationRequestType }} const& request) {
+      return stub->AsyncCancelOperation(
+          cq, std::move(context), std::move(options), request);
+    },
+{{- if .Codec.Longrunning.IsGRPC }}
+    &google::cloud::internal::{{ if .Codec.Longrunning.MetadataUsedAsResponse }}ExtractLongRunningResultMetadata{{ else }}ExtractLongRunningResultResponse{{ end }}<{{ .Codec.Longrunning.DeducedResponseCppType }}>,
+    retry_policy(*current), backoff_policy(*current),
+    idempotency_policy(*current)->{{ .Codec.Name }}(request),
+    polling_policy(*current), __func__){{ if .Codec.IsResponseEmpty }}
+    .then([](future<StatusOr<google::protobuf::Empty>> f) {
+      return f.get().status();
+    }){{ end }};
+{{- else }}
+    [](StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}> op, std::string const&) {
+        return op;
+    },
+    retry_policy(*current), backoff_policy(*current),
+    idempotency_policy(*current)->{{ .Codec.Name }}(request),
+    polling_policy(*current), __func__,
+    []({{ .Codec.Longrunning.DeducedResponseCppType }} const& op) {
+        return op.status() == "DONE";
+    },
+    [request](std::string const& op, {{ .Codec.Service.LongrunningService.GetOperationRequestType }}& r) {
+{{- if .Codec.Service.LongrunningService.ClangFormatOffSetFields }}
+      // clang-format off
+      r.set_operation(op);
+      // clang-format on
+{{- else }}
+{{- range .Codec.Service.LongrunningService.OperationFields }}
+      r.set_{{ .Name }}({{ if .IsOperation }}op{{ else }}request.{{ .Name }}(){{ end }});
+{{- end }}
+{{- end }}
+    },
+    [request](std::string const& op, {{ .Codec.Service.LongrunningService.CancelOperationRequestType }}& r) {
+{{- if .Codec.Service.LongrunningService.ClangFormatOffSetFields }}
+      // clang-format off
+      r.set_operation(op);
+      // clang-format on
+{{- else }}
+{{- range .Codec.Service.LongrunningService.OperationFields }}
+      r.set_{{ .Name }}({{ if .IsOperation }}op{{ else }}request.{{ .Name }}(){{ end }});
+{{- end }}
+{{- end }}
+    }){{ if .Codec.IsResponseEmpty }}
+    .then([](future<StatusOr<google::protobuf::Empty>> f) {
+      return f.get().status();
+    }){{ end }};
+{{- end }}
+
+}
+
+StatusOr<{{ .Codec.Longrunning.OperationCppType }}>
+{{ .Codec.Service.RestConnectionImplClassName }}::{{ .Codec.Name }}(NoAwaitTag, {{ .Codec.RequestCppType }} const& request) {
+  auto current = google::cloud::internal::SaveCurrentOptions();
+  return google::cloud::rest_internal::RestRetryLoop(
+      retry_policy(*current), backoff_policy(*current),
+      idempotency_policy(*current)->{{ .Codec.Name }}(request),
+      [this](rest_internal::RestContext& rest_context,
+             Options const& options, {{ .Codec.RequestCppType }} const& request) {
+        return stub_->{{ .Codec.Name }}(rest_context, options, request);
+      },
+      *current, request, __func__);
+}
+
+{{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}
+{{ .Codec.Service.RestConnectionImplClassName }}::{{ .Codec.Name }}(
+    {{ .Codec.Longrunning.OperationCppType }} const& operation) {
+  auto current = google::cloud::internal::SaveCurrentOptions();
+{{- if .Codec.Longrunning.IsGRPC }}
+  if (!operation.metadata().Is<typename {{ .Codec.Longrunning.MetadataCppType }}>()) {
+    return make_ready_{{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}(
+        internal::InvalidArgumentError("operation does not correspond to {{ .Codec.Name }}",
+                                       GCP_ERROR_INFO().WithMetadata("operation", operation.metadata().DebugString())));
+  }
+  return rest_internal::AsyncRestAwaitLongRunningOperation<{{ .Codec.Longrunning.DeducedResponseCppType }}>(
+{{- else }}
+  return rest_internal::AsyncRestAwaitLongRunningOperation<
+    {{ .Codec.Longrunning.DeducedResponseCppType }},
+    {{ .Codec.Service.LongrunningService.ResponseCppType }},
+    {{ .Codec.Service.LongrunningService.GetOperationRequestType }},
+    {{ .Codec.Service.LongrunningService.CancelOperationRequestType }}>(
+{{- end }}
+    background_->cq(), current, operation,
+    [stub = stub_](CompletionQueue& cq,
+                   std::unique_ptr<rest_internal::RestContext> context,
+                   google::cloud::internal::ImmutableOptions options,
+                   {{ .Codec.Service.LongrunningService.GetOperationRequestType }} const& request) {
+      return stub->AsyncGetOperation(
+          cq, std::move(context), std::move(options), request);
+    },
+    [stub = stub_](CompletionQueue& cq,
+                   std::unique_ptr<rest_internal::RestContext> context,
+                   google::cloud::internal::ImmutableOptions options,
+                   {{ .Codec.Service.LongrunningService.CancelOperationRequestType }} const& request) {
+      return stub->AsyncCancelOperation(
+          cq, std::move(context), std::move(options), request);
+    },
+{{- if .Codec.Longrunning.IsGRPC }}
+    &google::cloud::internal::{{ if .Codec.Longrunning.MetadataUsedAsResponse }}ExtractLongRunningResultMetadata{{ else }}ExtractLongRunningResultResponse{{ end }}<{{ .Codec.Longrunning.DeducedResponseCppType }}>,
+    polling_policy(*current), __func__){{ if .Codec.IsResponseEmpty }}
+    .then([](future<StatusOr<google::protobuf::Empty>> f) {
+      return f.get().status();
+    }){{ end }};
+{{- else }}
+    [](StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}> op, std::string const&) {
+        return op;
+    },
+    polling_policy(*current), __func__,
+    []({{ .Codec.Longrunning.DeducedResponseCppType }} const& op) {
+        return op.status() == "DONE";
+    },
+    [operation](std::string const&, {{ .Codec.Service.LongrunningService.GetOperationRequestType }}& r) {
+        auto info = google::cloud::rest_internal::ParseComputeOperationInfo(operation.self_link());
+{{ "\n" }}
+{{- range .Codec.Service.LongrunningService.OperationFields }}
+      r.set_{{ .Name }}(info.{{ .Name }});
+{{- end }}
+    },
+    [operation](std::string const&, {{ .Codec.Service.LongrunningService.CancelOperationRequestType }}& r) {
+        auto info = google::cloud::rest_internal::ParseComputeOperationInfo(operation.self_link());
+{{ "\n" }}
+{{- range .Codec.Service.LongrunningService.OperationFields }}
+      r.set_{{ .Name }}(info.{{ .Name }});
+{{- end }}
+    }){{ if .Codec.IsResponseEmpty }}
+    .then([](future<StatusOr<google::protobuf::Empty>> f) {
+      return f.get().status();
+    }){{ end }};
+{{- end }}
+
+}
+{{- else }}
+
+{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}
+{{ .Codec.Service.RestConnectionImplClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) {
+  auto current = google::cloud::internal::SaveCurrentOptions();
+  return google::cloud::rest_internal::RestRetryLoop(
+      retry_policy(*current), backoff_policy(*current),
+      idempotency_policy(*current)->{{ .Codec.Name }}(request),
+      [this](rest_internal::RestContext& rest_context,
+             Options const& options, {{ .Codec.RequestCppType }} const& request) {
+        return stub_->{{ .Codec.Name }}(rest_context, options, request);
+      },
+      *current, request, __func__);
+}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range .Codec.AsyncMethods }}
+{{- if .Codec.IsRestAsyncMethod }}
+
+future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}>
+{{ .Codec.Service.RestConnectionImplClassName }}::Async{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) {
+  auto current = google::cloud::internal::SaveCurrentOptions();
+  auto retry = retry_policy(*current);
+  auto backoff = backoff_policy(*current);
+  auto const idempotent = idempotency_policy(*current)->{{ .Codec.Name }}(request);
+  return rest_internal::AsyncRestRetryLoop(
+      std::move(retry), std::move(backoff), idempotent, background_->cq(),
+      [stub = stub_](CompletionQueue& cq,
+                     std::unique_ptr<rest_internal::RestContext> context,
+                     google::cloud::internal::ImmutableOptions options,
+                     {{ .Codec.RequestCppType }} const& request) {
+        return stub->Async{{ .Codec.Name }}(
+            cq, std::move(context), std::move(options), request);
+      },
+      std::move(current), request, __func__);
+}
+{{- end }}
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}

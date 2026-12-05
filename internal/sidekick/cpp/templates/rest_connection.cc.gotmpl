@@ -14,3 +14,33 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+{{- include "templates/partials/includes" .Codec.RestConnectionCcIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
+
+std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassName }}Rest(
+    {{ if .Codec.IsExperimental }}ExperimentalTag, {{ end }}{{ if .Codec.HasLocationEndpointParam }}std::string const& location, {{ end }}Options options) {
+  internal::CheckExpectedOptions<CommonOptionList, RestOptionList,
+      UnifiedCredentialsOptionList, rest_internal::TargetApiVersionOption,
+      {{ .Codec.Name }}PolicyOptionList>(options, __func__);
+  options = {{ .Codec.Namespaces.Internal }}::{{ .Codec.Name }}DefaultOptions(
+      {{ if .Codec.HasLocationEndpointParam }}location, {{ end }}std::move(options));
+  auto background = std::make_unique<
+      rest_internal::AutomaticallyCreatedRestBackgroundThreads>();
+  auto stub = {{ .Codec.Namespaces.Internal }}::CreateDefault{{ .Codec.RestStubClassName }}(
+      options);
+  return {{ .Codec.Namespaces.Internal }}::Make{{ .Codec.TracingConnectionClassName }}(
+      std::make_shared<
+          {{ .Codec.Namespaces.Internal }}::{{ .Codec.RestConnectionImplClassName }}>(
+          std::move(background), std::move(stub), std::move(options)));
+}
+{{- if .Codec.HasLocationCompatOrOptional }}
+
+std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassName }}Rest(
+    Options options) {
+  return Make{{ .Codec.ConnectionClassName }}Rest(std::string{}, std::move(options));
+}
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Public }}
