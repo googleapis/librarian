@@ -241,6 +241,35 @@ func TestGenerate_Content(t *testing.T) {
 			want: wantLicense2021 + "\n" +
 				"#ifndef GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_MOCKS_MOCK_SECRET_MANAGER_CONNECTION_H\n" +
 				"#define GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_MOCKS_MOCK_SECRET_MANAGER_CONNECTION_H\n\n" +
+				"#include \"google/cloud/secretmanager/v1/secret_manager_connection.h\"\n" +
+				"#include <gmock/gmock.h>\n\n" +
+				"namespace google {\n" +
+				"namespace cloud {\n" +
+				"namespace secretmanager_v1_mocks {\n" +
+				"GOOGLE_CLOUD_CPP_INLINE_NAMESPACE_BEGIN\n\n" +
+				"/**\n" +
+				" * A class to mock `SecretManagerServiceConnection`.\n" +
+				" *\n" +
+				" * Application developers may want to test their code with simulated responses,\n" +
+				" * including errors, from an object of type `SecretManagerServiceClient`. To do so,\n" +
+				" * construct an object of type `SecretManagerServiceClient` with an instance of this\n" +
+				" * class. Then use the Google Test framework functions to program the behavior\n" +
+				" * of this mock.\n" +
+				" *\n" +
+				" * @see [This example][bq-mock] for how to test your application with GoogleTest.\n" +
+				" * While the example showcases types from the BigQuery library, the underlying\n" +
+				" * principles apply for any pair of `*Client` and `*Connection`.\n" +
+				" *\n" +
+				" * [bq-mock]: @cloud_cpp_docs_link{bigquery,bigquery-read-mock}\n" +
+				" */\n" +
+				"class MockSecretManagerServiceConnection : public secretmanager_v1::SecretManagerServiceConnection {\n" +
+				" public:\n" +
+				"  MOCK_METHOD(Options, options, (), (override));\n" +
+				"};\n\n" +
+				"GOOGLE_CLOUD_CPP_INLINE_NAMESPACE_END\n" +
+				"}  // namespace secretmanager_v1_mocks\n" +
+				"}  // namespace cloud\n" +
+				"}  // namespace google\n\n" +
 				"#endif  // GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_MOCKS_MOCK_SECRET_MANAGER_CONNECTION_H\n",
 		},
 	} {

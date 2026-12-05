@@ -17,4 +17,35 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.TracingConnectionHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.TracingConnectionHeaderIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+class {{ .Codec.TracingConnectionClassName }}
+    : public {{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }} {
+ public:
+  ~{{ .Codec.TracingConnectionClassName }}() override = default;
+
+  explicit {{ .Codec.TracingConnectionClassName }}(
+    std::shared_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }}> child);
+
+  Options options() override { return child_->options(); }
+  {{- include "templates/partials/connection_override_decls" .Codec }}
+
+ private:
+  std::shared_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }}> child_;
+};
+
+/**
+ * Conditionally applies the tracing decorator to the given connection.
+ *
+ * The connection is only decorated if tracing is enabled (as determined by the
+ * connection's options).
+ */
+std::shared_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }}>
+Make{{ .Codec.TracingConnectionClassName }}(
+    std::shared_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }}> conn);
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.TracingConnectionHeaderGuard }}

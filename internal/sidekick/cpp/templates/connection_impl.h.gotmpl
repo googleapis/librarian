@@ -17,4 +17,46 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.ConnectionImplHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.ConnectionImplHeaderIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- range .Codec.Methods }}
+{{- if .Codec.IsStreamingRead }}
+{{- "\n" }}
+void {{ .Codec.Service.Name }}{{ .Codec.Name }}StreamingUpdater(
+    {{ .Codec.ResponseCppType }} const& response,
+    {{ .Codec.RequestCppType }}& request);
+{{- end }}
+{{- end }}
+{{- "\n" }}
+class {{ .Codec.ConnectionClassName }}Impl
+    : public {{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }} {
+ public:
+  ~{{ .Codec.ConnectionClassName }}Impl() override = default;
+
+  {{ .Codec.ConnectionClassName }}Impl(
+    std::unique_ptr<google::cloud::BackgroundThreads> background,
+    std::shared_ptr<{{ .Codec.Namespaces.Internal }}::{{ .Codec.StubClassName }}> stub,
+    Options options);
+
+  Options options() override { return options_; }
+  {{- include "templates/partials/connection_override_decls" .Codec }}
+{{- range .Codec.BespokeMethods }}
+{{- "\n" }}
+{{ .ReturnType }} {{ .Name }}{{ .HeaderParams }} override;
+{{- end }}
+
+ private:
+  std::unique_ptr<google::cloud::BackgroundThreads> background_;
+  std::shared_ptr<{{ .Codec.Namespaces.Internal }}::{{ .Codec.StubClassName }}> stub_;
+  Options options_;
+{{- if .Codec.HasRequestID }}
+  std::shared_ptr<google::cloud::internal::InvocationIdGenerator>
+      invocation_id_generator_ =
+          std::make_shared<google::cloud::internal::InvocationIdGenerator>();
+{{- end }}
+};
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.ConnectionImplHeaderGuard }}

@@ -63,6 +63,8 @@ type methodAnnotations struct {
 	Pagination           *paginationInfo
 	IsLongrunning        bool
 	Longrunning          *longrunningMethodInfo
+	IsPlainUnary         bool
+	IsAsyncImplMethod    bool
 	Idempotency          string
 	IsSetIamPolicy       bool
 	RequestIDFieldName   string
@@ -107,6 +109,8 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 	}
 	reqIDField := requestIDFieldName(m)
 	streaming := isStreaming(m)
+	streamingRead := isStreamingRead(m)
+	streamingWrite := isStreamingWrite(m)
 	bidir := isBidirStreaming(m)
 	isSetIam := m.InputType() != nil && m.OutputType() != nil &&
 		protoFullName(m.InputType().ID()) == "google.iam.v1.SetIamPolicyRequest" &&
@@ -149,14 +153,16 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		IsResponseEmpty:      isResponseTypeEmpty(m),
 		IsStreaming:          streaming,
 		IsNonStreaming:       !streaming,
-		IsStreamingRead:      isStreamingRead(m),
-		IsStreamingWrite:     isStreamingWrite(m),
+		IsStreamingRead:      streamingRead,
+		IsStreamingWrite:     streamingWrite,
 		IsBidirStreaming:     bidir,
 		IsAlwaysAsync:        bidir || lroInfo != nil,
 		IsPaginated:          pageInfo != nil,
 		Pagination:           pageInfo,
 		IsLongrunning:        lroInfo != nil,
 		Longrunning:          lroInfo,
+		IsPlainUnary:         !streaming && lroInfo == nil && pageInfo == nil,
+		IsAsyncImplMethod:    !streamingRead && !streamingWrite,
 		Idempotency:          idem,
 		IsSetIamPolicy:       isSetIam,
 		RequestIDFieldName:   reqIDField,

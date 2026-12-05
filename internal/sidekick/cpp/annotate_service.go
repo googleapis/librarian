@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
@@ -39,6 +40,15 @@ type licenseAnnotations struct {
 type includeSet struct {
 	Local  []string
 	System []string
+}
+
+type bespokeMethodAnnotation struct {
+	ConnectionClassName string
+	Name                string
+	ReturnType          string
+	HeaderParams        string
+	CcParams            string
+	ReturnIsFuture      bool
 }
 
 type serviceAnnotations struct {
@@ -66,6 +76,8 @@ type serviceAnnotations struct {
 	TracingStubClassName             string
 	RoundRobinClassName              string
 	ConnectionHeaderPath             string
+	ConnectionImplHeaderPath         string
+	TracingConnectionHeaderPath      string
 	IdempotencyPolicyHeaderPath      string
 	OptionDefaultsHeaderPath         string
 	OptionsHeaderPath                string
@@ -92,9 +104,17 @@ type serviceAnnotations struct {
 	IsLocationDependent              bool
 	IsLocationDependentCompat        bool
 	IsLocationOptionallyDependent    bool
+	HasLocationCompatOrOptional      bool
+	IsExperimental                   bool
+	OmitStreamingUpdater             bool
+	GenerateGrpcTransport            bool
 	DisableOpenTelemetryTracing      bool
+	HasRetryableStatusCodes          bool
 	RetryableStatusCodes             []string
 	HasLongrunningMethod             bool
+	HasGRPCLongrunningMethod         bool
+	HasPaginatedMethod               bool
+	HasRequestID                     bool
 	HasAsyncMethod                   bool
 	HasStreamingReadMethod           bool
 	HasStreamingWriteMethod          bool
@@ -107,12 +127,20 @@ type serviceAnnotations struct {
 	Methods                          []*api.Method
 	MixinMethods                     []*api.Method
 	AsyncMethods                     []*api.Method
+	BespokeMethods                   []bespokeMethodAnnotation
 	OptionsIncludes                  includeSet
 	OptionDefaultsHeaderIncludes     includeSet
 	OptionDefaultsCcIncludes         includeSet
 	RetryTraitsIncludes              includeSet
 	IdempotencyPolicyHeaderIncludes  includeSet
 	IdempotencyPolicyCcIncludes      includeSet
+	ConnectionHeaderIncludes         includeSet
+	ConnectionCcIncludes             includeSet
+	ConnectionImplHeaderIncludes     includeSet
+	ConnectionImplCcIncludes         includeSet
+	TracingConnectionHeaderIncludes  includeSet
+	TracingConnectionCcIncludes      includeSet
+	MockConnectionHeaderIncludes     includeSet
 	StubHeaderIncludes               includeSet
 	StubCcIncludes                   includeSet
 	StubFactoryHeaderIncludes        includeSet
@@ -183,6 +211,11 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	methods := slices.Concat(nativeMethods, mixinMethods)
 	asyncMethods := activeAsyncMethods(s, c.GenAsyncRPCs)
 	hasLongrunning := slices.ContainsFunc(methods, isLongrunningOperation)
+	hasGRPCLongrunning := slices.ContainsFunc(methods, isGRPCLongrunningOperation)
+	hasPaginated := slices.ContainsFunc(methods, isPaginated)
+	hasRequestID := slices.ContainsFunc(s.Methods(), func(m *api.Method) bool {
+		return requestIDFieldName(m) != ""
+	})
 	hasAsync := len(asyncMethods) > 0 || hasLongrunning
 	hasStreamingRead := slices.ContainsFunc(methods, isStreamingRead)
 	hasStreamingWrite := slices.ContainsFunc(methods, isStreamingWrite)
@@ -209,6 +242,8 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	}
 
 	connectionHeaderPath := fullPath(prefix + "_connection.h")
+	connectionImplHeaderPath := fullPath(path.Join("internal", prefix+"_connection_impl.h"))
+	tracingConnectionHeaderPath := fullPath(path.Join("internal", prefix+"_tracing_connection.h"))
 	idempotencyHeaderPath := fullPath(prefix + "_connection_idempotency_policy.h")
 	optionDefaultsHeaderPath := fullPath(path.Join("internal", prefix+"_option_defaults.h"))
 	optionsHeaderPath := fullPath(prefix + "_options.h")
@@ -313,6 +348,10 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	}
 
 	lroGrpcHeaderGroup := []string{ifStr(hasLongrunning, "google/longrunning/operations.grpc.pb.h")}
+	connectionHeaderSys := []string{"memory"}
+	if c.GenerateGrpcTransport && hasLocationParam {
+		connectionHeaderSys = []string{"memory", "string"}
+	}
 	tracingStubHeaderSys := []string{"memory"}
 	tracingStubCcSys := []string{"memory", "utility"}
 	if c.ExperimentalOperationContext {
@@ -353,6 +392,8 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		TracingStubClassName:             effectiveName + "TracingStub",
 		RoundRobinClassName:              effectiveName + "RoundRobin",
 		ConnectionHeaderPath:             connectionHeaderPath,
+		ConnectionImplHeaderPath:         connectionImplHeaderPath,
+		TracingConnectionHeaderPath:      tracingConnectionHeaderPath,
 		IdempotencyPolicyHeaderPath:      idempotencyHeaderPath,
 		OptionDefaultsHeaderPath:         optionDefaultsHeaderPath,
 		OptionsHeaderPath:                optionsHeaderPath,
@@ -379,9 +420,17 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		IsLocationDependent:              isLocationDep,
 		IsLocationDependentCompat:        isLocationDepCompat,
 		IsLocationOptionallyDependent:    isLocationOptDep,
+		HasLocationCompatOrOptional:      isLocationDepCompat || isLocationOptDep,
+		IsExperimental:                   c.Experimental,
+		OmitStreamingUpdater:             c.OmitStreamingUpdater,
+		GenerateGrpcTransport:            c.GenerateGrpcTransport,
 		DisableOpenTelemetryTracing:      c.DisableOpenTelemetryTracing,
+		HasRetryableStatusCodes:          c.HasRetryableStatusCodes,
 		RetryableStatusCodes:             retryableStatusCodesForService(c.RetryableStatusCodes, effectiveName),
 		HasLongrunningMethod:             hasLongrunning,
+		HasGRPCLongrunningMethod:         hasGRPCLongrunning,
+		HasPaginatedMethod:               hasPaginated,
+		HasRequestID:                     hasRequestID,
 		HasAsyncMethod:                   hasAsync,
 		HasStreamingReadMethod:           hasStreamingRead,
 		HasStreamingWriteMethod:          hasStreamingWrite,
@@ -394,6 +443,7 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		Methods:                          methods,
 		MixinMethods:                     mixinMethods,
 		AsyncMethods:                     asyncMethods,
+		BespokeMethods:                   buildBespokeMethods(effectiveName+"Connection", c.BespokeMethods),
 		OptionsIncludes: includeSet{
 			Local: sortedHeaderIncludes([]string{
 				connectionHeaderPath,
@@ -425,6 +475,102 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		IdempotencyPolicyCcIncludes: includeSet{
 			Local:  sortedCcIncludes(idempotencyHeaderPath),
 			System: []string{"memory"},
+		},
+		ConnectionHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes(
+				[]string{
+					idempotencyHeaderPath,
+					retryTraitsHeaderPath,
+					ifStr(hasLongrunning, "google/cloud/no_await_tag.h"),
+					ifStr(c.Experimental, "google/cloud/experimental_tag.h"),
+					"google/cloud/backoff_policy.h",
+					ifStr(hasAsync, "google/cloud/future.h"),
+					"google/cloud/internal/retry_policy_impl.h",
+					"google/cloud/options.h",
+					ifStr(hasLongrunning, "google/cloud/polling_policy.h"),
+					"google/cloud/status_or.h",
+					ifStr(hasStreamingRead || hasPaginated, "google/cloud/stream_range.h"),
+					ifStr(hasBidirStreaming, "google/cloud/internal/async_read_write_stream_impl.h"),
+					"google/cloud/version.h",
+				},
+				additionalPbHeaders,
+				[]string{protoHeaderPath},
+				[]string{ifStr(hasGRPCLongrunning, "google/longrunning/operations.grpc.pb.h")},
+			),
+			System: connectionHeaderSys,
+		},
+		ConnectionCcIncludes: includeSet{
+			Local: sortedCcIncludes(connectionHeaderPath, []string{
+				optionsHeaderPath,
+				ifStr(c.GenerateGrpcTransport, connectionImplHeaderPath),
+				optionDefaultsHeaderPath,
+				tracingConnectionHeaderPath,
+				ifStr(c.GenerateGrpcTransport, stubFactoryHeaderPath),
+				"google/cloud/background_threads.h",
+				"google/cloud/common_options.h",
+				"google/cloud/credentials.h",
+				"google/cloud/grpc_options.h",
+				"google/cloud/internal/unified_grpc_credentials.h",
+				ifStr(hasStreamingRead, "google/cloud/internal/make_stream_range.h"),
+				ifStr(hasPaginated, "google/cloud/internal/pagination_range.h"),
+			}),
+			System: []string{"memory", "utility"},
+		},
+		ConnectionImplHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes(
+				[]string{
+					idempotencyHeaderPath,
+					optionsHeaderPath,
+					stubHeaderPath,
+					connectionHeaderPath,
+					retryTraitsHeaderPath,
+					ifStr(hasBidirStreaming, "google/cloud/async_streaming_read_write_rpc.h"),
+					"google/cloud/background_threads.h",
+					"google/cloud/backoff_policy.h",
+					ifStr(hasLongrunning, "google/cloud/future.h"),
+					ifStr(hasRequestID, "google/cloud/internal/invocation_id_generator.h"),
+					"google/cloud/options.h",
+					ifStr(hasLongrunning, "google/cloud/polling_policy.h"),
+					"google/cloud/status_or.h",
+					ifStr(hasStreamingRead || hasPaginated, "google/cloud/stream_range.h"),
+					"google/cloud/version.h",
+				},
+				lroGrpcHeaderGroup,
+			),
+			System: []string{"memory"},
+		},
+		ConnectionImplCcIncludes: includeSet{
+			Local: sortedCcIncludes(connectionImplHeaderPath, []string{
+				optionDefaultsHeaderPath,
+				"google/cloud/background_threads.h",
+				"google/cloud/common_options.h",
+				"google/cloud/grpc_options.h",
+				ifStr(hasPaginated, "google/cloud/internal/pagination_range.h"),
+				ifStr(hasLongrunning, "google/cloud/internal/async_long_running_operation.h"),
+				ifStr(len(asyncMethods) > 0, "google/cloud/internal/async_retry_loop.h"),
+				ifStr(hasStreamingRead, "google/cloud/internal/resumable_streaming_read_rpc.h"),
+				"google/cloud/internal/retry_loop.h",
+				ifStr(hasStreamingRead, "google/cloud/internal/streaming_read_rpc_logging.h"),
+			}),
+			System: []string{"memory", "utility"},
+		},
+		TracingConnectionHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes([]string{
+				connectionHeaderPath,
+				"google/cloud/version.h",
+			}),
+			System: []string{"memory"},
+		},
+		TracingConnectionCcIncludes: includeSet{
+			Local: sortedCcIncludes(tracingConnectionHeaderPath, []string{
+				"google/cloud/internal/opentelemetry.h",
+				ifStr(hasPaginated || hasStreamingRead, "google/cloud/internal/traced_stream_range.h"),
+			}),
+			System: []string{"memory", "utility"},
+		},
+		MockConnectionHeaderIncludes: includeSet{
+			Local:  []string{connectionHeaderPath},
+			System: []string{"gmock/gmock.h"},
 		},
 		StubHeaderIncludes: includeSet{
 			Local:  stubHeaderLocal,
@@ -588,6 +734,27 @@ func ifStr(cond bool, val string) string {
 		return val
 	}
 	return ""
+}
+
+func buildBespokeMethods(connectionClassName string, raw []*config.CppBespokeMethod) []bespokeMethodAnnotation {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]bespokeMethodAnnotation, 0, len(raw))
+	for _, m := range raw {
+		if m == nil {
+			continue
+		}
+		out = append(out, bespokeMethodAnnotation{
+			ConnectionClassName: connectionClassName,
+			Name:                m.Name,
+			ReturnType:          m.ReturnType,
+			HeaderParams:        strings.ReplaceAll(m.Parameters, ", Options opts = {}", ""),
+			CcParams:            strings.ReplaceAll(m.Parameters, " request, Options opts = {}", ""),
+			ReturnIsFuture:      strings.Contains(m.ReturnType, "future"),
+		})
+	}
+	return out
 }
 
 // mixinHeaderPathsLIFO returns unique mixin protobuf headers in reverse
