@@ -370,6 +370,7 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		mixinFileDesc        []*descriptorpb.FileDescriptorProto
 		enabledMixinMethods  mixinMethods = make(map[string]bool)
 		httpRuleMixinMethods mixinMethods = make(map[string]bool)
+		declaredMixinAPIs                 = make(map[string]bool)
 	)
 	result := api.NewAPIBuilder()
 	if serviceConfig != nil {
@@ -379,6 +380,7 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		}
 		withLongrunning := requiresLongrunningMixin(req)
 		enabledMixinMethods, httpRuleMixinMethods, mixinFileDesc = loadMixinsForRequest(serviceConfig, req, withLongrunning)
+		declaredMixinAPIs = declaredServiceConfigAPIs(serviceConfig)
 		names := svcconfig.ExtractPackageName(serviceConfig)
 		if names != nil {
 			result.WithPackageName(names.PackageName)
@@ -483,14 +485,15 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 	// protoc-compiled descriptors from req.GetProtoFile() when available so
 	// SourceCodeInfo (raw comments and line numbers) is preserved.
 	type mixinMethodSpec struct {
-		proto         *descriptorpb.MethodDescriptorProto
-		mixin         *api.Service
-		serviceID     string
-		apiVersion    string
-		sourceFile    string
-		sourceLine    int
-		rawDoc        string
-		fromHTTPRules bool
+		proto               *descriptorpb.MethodDescriptorProto
+		mixin               *api.Service
+		serviceID           string
+		apiVersion          string
+		sourceFile          string
+		sourceLine          int
+		rawDoc              string
+		fromHTTPRules       bool
+		inServiceConfigAPIs bool
 	}
 	var mixinSpecs []mixinMethodSpec
 	for _, mf := range mixinFileDesc {
@@ -513,14 +516,15 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 				}
 				mLoc := lookupLocation(locs, append(slices.Clip(sPath), serviceDescriptorProtoMethod, int32(mi)))
 				mixinSpecs = append(mixinSpecs, mixinMethodSpec{
-					proto:         m,
-					mixin:         mixin,
-					serviceID:     sFQN,
-					apiVersion:    apiVersion,
-					sourceFile:    f.GetName(),
-					sourceLine:    mLoc.line,
-					rawDoc:        mLoc.rawComments,
-					fromHTTPRules: httpRuleMixinMethods[originalFQN],
+					proto:               m,
+					mixin:               mixin,
+					serviceID:           sFQN,
+					apiVersion:          apiVersion,
+					sourceFile:          f.GetName(),
+					sourceLine:          mLoc.line,
+					rawDoc:              mLoc.rawComments,
+					fromHTTPRules:       httpRuleMixinMethods[originalFQN],
+					inServiceConfigAPIs: declaredMixinAPIs[sFQN],
 				})
 			}
 		}
@@ -613,7 +617,7 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 				if len(autoPopNames) == 0 {
 					autoPopNames = configuredAutoPopulated[mFQN]
 				}
-				method, err := processMixinMethod(result, spec.proto, mFQN, originalFQN, f.GetPackage(), spec.serviceID, spec.apiVersion, spec.sourceFile, spec.sourceLine, spec.rawDoc, spec.fromHTTPRules, autoPopNames, spec.mixin, serviceConfig)
+				method, err := processMixinMethod(result, spec.proto, mFQN, originalFQN, f.GetPackage(), spec.serviceID, spec.apiVersion, spec.sourceFile, spec.sourceLine, spec.rawDoc, spec.fromHTTPRules, spec.inServiceConfigAPIs, autoPopNames, spec.mixin, serviceConfig)
 				if err != nil {
 					return nil, err
 				}
@@ -777,10 +781,10 @@ func processMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto,
 		return nil, fmt.Errorf("unsupported http method for %q: %w", mFQN, err)
 	}
 	rawHTTP := parseMethodRawHTTP(m)
-	return buildProtobufMethod(model, m, mFQN, packagez, serviceID, apiVersion, doc, sourceFile, sourceLine, rawDoc, pathInfo, rawHTTP, false, configuredAutoPopulated)
+	return buildProtobufMethod(model, m, mFQN, packagez, serviceID, apiVersion, doc, sourceFile, sourceLine, rawDoc, pathInfo, rawHTTP, rawHTTP, false, false, configuredAutoPopulated)
 }
 
-func processMixinMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, originalFQN, packagez, serviceID, apiVersion, sourceFile string, sourceLine int, rawDoc string, fromHTTPRules bool, configuredAutoPopulated []string, mixin *api.Service, serviceConfig *serviceconfig.Service) (*api.Method, error) {
+func processMixinMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, originalFQN, packagez, serviceID, apiVersion, sourceFile string, sourceLine int, rawDoc string, fromHTTPRules, inServiceConfigAPIs bool, configuredAutoPopulated []string, mixin *api.Service, serviceConfig *serviceconfig.Service) (*api.Method, error) {
 	defaultPathInfo, err := parsePathInfo(m, model)
 	if err != nil {
 		return nil, fmt.Errorf("unsupported http method for %q: %w", mFQN, err)
@@ -790,10 +794,10 @@ func processMixinMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorP
 	if err != nil {
 		return nil, err
 	}
-	return buildProtobufMethod(model, m, mFQN, packagez, serviceID, apiVersion, doc, sourceFile, sourceLine, rawDoc, pathInfo, rawHTTP, fromHTTPRules, configuredAutoPopulated)
+	return buildProtobufMethod(model, m, mFQN, packagez, serviceID, apiVersion, doc, sourceFile, sourceLine, rawDoc, pathInfo, rawHTTP, defaultRawHTTP, fromHTTPRules, inServiceConfigAPIs, configuredAutoPopulated)
 }
 
-func buildProtobufMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, packagez, serviceID, apiVersion, doc, sourceFile string, sourceLine int, rawDoc string, pathInfo *api.PathInfo, rawHTTP *api.RawHTTPRule, fromHTTPRules bool, configuredAutoPopulated []string) (*api.Method, error) {
+func buildProtobufMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, packagez, serviceID, apiVersion, doc, sourceFile string, sourceLine int, rawDoc string, pathInfo *api.PathInfo, rawHTTP, protoRawHTTP *api.RawHTTPRule, fromHTTPRules, inServiceConfigAPIs bool, configuredAutoPopulated []string) (*api.Method, error) {
 	routing, err := parseRoutingAnnotations(mFQN, m)
 	if err != nil {
 		return nil, fmt.Errorf("cannot parse routing annotations for %q: %w", mFQN, err)
@@ -823,7 +827,9 @@ func buildProtobufMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptor
 		WithRouting(routing).
 		WithRawRoutingParameters(parseRawRoutingParameters(m)...).
 		WithRawHTTP(rawHTTP).
+		WithProtoRawHTTP(protoRawHTTP).
 		WithMixinFromHTTPRules(fromHTTPRules).
+		WithMixinInServiceConfigAPIs(inServiceConfigAPIs).
 		WithReturnsEmpty(outputTypeID == ".google.protobuf.Empty").
 		WithSourceServiceID(serviceID).
 		WithAPIVersion(apiVersion).

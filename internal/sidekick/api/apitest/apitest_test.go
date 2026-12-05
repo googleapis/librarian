@@ -64,8 +64,10 @@ func TestIgnoreProtoMetadata(t *testing.T) {
 		WithOperationService("GlobalOperations").
 		WithRawMethodSignatures("", "name").
 		WithRawHTTP(&api.RawHTTPRule{Verb: "GET", Path: "/v1/{name=books/*}"}).
+		WithProtoRawHTTP(&api.RawHTTPRule{Verb: "GET", Path: "/v1/{name=books/*}"}).
 		WithRawRoutingParameters(&api.RawRoutingParameter{Field: "name"}).
 		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true).
 		WithConfiguredAutoPopulatedFieldNames("request_id").
 		WithIdempotencyLevel(1)
 	wantMethod := api.NewTestMethod("GetBook")

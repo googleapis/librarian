@@ -17,11 +17,16 @@ package parser
 import (
 	"testing"
 
+	"cloud.google.com/go/longrunning/autogen/longrunningpb"
+	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/serviceconfig"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/api/apitest"
 	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/known/apipb"
+	"google.golang.org/protobuf/types/pluginpb"
 )
 
 func TestProtobuf_LocationMixin(t *testing.T) {
@@ -385,4 +390,168 @@ func TestProtobuf_DuplicateMixin(t *testing.T) {
 		WithInputTypeID(".google.longrunning.GetOperationRequest").
 		WithOutputTypeID(".google.longrunning.Operation")
 	apitest.CheckMethod(t, service, "GetOperation", want, apitest.IgnoreProtoMetadata())
+}
+
+func TestProtobuf_MixinDeclaredAPIsAndProtoRawHTTP(t *testing.T) {
+	lroOpts := &descriptorpb.MethodOptions{}
+	proto.SetExtension(lroOpts, longrunningpb.E_OperationInfo, &longrunningpb.OperationInfo{
+		ResponseType: "Widget",
+		MetadataType: "OperationMetadata",
+	})
+	proto.SetExtension(lroOpts, eHttp, &httpRule{
+		Pattern: &httpRulePost{
+			Post: "/v1/{parent=projects/*}/widgets",
+		},
+		Body: "*",
+	})
+	srcFile := &descriptorpb.FileDescriptorProto{
+		Name:    new("test/v1/widget.proto"),
+		Package: new("test.v1"),
+		Syntax:  new("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{
+			{
+				Name: new("CreateWidgetRequest"),
+				Field: []*descriptorpb.FieldDescriptorProto{
+					{
+						Name:   new("parent"),
+						Number: proto.Int32(1),
+						Label:  descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+						Type:   descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+					},
+				},
+			},
+			{Name: new("Widget")},
+			{Name: new("OperationMetadata")},
+		},
+		Service: []*descriptorpb.ServiceDescriptorProto{
+			{
+				Name: new("WidgetService"),
+				Method: []*descriptorpb.MethodDescriptorProto{
+					{
+						Name:       new("CreateWidget"),
+						InputType:  new(".test.v1.CreateWidgetRequest"),
+						OutputType: new(".google.longrunning.Operation"),
+						Options:    lroOpts,
+					},
+				},
+			},
+		},
+	}
+
+	req := &pluginpb.CodeGeneratorRequest{
+		FileToGenerate:        []string{"test/v1/widget.proto"},
+		SourceFileDescriptors: []*descriptorpb.FileDescriptorProto{srcFile},
+		ProtoFile:             []*descriptorpb.FileDescriptorProto{srcFile},
+	}
+
+	baseHTTPRules := []*httpRule{
+		{
+			Selector: "google.longrunning.Operations.ListOperations",
+			Pattern:  &httpRuleGet{Get: "/v1/operations"},
+		},
+		{
+			Selector: "google.longrunning.Operations.WaitOperation",
+			Pattern:  &httpRulePost{Post: "/v1/{name=projects/*/operations/*}:wait"},
+			Body:     "*",
+		},
+	}
+
+	for _, test := range []struct {
+		name               string
+		apis               []*apipb.Api
+		wantMixinInCfgAPIs bool
+	}{
+		{
+			name: "operations omitted from serviceConfig.Apis sets MixinInServiceConfigAPIs false",
+			apis: []*apipb.Api{
+				{Name: "test.v1.WidgetService"},
+			},
+			wantMixinInCfgAPIs: false,
+		},
+		{
+			name: "operations listed in serviceConfig.Apis sets MixinInServiceConfigAPIs true",
+			apis: []*apipb.Api{
+				{Name: "test.v1.WidgetService"},
+				{Name: "google.longrunning.Operations"},
+			},
+			wantMixinInCfgAPIs: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sc := &serviceconfig.Service{
+				Name:  "widget.googleapis.com",
+				Title: "Widget API",
+				Apis:  test.apis,
+				Http:  &annotations.Http{Rules: baseHTTPRules},
+			}
+			got, err := makeAPIForProtobuf(sc, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			native := got.Method(".test.v1.WidgetService.CreateWidget")
+			if native == nil {
+				t.Fatal("missing CreateWidget method")
+			}
+			wantNativeHTTP := &api.RawHTTPRule{
+				Verb: "POST",
+				Path: "/v1/{parent=projects/*}/widgets",
+				Body: "*",
+			}
+			if diff := cmp.Diff(wantNativeHTTP, native.RawHTTP()); diff != "" {
+				t.Errorf("native RawHTTP mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(wantNativeHTTP, native.ProtoRawHTTP()); diff != "" {
+				t.Errorf("native ProtoRawHTTP mismatch (-want +got):\n%s", diff)
+			}
+			if native.MixinInServiceConfigAPIs() {
+				t.Errorf("native MixinInServiceConfigAPIs() = true, want false")
+			}
+
+			listOps := got.Method(".test.v1.WidgetService.ListOperations")
+			if listOps == nil {
+				t.Fatal("missing ListOperations mixin method")
+			}
+			if !listOps.MixinFromHTTPRules() {
+				t.Errorf("ListOperations.MixinFromHTTPRules() = false, want true")
+			}
+			if listOps.MixinInServiceConfigAPIs() != test.wantMixinInCfgAPIs {
+				t.Errorf("ListOperations.MixinInServiceConfigAPIs() = %v, want %v", listOps.MixinInServiceConfigAPIs(), test.wantMixinInCfgAPIs)
+			}
+			if diff := cmp.Diff(&api.RawHTTPRule{Verb: "GET", Path: "/v1/operations"}, listOps.RawHTTP()); diff != "" {
+				t.Errorf("ListOperations RawHTTP mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(&api.RawHTTPRule{Verb: "GET", Path: "/v1/{name=operations}"}, listOps.ProtoRawHTTP()); diff != "" {
+				t.Errorf("ListOperations ProtoRawHTTP mismatch (-want +got):\n%s", diff)
+			}
+
+			waitOp := got.Method(".test.v1.WidgetService.WaitOperation")
+			if waitOp == nil {
+				t.Fatal("missing WaitOperation mixin method")
+			}
+			if !waitOp.MixinFromHTTPRules() {
+				t.Errorf("WaitOperation.MixinFromHTTPRules() = false, want true")
+			}
+			if waitOp.MixinInServiceConfigAPIs() != test.wantMixinInCfgAPIs {
+				t.Errorf("WaitOperation.MixinInServiceConfigAPIs() = %v, want %v", waitOp.MixinInServiceConfigAPIs(), test.wantMixinInCfgAPIs)
+			}
+			if diff := cmp.Diff(&api.RawHTTPRule{Verb: "POST", Path: "/v1/{name=projects/*/operations/*}:wait", Body: "*"}, waitOp.RawHTTP()); diff != "" {
+				t.Errorf("WaitOperation RawHTTP mismatch (-want +got):\n%s", diff)
+			}
+			if waitOp.ProtoRawHTTP() != nil {
+				t.Errorf("WaitOperation.ProtoRawHTTP() = %+v, want nil", waitOp.ProtoRawHTTP())
+			}
+
+			getOp := got.Method(".test.v1.WidgetService.GetOperation")
+			if getOp == nil {
+				t.Fatal("missing auto-injected GetOperation method")
+			}
+			if getOp.MixinFromHTTPRules() {
+				t.Errorf("GetOperation.MixinFromHTTPRules() = true, want false")
+			}
+			if getOp.MixinInServiceConfigAPIs() != test.wantMixinInCfgAPIs {
+				t.Errorf("GetOperation.MixinInServiceConfigAPIs() = %v, want %v", getOp.MixinInServiceConfigAPIs(), test.wantMixinInCfgAPIs)
+			}
+		})
+	}
 }

@@ -159,6 +159,10 @@ func TestMethodAndServiceSourceMetadata(t *testing.T) {
 			},
 		},
 	}
+	protoRawHTTP := &RawHTTPRule{
+		Verb: "GET",
+		Path: "/v1/{name=operations}",
+	}
 	rawRouting := []*RawRoutingParameter{
 		{Field: "parent", PathTemplate: "{project=projects/*}/**"},
 		{Field: "request_id", PathTemplate: ""},
@@ -172,8 +176,10 @@ func TestMethodAndServiceSourceMetadata(t *testing.T) {
 		WithOperationService("ZoneOperations").
 		WithRawMethodSignatures("", "parent,book").
 		WithRawHTTP(rawHTTP).
+		WithProtoRawHTTP(protoRawHTTP).
 		WithRawRoutingParameters(rawRouting...).
 		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true).
 		WithConfiguredAutoPopulatedFieldNames("request_id", "trace_id").
 		WithIdempotencyLevel(2).
 		Build()
@@ -192,6 +198,7 @@ func TestMethodAndServiceSourceMetadata(t *testing.T) {
 	// Mutating caller inputs must not affect the built method.
 	rawHTTP.Verb = "DELETE"
 	rawHTTP.AdditionalBindings[0].Verb = "GET"
+	protoRawHTTP.Verb = "PATCH"
 	rawRouting[0].Field = "mutated"
 
 	if diff := cmp.Diff("test/books.proto", svc.SourceFile()); diff != "" {
@@ -242,7 +249,14 @@ func TestMethodAndServiceSourceMetadata(t *testing.T) {
 	if diff := cmp.Diff([]string{"", "parent,book"}, method.RawMethodSignatures()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
+	wantProtoHTTP := &RawHTTPRule{
+		Verb: "GET",
+		Path: "/v1/{name=operations}",
+	}
 	if diff := cmp.Diff(wantHTTP, method.RawHTTP()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(wantProtoHTTP, method.ProtoRawHTTP()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if diff := cmp.Diff(wantRouting, method.RawRoutingParameters()); diff != "" {
@@ -250,6 +264,9 @@ func TestMethodAndServiceSourceMetadata(t *testing.T) {
 	}
 	if !method.MixinFromHTTPRules() {
 		t.Errorf("MixinFromHTTPRules() = false, want true")
+	}
+	if !method.MixinInServiceConfigAPIs() {
+		t.Errorf("MixinInServiceConfigAPIs() = false, want true")
 	}
 	if diff := cmp.Diff([]string{"request_id", "trace_id"}, method.ConfiguredAutoPopulatedFieldNames()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -263,6 +280,11 @@ func TestMethodAndServiceSourceMetadata(t *testing.T) {
 	gotHTTP.Verb = "PATCH"
 	gotHTTP.AdditionalBindings[0].Path = "/mutated"
 	if diff := cmp.Diff(wantHTTP, method.RawHTTP()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	gotProtoHTTP := method.ProtoRawHTTP()
+	gotProtoHTTP.Path = "/mutated"
+	if diff := cmp.Diff(wantProtoHTTP, method.ProtoRawHTTP()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	gotRouting := method.RawRoutingParameters()
@@ -290,6 +312,12 @@ func TestMethodAndServiceSourceMetadata(t *testing.T) {
 	clonedMethod := clonedSvc.Methods()[0]
 	if diff := cmp.Diff(wantHTTP, clonedMethod.RawHTTP()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(wantProtoHTTP, clonedMethod.ProtoRawHTTP()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if !clonedMethod.MixinInServiceConfigAPIs() {
+		t.Errorf("clonedMethod.MixinInServiceConfigAPIs() = false, want true")
 	}
 	if diff := cmp.Diff(wantRouting, clonedMethod.RawRoutingParameters()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -451,8 +479,10 @@ func TestFluentSourceMetadataHelpers(t *testing.T) {
 		WithOperationService("GlobalOperations").
 		WithRawMethodSignatures("", "request_id").
 		WithRawHTTP(&RawHTTPRule{Verb: "POST", Path: "/v1/call"}).
+		WithProtoRawHTTP(&RawHTTPRule{Verb: "GET", Path: "/v1/{name=call}"}).
 		WithRawRoutingParameters(&RawRoutingParameter{Field: "request_id"}).
 		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true).
 		WithConfiguredAutoPopulatedFieldNames("request_id").
 		WithIdempotencyLevel(1)
 	svc := NewTestService("Svc").
@@ -491,7 +521,7 @@ func TestFluentSourceMetadataHelpers(t *testing.T) {
 	if msg.SourceFile() != "a.proto" || msg.SourceLine() != 8 || msg.RawDocumentation() != " raw msg\n" {
 		t.Errorf("unexpected message fluent metadata: %+v", msg)
 	}
-	if meth.SourceFile() != "a.proto" || meth.SourceLine() != 31 || meth.RawDocumentation() != " raw method\n" || meth.OperationService() != "GlobalOperations" || !meth.MixinFromHTTPRules() || meth.IdempotencyLevel() != 1 {
+	if meth.SourceFile() != "a.proto" || meth.SourceLine() != 31 || meth.RawDocumentation() != " raw method\n" || meth.OperationService() != "GlobalOperations" || !meth.MixinFromHTTPRules() || !meth.MixinInServiceConfigAPIs() || meth.ProtoRawHTTP() == nil || meth.IdempotencyLevel() != 1 {
 		t.Errorf("unexpected method fluent metadata: %+v", meth)
 	}
 	if svc.SourceFile() != "a.proto" || svc.SourceLine() != 30 || svc.RawDocumentation() != " raw svc\n" || svc.APIVersion() != "v1" || len(svc.OAuthScopes()) != 1 {

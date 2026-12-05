@@ -127,12 +127,18 @@ type Method struct {
 	// rawHTTP preserves the unmodified google.api.http annotation or mixin
 	// service config HTTP override rule.
 	rawHTTP *RawHTTPRule
+	// protoRawHTTP preserves the unmodified proto-declared google.api.http
+	// annotation on the method before any service config HTTP rule override.
+	protoRawHTTP *RawHTTPRule
 	// rawRoutingParameters preserves exact google.api.routing parameters in
 	// proto declaration order.
 	rawRoutingParameters []*RawRoutingParameter
 	// mixinFromHTTPRules is true when this mixin method was enabled by an
 	// explicit serviceConfig.Http.Rules entry rather than auto-injection.
 	mixinFromHTTPRules bool
+	// mixinInServiceConfigAPIs is true when this mixin method's source service
+	// was explicitly listed in serviceConfig.Apis rather than auto-injected.
+	mixinInServiceConfigAPIs bool
 	// configuredAutoPopulatedFieldNames holds the raw auto_populated_fields
 	// names configured in service_config.publishing.method_settings.
 	configuredAutoPopulatedFieldNames []string
@@ -364,6 +370,12 @@ func (m *Method) RawHTTP() *RawHTTPRule {
 	return m.rawHTTP.Clone()
 }
 
+// ProtoRawHTTP returns a deep copy of the proto-declared google.api.http rule
+// before any service config HTTP override.
+func (m *Method) ProtoRawHTTP() *RawHTTPRule {
+	return m.protoRawHTTP.Clone()
+}
+
 // RawRoutingParameters returns a deep copy of the unmodified
 // google.api.routing parameters in proto declaration order.
 func (m *Method) RawRoutingParameters() []*RawRoutingParameter {
@@ -374,6 +386,12 @@ func (m *Method) RawRoutingParameters() []*RawRoutingParameter {
 // serviceConfig.Http.Rules selector rather than being auto-injected.
 func (m *Method) MixinFromHTTPRules() bool {
 	return m.mixinFromHTTPRules
+}
+
+// MixinInServiceConfigAPIs returns true when this mixin method's source service
+// was explicitly declared in serviceConfig.Apis.
+func (m *Method) MixinInServiceConfigAPIs() bool {
+	return m.mixinInServiceConfigAPIs
 }
 
 // ConfiguredAutoPopulatedFieldNames returns a copy of the raw
@@ -422,6 +440,7 @@ func (m *Method) CloneForService(svc *Service) *Method {
 	}
 	mCopy.rawMethodSignatures = slices.Clone(m.rawMethodSignatures)
 	mCopy.rawHTTP = m.rawHTTP.Clone()
+	mCopy.protoRawHTTP = m.protoRawHTTP.Clone()
 	mCopy.rawRoutingParameters = cloneRawRoutingParameters(m.rawRoutingParameters)
 	mCopy.configuredAutoPopulatedFieldNames = slices.Clone(m.configuredAutoPopulatedFieldNames)
 	return &mCopy

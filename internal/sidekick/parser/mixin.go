@@ -156,6 +156,23 @@ func hasSourceService(files []*descriptorpb.FileDescriptorProto, serviceID strin
 	return false
 }
 
+// declaredServiceConfigAPIs returns the set of fully-qualified service IDs
+// (prefixed with ".") explicitly listed under serviceConfig.Apis.
+func declaredServiceConfigAPIs(serviceConfig *serviceconfig.Service) map[string]bool {
+	out := make(map[string]bool, len(serviceConfig.GetApis()))
+	for _, a := range serviceConfig.GetApis() {
+		name := a.GetName()
+		if name == "" {
+			continue
+		}
+		if !strings.HasPrefix(name, ".") {
+			name = "." + name
+		}
+		out[name] = true
+	}
+	return out
+}
+
 // loadMixinMethods determines which mixins methods should be generated.
 func loadMixinMethods(serviceConfig *serviceconfig.Service) mixinMethods {
 	var enabledMixinMethods mixinMethods = make(map[string]bool)

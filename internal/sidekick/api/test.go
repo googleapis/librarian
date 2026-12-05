@@ -944,6 +944,12 @@ func (m *Method) WithRawHTTP(rule *RawHTTPRule) *Method {
 	return m
 }
 
+// WithProtoRawHTTP sets the proto-declared google.api.http rule before YAML overrides.
+func (m *Method) WithProtoRawHTTP(rule *RawHTTPRule) *Method {
+	m.protoRawHTTP = rule.Clone()
+	return m
+}
+
 // WithRawRoutingParameters sets the unmodified google.api.routing parameters.
 func (m *Method) WithRawRoutingParameters(params ...*RawRoutingParameter) *Method {
 	m.rawRoutingParameters = cloneRawRoutingParameters(params)
@@ -953,6 +959,12 @@ func (m *Method) WithRawRoutingParameters(params ...*RawRoutingParameter) *Metho
 // WithMixinFromHTTPRules sets whether this mixin method matched serviceConfig.Http.Rules.
 func (m *Method) WithMixinFromHTTPRules(fromRules bool) *Method {
 	m.mixinFromHTTPRules = fromRules
+	return m
+}
+
+// WithMixinInServiceConfigAPIs sets whether this mixin method's source service was declared in serviceConfig.Apis.
+func (m *Method) WithMixinInServiceConfigAPIs(inAPIs bool) *Method {
+	m.mixinInServiceConfigAPIs = inAPIs
 	return m
 }
 
