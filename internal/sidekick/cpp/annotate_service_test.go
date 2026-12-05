@@ -137,25 +137,3 @@ func TestAnnotateService(t *testing.T) {
 		})
 	}
 }
-
-func TestServiceNameToFilePath(t *testing.T) {
-	for _, test := range []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{name: "strips Service suffix", input: "SecretManagerService", want: "secret_manager"},
-		{name: "preserves literal Service name", input: "Service", want: "service"},
-		{name: "bigquery exception", input: "BigQueryReadService", want: "bigquery_read"},
-		{name: "acronym boundary", input: "IAMPolicyService", want: "iam_policy"},
-		{name: "digit boundary", input: "CloudV2Service", want: "cloud_v2"},
-		{name: "dotted components", input: "Foo.BarService", want: "foo/bar"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			got := serviceNameToFilePath(test.input)
-			if diff := cmp.Diff(test.want, got); diff != "" {
-				t.Errorf("mismatch (-want +got):\n%s", diff)
-			}
-		})
-	}
-}

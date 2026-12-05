@@ -58,8 +58,6 @@ type serviceAnnotations struct {
 	RestStubHeaderGuard              string
 }
 
-var headerGuardReplacer = strings.NewReplacer("/", "_", ".", "_")
-
 func (c *codec) annotateService(s *api.Service, mAnn *modelAnnotations) error {
 	effectiveName := c.effectiveServiceName(s.Name())
 	prefix := serviceNameToFilePath(effectiveName)
@@ -125,51 +123,4 @@ func (c *codec) isOmittedService(s *api.Service) bool {
 		return true
 	}
 	return c.OmittedServices[strings.TrimPrefix(s.ID(), ".")]
-}
-
-func camelCaseToSnakeCase(input string) string {
-	var out strings.Builder
-	out.Grow(len(input) + 4)
-	for i := range len(input) {
-		ch := input[i]
-		lower := toLowerASCII(ch)
-		if ch != '_' && i+2 < len(input) && isUpperASCII(input[i+1]) && isLowerASCII(input[i+2]) {
-			out.WriteByte(lower)
-			out.WriteByte('_')
-			continue
-		}
-		if ch != '_' && i+1 < len(input) && (isLowerASCII(ch) || isDigitASCII(ch)) && isUpperASCII(input[i+1]) {
-			out.WriteByte(lower)
-			out.WriteByte('_')
-			continue
-		}
-		out.WriteByte(lower)
-	}
-	return strings.ReplaceAll(out.String(), "big_query", "bigquery")
-}
-
-func serviceNameToFilePath(serviceName string) string {
-	components := strings.Split(serviceName, ".")
-	last := components[len(components)-1]
-	if last != "Service" {
-		components[len(components)-1] = strings.TrimSuffix(last, "Service")
-	}
-	for i, comp := range components {
-		components[i] = camelCaseToSnakeCase(comp)
-	}
-	return strings.Join(components, "/")
-}
-
-func formatHeaderIncludeGuard(headerPath string) string {
-	return strings.ToUpper(headerGuardReplacer.Replace("GOOGLE_CLOUD_CPP_" + headerPath))
-}
-
-func isUpperASCII(b byte) bool { return b >= 'A' && b <= 'Z' }
-func isLowerASCII(b byte) bool { return b >= 'a' && b <= 'z' }
-func isDigitASCII(b byte) bool { return b >= '0' && b <= '9' }
-func toLowerASCII(b byte) byte {
-	if isUpperASCII(b) {
-		return b + ('a' - 'A')
-	}
-	return b
 }
