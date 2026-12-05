@@ -17,6 +17,7 @@ package parser
 import (
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/serviceconfig"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/api/apitest"
@@ -77,4 +78,7 @@ func TestProtobuf_ApiVersion(t *testing.T) {
 		WithDefaultHost("test.googleapis.com").
 		WithMethods(createMethod, makeMethod)
 	apitest.CheckService(t, service, want, apitest.IgnoreProtoMetadata())
+	if diff := cmp.Diff("v7_20260206", service.APIVersion()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
 }

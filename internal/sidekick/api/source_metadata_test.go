@@ -521,8 +521,23 @@ func TestFluentSourceMetadataHelpers(t *testing.T) {
 	if msg.SourceFile() != "a.proto" || msg.SourceLine() != 8 || msg.RawDocumentation() != " raw msg\n" {
 		t.Errorf("unexpected message fluent metadata: %+v", msg)
 	}
-	if meth.SourceFile() != "a.proto" || meth.SourceLine() != 31 || meth.RawDocumentation() != " raw method\n" || meth.OperationService() != "GlobalOperations" || !meth.MixinFromHTTPRules() || !meth.MixinInServiceConfigAPIs() || meth.ProtoRawHTTP() == nil || meth.IdempotencyLevel() != 1 {
+	if meth.SourceFile() != "a.proto" || meth.SourceLine() != 31 || meth.RawDocumentation() != " raw method\n" || meth.OperationService() != "GlobalOperations" || !meth.MixinFromHTTPRules() || !meth.MixinInServiceConfigAPIs() || meth.IdempotencyLevel() != 1 {
 		t.Errorf("unexpected method fluent metadata: %+v", meth)
+	}
+	if diff := cmp.Diff([]string{"", "request_id"}, meth.RawMethodSignatures()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(&RawHTTPRule{Verb: "POST", Path: "/v1/call"}, meth.RawHTTP()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(&RawHTTPRule{Verb: "GET", Path: "/v1/{name=call}"}, meth.ProtoRawHTTP()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]*RawRoutingParameter{{Field: "request_id"}}, meth.RawRoutingParameters()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]string{"request_id"}, meth.ConfiguredAutoPopulatedFieldNames()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if svc.SourceFile() != "a.proto" || svc.SourceLine() != 30 || svc.RawDocumentation() != " raw svc\n" || svc.APIVersion() != "v1" || len(svc.OAuthScopes()) != 1 {
 		t.Errorf("unexpected service fluent metadata: %+v", svc)

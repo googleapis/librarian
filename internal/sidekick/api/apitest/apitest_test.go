@@ -36,11 +36,52 @@ func TestIgnoreProtoMetadata(t *testing.T) {
 				WithSourceFile("books.proto").
 				WithSourceLine(12).
 				WithRawDocumentation(" Name.\n"),
+		).
+		WithOneOfs(
+			api.NewTestOneOf("payload").
+				WithSourceFile("books.proto").
+				WithSourceLine(14).
+				WithRawDocumentation(" Payload oneof.\n").
+				WithFields(
+					api.NewTestField("text").
+						WithType(api.TypezString).
+						WithNumber(2).
+						WithHasPresence(true).
+						WithSourceFile("books.proto").
+						WithSourceLine(15).
+						WithRawDocumentation(" Text payload.\n"),
+				),
 		)
 	wantMsg := api.NewTestMessage("Book").
-		WithFields(api.NewTestField("name").WithType(api.TypezString))
+		WithFields(api.NewTestField("name").WithType(api.TypezString)).
+		WithOneOfs(
+			api.NewTestOneOf("payload").
+				WithFields(api.NewTestField("text").WithType(api.TypezString)),
+		)
 
 	apitest.CheckMessage(t, gotMsg, wantMsg, apitest.IgnoreProtoMetadata())
+
+	gotMap := api.NewTestMapWithFields(
+		".test.Book.LabelsEntry",
+		api.NewTestField("key").
+			WithType(api.TypezString).
+			WithNumber(1).
+			WithSourceFile("books.proto").
+			WithSourceLine(18).
+			WithRawDocumentation(" Key.\n"),
+		api.NewTestField("value").
+			WithType(api.TypezString).
+			WithNumber(2).
+			WithSourceFile("books.proto").
+			WithSourceLine(18).
+			WithRawDocumentation(" Value.\n"),
+	)
+	wantMap := api.NewTestMapWithFields(
+		".test.Book.LabelsEntry",
+		api.NewTestField("key").WithType(api.TypezString),
+		api.NewTestField("value").WithType(api.TypezString),
+	)
+	apitest.CheckMap(t, gotMap, wantMap, apitest.IgnoreProtoMetadata())
 
 	gotEnum := api.NewTestEnum("State").
 		WithSourceFile("books.proto").

@@ -414,7 +414,7 @@ func TestProtobuf_MixinDeclaredAPIsAndProtoRawHTTP(t *testing.T) {
 				Field: []*descriptorpb.FieldDescriptorProto{
 					{
 						Name:   new("parent"),
-						Number: proto.Int32(1),
+						Number: new(int32(1)),
 						Label:  descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
 						Type:   descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
 					},
@@ -499,10 +499,10 @@ func TestProtobuf_MixinDeclaredAPIsAndProtoRawHTTP(t *testing.T) {
 				Body: "*",
 			}
 			if diff := cmp.Diff(wantNativeHTTP, native.RawHTTP()); diff != "" {
-				t.Errorf("native RawHTTP mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 			if diff := cmp.Diff(wantNativeHTTP, native.ProtoRawHTTP()); diff != "" {
-				t.Errorf("native ProtoRawHTTP mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 			if native.MixinInServiceConfigAPIs() {
 				t.Errorf("native MixinInServiceConfigAPIs() = true, want false")
@@ -519,10 +519,10 @@ func TestProtobuf_MixinDeclaredAPIsAndProtoRawHTTP(t *testing.T) {
 				t.Errorf("ListOperations.MixinInServiceConfigAPIs() = %v, want %v", listOps.MixinInServiceConfigAPIs(), test.wantMixinInCfgAPIs)
 			}
 			if diff := cmp.Diff(&api.RawHTTPRule{Verb: "GET", Path: "/v1/operations"}, listOps.RawHTTP()); diff != "" {
-				t.Errorf("ListOperations RawHTTP mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 			if diff := cmp.Diff(&api.RawHTTPRule{Verb: "GET", Path: "/v1/{name=operations}"}, listOps.ProtoRawHTTP()); diff != "" {
-				t.Errorf("ListOperations ProtoRawHTTP mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 
 			waitOp := got.Method(".test.v1.WidgetService.WaitOperation")
@@ -536,7 +536,7 @@ func TestProtobuf_MixinDeclaredAPIsAndProtoRawHTTP(t *testing.T) {
 				t.Errorf("WaitOperation.MixinInServiceConfigAPIs() = %v, want %v", waitOp.MixinInServiceConfigAPIs(), test.wantMixinInCfgAPIs)
 			}
 			if diff := cmp.Diff(&api.RawHTTPRule{Verb: "POST", Path: "/v1/{name=projects/*/operations/*}:wait", Body: "*"}, waitOp.RawHTTP()); diff != "" {
-				t.Errorf("WaitOperation RawHTTP mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 			if waitOp.ProtoRawHTTP() != nil {
 				t.Errorf("WaitOperation.ProtoRawHTTP() = %+v, want nil", waitOp.ProtoRawHTTP())

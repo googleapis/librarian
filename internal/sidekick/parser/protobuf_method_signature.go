@@ -54,13 +54,13 @@ func protobufMethodSignatures(m *descriptorpb.MethodDescriptorProto) ([]*api.Met
 }
 
 func protobufRawMethodSignatures(m *descriptorpb.MethodDescriptorProto) ([]string, error) {
-	extensionId := ann.E_MethodSignature
-	if !proto.HasExtension(m.GetOptions(), extensionId) {
+	extensionID := ann.E_MethodSignature
+	if !proto.HasExtension(m.GetOptions(), extensionID) {
 		return nil, nil
 	}
-	ext, ok := proto.GetExtension(m.GetOptions(), extensionId).([]string)
+	ext, ok := proto.GetExtension(m.GetOptions(), extensionID).([]string)
 	if !ok {
-		return nil, fmt.Errorf("invalid signature type for %v", m.Name)
+		return nil, fmt.Errorf("invalid signature type for %q", m.GetName())
 	}
 	return slices.Clone(ext), nil
 }

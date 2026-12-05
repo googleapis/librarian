@@ -40,8 +40,12 @@ import (
 )
 
 var (
-	errNoExplicitProtoFiles      = errors.New("explicit proto files list contains no valid file paths")
-	errExplicitProtoFileNotFound = errors.New("explicit proto file not found in protoc descriptor output")
+	// ErrNoExplicitProtoFiles indicates that ModelConfig.ExplicitProtoFiles
+	// contained no valid non-empty proto file paths.
+	ErrNoExplicitProtoFiles = errors.New("explicit proto files list contains no valid file paths")
+	// ErrExplicitProtoFileNotFound indicates that an explicit proto file path
+	// was not found by exact path match in the protoc FileDescriptorSet output.
+	ErrExplicitProtoFileNotFound = errors.New("explicit proto file not found in protoc descriptor output")
 )
 
 // ParseProtobuf reads Protobuf specifications and converts them into
@@ -69,7 +73,7 @@ func ParseProtobuf(cfg *ModelConfig) (*api.API, error) {
 	if err != nil {
 		return nil, err
 	}
-	return makeAPIForProtobufWithOptions(serviceConfig, request, len(cfg.ExplicitProtoFiles) > 0)
+	return makeAPIForProtobufWithOptions(serviceConfig, request, cfg.DescriptorFiles == "" && len(cfg.ExplicitProtoFiles) > 0)
 }
 
 func codeGeneratorRequestFromDescriptors(descriptorFiles, generateFiles string) (*pluginpb.CodeGeneratorRequest, error) {
@@ -110,13 +114,17 @@ func codeGeneratorRequestFromConfig(cfg *ModelConfig) (*pluginpb.CodeGeneratorRe
 	if len(cfg.ExplicitProtoFiles) > 0 {
 		exact = true
 		files = make([]string, 0, len(cfg.ExplicitProtoFiles))
+		seenExplicit := make(map[string]bool, len(cfg.ExplicitProtoFiles))
 		for _, f := range cfg.ExplicitProtoFiles {
-			if nf := normalizeProtoPath(f); nf != "" {
-				files = append(files, nf)
+			nf := normalizeProtoPath(f)
+			if nf == "" || seenExplicit[nf] {
+				continue
 			}
+			seenExplicit[nf] = true
+			files = append(files, nf)
 		}
 		if len(files) == 0 {
-			return nil, errNoExplicitProtoFiles
+			return nil, ErrNoExplicitProtoFiles
 		}
 	} else {
 		files, err = protobuf.DetermineInputFiles(cfg.SpecificationSource, cfg.Source)
@@ -176,7 +184,7 @@ func normalizeProtoPath(p string) string {
 	if cleaned == "." {
 		return ""
 	}
-	return strings.TrimPrefix(cleaned, "./")
+	return cleaned
 }
 
 func loadDescriptorSet(descriptorFiles string) ([]*descriptorpb.FileDescriptorProto, error) {
@@ -284,7 +292,7 @@ func matchDescriptorsExact(descriptors []*descriptorpb.FileDescriptorProto, file
 	for _, filename := range files {
 		pb, ok := byName[filename]
 		if !ok {
-			return nil, fmt.Errorf("%w: %q", errExplicitProtoFileNotFound, filename)
+			return nil, fmt.Errorf("%w: %q", ErrExplicitProtoFileNotFound, filename)
 		}
 		target = append(target, pb)
 	}
@@ -424,11 +432,11 @@ func makeAPIForProtobufWithOptions(serviceConfig *serviceconfig.Service, req *pl
 	}
 
 	protoFileByName := make(map[string]*descriptorpb.FileDescriptorProto, len(req.GetProtoFile()))
-	fileLocations := make(map[*descriptorpb.FileDescriptorProto]map[string]protoSourceLocation, len(req.GetProtoFile()))
+	fileLocations := make(map[string]map[string]protoSourceLocation, len(req.GetProtoFile()))
 	allFiles := make([]*descriptorpb.FileDescriptorProto, 0, len(req.GetProtoFile())+len(mixinFileDesc))
 	for _, f := range req.GetProtoFile() {
 		protoFileByName[f.GetName()] = f
-		fileLocations[f] = extractSourceLocations(f)
+		fileLocations[f.GetName()] = extractSourceLocations(f)
 		allFiles = append(allFiles, f)
 	}
 	// Deduplicate mixinFileDesc against req.GetProtoFile() so protoc-compiled
@@ -444,7 +452,7 @@ func makeAPIForProtobufWithOptions(serviceConfig *serviceconfig.Service, req *pl
 	for _, f := range allFiles {
 		fFQN := "." + f.GetPackage()
 		comments := fileComments[f]
-		locs := fileLocations[f]
+		locs := fileLocations[f.GetName()]
 		if name := f.GetName(); name != "" && len(f.GetDependency()) > 0 {
 			result.AddFileDependencies(name, f.GetDependency()...)
 		}
@@ -509,7 +517,7 @@ func makeAPIForProtobufWithOptions(serviceConfig *serviceconfig.Service, req *pl
 		if pf, exists := protoFileByName[mf.GetName()]; exists {
 			f = pf
 		}
-		locs := fileLocations[f]
+		locs := fileLocations[f.GetName()]
 		fFQN := "." + f.GetPackage()
 		for si, mixinProto := range f.Service {
 			sFQN := fFQN + "." + mixinProto.GetName()
@@ -546,7 +554,7 @@ func makeAPIForProtobufWithOptions(serviceConfig *serviceconfig.Service, req *pl
 		var fileServices []*api.Service
 		fFQN := "." + f.GetPackage()
 		comments := fileComments[f]
-		locs := fileLocations[f]
+		locs := fileLocations[f.GetName()]
 
 		opts := f.GetOptions()
 		value, err := protobufUpdateFileOption(result.CsharpNamespace(), opts.GetCsharpNamespace())

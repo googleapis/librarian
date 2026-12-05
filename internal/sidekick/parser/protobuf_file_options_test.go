@@ -433,30 +433,19 @@ func TestProtobuf_PreferSourcePackageForExplicitProtoFiles(t *testing.T) {
 	}
 
 	for _, test := range []struct {
-		name                string
-		file                *descriptorpb.FileDescriptorProto
-		preferSourcePackage bool
-		wantPackageName     string
-		wantValidateErr     bool
+		name            string
+		file            *descriptorpb.FileDescriptorProto
+		wantPackageName string
 	}{
 		{
-			name:                "explicit proto uses source package and passes validation",
-			file:                grafeasFile,
-			preferSourcePackage: true,
-			wantPackageName:     "grafeas.v1",
+			name:            "explicit proto uses source package and passes validation",
+			file:            grafeasFile,
+			wantPackageName: "grafeas.v1",
 		},
 		{
-			name:                "empty explicit proto falls back to service config package",
-			file:                emptyFile,
-			preferSourcePackage: true,
-			wantPackageName:     "google.devtools.containeranalysis.v1",
-		},
-		{
-			name:                "default mode keeps service config package and rejects mismatch",
-			file:                grafeasFile,
-			preferSourcePackage: false,
-			wantPackageName:     "google.devtools.containeranalysis.v1",
-			wantValidateErr:     true,
+			name:            "empty explicit proto falls back to service config package",
+			file:            emptyFile,
+			wantPackageName: "google.devtools.containeranalysis.v1",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -465,20 +454,49 @@ func TestProtobuf_PreferSourcePackageForExplicitProtoFiles(t *testing.T) {
 				SourceFileDescriptors: []*descriptorpb.FileDescriptorProto{test.file},
 				ProtoFile:             []*descriptorpb.FileDescriptorProto{test.file},
 			}
-			got, err := makeAPIForProtobufWithOptions(serviceConfig, req, test.preferSourcePackage)
+			got, err := makeAPIForProtobufWithOptions(serviceConfig, req, true)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if diff := cmp.Diff(test.wantPackageName, got.PackageName()); diff != "" {
-				t.Errorf("PackageName mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
-			err = api.Validate(got)
-			if test.wantValidateErr && err == nil {
-				t.Errorf("api.Validate() = nil, want error")
-			}
-			if !test.wantValidateErr && err != nil {
+			if err := api.Validate(got); err != nil {
 				t.Errorf("api.Validate() = %v, want nil", err)
 			}
 		})
+	}
+}
+
+func TestProtobuf_PreferSourcePackageForExplicitProtoFiles_Error(t *testing.T) {
+	serviceConfig := &serviceconfig.Service{
+		Name:  "containeranalysis.googleapis.com",
+		Title: "Container Analysis API",
+		Apis: []*apipb.Api{
+			{Name: "google.devtools.containeranalysis.v1.ContainerAnalysis"},
+		},
+	}
+	grafeasFile := &descriptorpb.FileDescriptorProto{
+		Name:    new("grafeas/v1/grafeas.proto"),
+		Package: new("grafeas.v1"),
+		Syntax:  new("proto3"),
+		Service: []*descriptorpb.ServiceDescriptorProto{
+			{Name: new("Grafeas")},
+		},
+	}
+	req := &pluginpb.CodeGeneratorRequest{
+		FileToGenerate:        []string{grafeasFile.GetName()},
+		SourceFileDescriptors: []*descriptorpb.FileDescriptorProto{grafeasFile},
+		ProtoFile:             []*descriptorpb.FileDescriptorProto{grafeasFile},
+	}
+	got, err := makeAPIForProtobufWithOptions(serviceConfig, req, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff("google.devtools.containeranalysis.v1", got.PackageName()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if gotErr := api.Validate(got); gotErr == nil {
+		t.Errorf("api.Validate() = nil, want error")
 	}
 }

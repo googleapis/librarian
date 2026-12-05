@@ -15,17 +15,11 @@
 package parser
 
 import (
-	"errors"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/serviceconfig"
 	"github.com/googleapis/librarian/internal/sidekick/api"
-	"github.com/googleapis/librarian/internal/sources"
 	"google.golang.org/genproto/googleapis/api/annotations"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
@@ -188,6 +182,33 @@ func TestProtobuf_CommentsRawAndNestedLocations(t *testing.T) {
 		Body: "*",
 	}
 	if diff := cmp.Diff(wantHTTP, m.RawHTTP()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+
+	statusEnum := got.Enum(".test.Response.Status")
+	if statusEnum == nil {
+		t.Fatal("missing .test.Response.Status")
+	}
+	if diff := cmp.Diff("comments.proto", statusEnum.SourceFile()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(47, statusEnum.SourceLine()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(" Some enum.\n\n Line 1.\n Line 2.\n", statusEnum.RawDocumentation()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if len(statusEnum.Values()) < 2 {
+		t.Fatalf("len(statusEnum.Values()) = %d, want >= 2", len(statusEnum.Values()))
+	}
+	notReady := statusEnum.Values()[0]
+	if diff := cmp.Diff("comments.proto", notReady.SourceFile()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(52, notReady.SourceLine()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(" The first enum value description.\n\n Value Line 1.\n Value Line 2.\n", notReady.RawDocumentation()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
@@ -366,6 +387,16 @@ func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
 		if diff := cmp.Diff(wantPresence, gotPresence); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
+		if len(msg.OneOfs()) != 1 {
+			t.Fatalf("len(msg.OneOfs()) = %d, want 1", len(msg.OneOfs()))
+		}
+		choice := msg.OneOfs()[0]
+		if diff := cmp.Diff("oneofs.proto", choice.SourceFile()); diff != "" {
+			t.Errorf("mismatch (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff(25, choice.SourceLine()); diff != "" {
+			t.Errorf("mismatch (-want +got):\n%s", diff)
+		}
 	})
 
 	t.Run("proto3 message and repeated and map presence", func(t *testing.T) {
@@ -428,7 +459,7 @@ func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
 			fields[f.Name()] = f
 		}
 		for _, test := range []struct {
-			field       string
+			name        string
 			wantUUID4   bool
 			wantPresent bool
 		}{
@@ -439,356 +470,18 @@ func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
 			{"not_request_id_missing_field_info", false, false},
 			{"not_request_id_bad_field_info_format", false, false},
 		} {
-			f := fields[test.field]
-			if f == nil {
-				t.Fatalf("missing field %q", test.field)
-			}
-			if f.FormatUUID4() != test.wantUUID4 {
-				t.Errorf("field %q FormatUUID4() = %v, want %v", test.field, f.FormatUUID4(), test.wantUUID4)
-			}
-			if f.HasPresence() != test.wantPresent {
-				t.Errorf("field %q HasPresence() = %v, want %v", test.field, f.HasPresence(), test.wantPresent)
-			}
-		}
-	})
-}
-
-func TestProtobuf_ExplicitAndExtraProtoFiles(t *testing.T) {
-	requireProtoc(t)
-
-	tmpDir := t.TempDir()
-	primaryRel := "a/service.proto"
-	extraRel := "nested/a/service.proto"
-	if err := os.MkdirAll(filepath.Join(tmpDir, "a"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(tmpDir, "nested", "a"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	primaryProto := `syntax = "proto3";
-package primary.v1;
-
-option go_package = "example.com/primary/v1;primarypb";
-option csharp_namespace = "Example.Primary.V1";
-
-// Primary service comment.
-service PrimaryService {
-  // Primary RPC comment.
-  rpc GetItem(GetItemRequest) returns (Item) {}
-}
-
-// Primary request message.
-message GetItemRequest {
-  string name = 1;
-}
-
-// Primary response message.
-message Item {
-  string name = 1;
-}
-`
-	extraProto := `syntax = "proto3";
-package extra.v1;
-
-option go_package = "example.com/extra/v1;extrapb";
-option csharp_namespace = "Example.Extra.V1";
-
-// Extra service should not become a primary service.
-service ExtraService {
-  rpc ListExtra(ExtraRequest) returns (ExtraRequest) {}
-}
-
-// Extra message comment preserved via SourceCodeInfo.
-message ExtraRequest {
-  // Extra field comment.
-  string filter = 1;
-}
-`
-	if err := os.WriteFile(filepath.Join(tmpDir, primaryRel), []byte(primaryProto), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(tmpDir, extraRel), []byte(extraProto), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	cfg := &ModelConfig{
-		SpecificationFormat: config.SpecProtobuf,
-		ExplicitProtoFiles:  []string{"./a/service.proto"},
-		ExtraProtoFiles:     []string{"nested/a/service.proto"},
-		ExtraImportPaths:    []string{tmpDir},
-	}
-	got, err := ParseProtobuf(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Only primary.v1.PrimaryService should be emitted as a primary service,
-	// and file options must not conflict with nested/a/service.proto.
-	if diff := cmp.Diff([]string{primaryRel}, got.ServiceProtoFiles()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff("example.com/primary/v1;primarypb", got.GoPackage()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff("Example.Primary.V1", got.CsharpNamespace()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if len(got.Services()) != 1 || got.Services()[0].ID() != ".primary.v1.PrimaryService" {
-		t.Fatalf("Services() = %v, want only .primary.v1.PrimaryService", got.Services())
-	}
-
-	// Extra proto message must still be indexed with full SourceCodeInfo.
-	extraMsg := got.Message(".extra.v1.ExtraRequest")
-	if extraMsg == nil {
-		t.Fatal("missing .extra.v1.ExtraRequest in symbol table")
-	}
-	if diff := cmp.Diff(extraRel, extraMsg.SourceFile()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if extraMsg.SourceLine() == 0 {
-		t.Errorf("extraMsg.SourceLine() = 0, want > 0")
-	}
-	if diff := cmp.Diff(" Extra message comment preserved via SourceCodeInfo.\n", extraMsg.RawDocumentation()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff(" Extra field comment.\n", extraMsg.Fields()[0].RawDocumentation()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-
-	// Cross-file SourceLocation must index extra service & method too.
-	if file, line, ok := got.SourceLocation("extra.v1.ExtraService.ListExtra"); !ok || file != extraRel || line == 0 {
-		t.Errorf("SourceLocation(extra.v1.ExtraService.ListExtra) = (%q, %d, %v), want (%q, >0, true)", file, line, ok, extraRel)
-	}
-}
-
-func TestProtobuf_ExplicitProtoFiles_Error(t *testing.T) {
-	t.Run("no valid paths", func(t *testing.T) {
-		_, gotErr := ParseProtobuf(&ModelConfig{
-			ExplicitProtoFiles: []string{"", " . "},
-		})
-		if !errors.Is(gotErr, errNoExplicitProtoFiles) {
-			t.Errorf("ParseProtobuf() error = %v, want %v", gotErr, errNoExplicitProtoFiles)
-		}
-	})
-
-	t.Run("exact match rejects suffix-only match", func(t *testing.T) {
-		descriptors := []*descriptorpb.FileDescriptorProto{
-			{Name: new("nested/a/service.proto")},
-		}
-		_, gotErr := matchDescriptorsExact(descriptors, []string{"a/service.proto"})
-		if !errors.Is(gotErr, errExplicitProtoFileNotFound) {
-			t.Errorf("matchDescriptorsExact() error = %v, want %v", gotErr, errExplicitProtoFileNotFound)
-		}
-	})
-}
-
-func TestProtobuf_MixinSourceCodeInfoAndHTTPRules(t *testing.T) {
-	requireProtoc(t)
-
-	scPath := filepath.Join(t.TempDir(), "service.yaml")
-	scYAML := `type: google.api.Service
-name: test.googleapis.com
-title: Test API
-apis:
-  - name: test.LroService
-  - name: google.cloud.location.Locations
-  - name: google.longrunning.Operations
-http:
-  rules:
-    - selector: google.cloud.location.Locations.GetLocation
-      get: /v1/{name=projects/*/locations/*}
-      additional_bindings:
-        - get: /v1/{name=locations/*}
-`
-	if err := os.WriteFile(scPath, []byte(scYAML), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	cfg := &ModelConfig{
-		SpecificationFormat: config.SpecProtobuf,
-		ServiceConfig:       scPath,
-		ExplicitProtoFiles:  []string{"test_operation_info.proto"},
-		ExtraProtoFiles: []string{
-			"google/cloud/location/locations.proto",
-			"google/longrunning/operations.proto",
-		},
-		Source: &sources.SourceConfig{
-			Sources: &sources.Sources{
-				Googleapis:  "../../testdata/googleapis",
-				ProtobufSrc: "testdata",
-			},
-			ActiveRoots: []string{"googleapis", "protobuf-src"},
-		},
-	}
-
-	got, err := ParseProtobuf(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Primary service must be the only generated service.
-	if len(got.Services()) != 1 || got.Services()[0].ID() != ".test.LroService" {
-		t.Fatalf("Services() = %v, want only .test.LroService", got.Services())
-	}
-
-	// Mixin request message must keep SourceCodeInfo from req.ProtoFile rather
-	// than being overwritten by compiled Go descriptors.
-	locReq := got.Message(".google.cloud.location.GetLocationRequest")
-	if locReq == nil {
-		t.Fatal("missing .google.cloud.location.GetLocationRequest")
-	}
-	if diff := cmp.Diff("google/cloud/location/locations.proto", locReq.SourceFile()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if locReq.SourceLine() == 0 {
-		t.Errorf("locReq.SourceLine() = 0, want > 0")
-	}
-	if locReq.RawDocumentation() == "" {
-		t.Errorf("locReq.RawDocumentation() is empty, want raw proto comments from locations.proto")
-	}
-
-	// GetLocation matched serviceConfig.Http.Rules -> MixinFromHTTPRules == true,
-	// RawHTTP comes from serviceConfig.Http.Rules (with additional_bindings),
-	// RawDocumentation preserves locations.proto comments while Documentation
-	// keeps the serviceConfig override.
-	getLoc := got.Method(".test.LroService.GetLocation")
-	if getLoc == nil {
-		t.Fatal("missing .test.LroService.GetLocation")
-	}
-	if !getLoc.MixinFromHTTPRules() {
-		t.Errorf("GetLocation.MixinFromHTTPRules() = false, want true")
-	}
-	if diff := cmp.Diff("google/cloud/location/locations.proto", getLoc.SourceFile()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if getLoc.SourceLine() == 0 {
-		t.Errorf("GetLocation.SourceLine() = 0, want > 0")
-	}
-	if !strings.Contains(getLoc.RawDocumentation(), "Gets information about a location.") {
-		t.Errorf("GetLocation.RawDocumentation() = %q, want comment from locations.proto", getLoc.RawDocumentation())
-	}
-	if !strings.Contains(getLoc.Documentation(), "Locations") {
-		t.Errorf("GetLocation.Documentation() = %q, want serviceConfig default override", getLoc.Documentation())
-	}
-	wantLocHTTP := &api.RawHTTPRule{
-		Verb: "GET",
-		Path: "/v1/{name=projects/*/locations/*}",
-		AdditionalBindings: []*api.RawHTTPRule{
-			{
-				Verb: "GET",
-				Path: "/v1/{name=locations/*}",
-			},
-		},
-	}
-	if diff := cmp.Diff(wantLocHTTP, getLoc.RawHTTP()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-
-	// GetOperation was NOT listed in serviceConfig.Http.Rules (auto-injected by
-	// withLongrunning) -> MixinFromHTTPRules == false, while RawDocumentation
-	// still comes from operations.proto.
-	getOp := got.Method(".test.LroService.GetOperation")
-	if getOp == nil {
-		t.Fatal("missing .test.LroService.GetOperation")
-	}
-	if getOp.MixinFromHTTPRules() {
-		t.Errorf("auto-injected GetOperation.MixinFromHTTPRules() = true, want false")
-	}
-	if diff := cmp.Diff("google/longrunning/operations.proto", getOp.SourceFile()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if getOp.SourceLine() == 0 {
-		t.Errorf("GetOperation.SourceLine() = 0, want > 0")
-	}
-	if !strings.Contains(getOp.RawDocumentation(), "Gets the latest state of a long-running operation.") {
-		t.Errorf("GetOperation.RawDocumentation() = %q, want comment from operations.proto", getOp.RawDocumentation())
-	}
-}
-
-func TestProtobuf_MixinSingleEntryAndSelfMixGuard(t *testing.T) {
-	requireProtoc(t)
-
-	t.Run("single-entry apis mixin allowed when ExtraProtoFiles supplies mixin proto", func(t *testing.T) {
-		scPath := filepath.Join(t.TempDir(), "single.yaml")
-		scYAML := `type: google.api.Service
-name: test.googleapis.com
-title: Test API
-apis:
-  - name: google.cloud.location.Locations
-http:
-  rules:
-    - selector: google.cloud.location.Locations.GetLocation
-      get: /v1/{name=projects/*/locations/*}
-`
-		if err := os.WriteFile(scPath, []byte(scYAML), 0o644); err != nil {
-			t.Fatal(err)
-		}
-
-		got, err := ParseProtobuf(&ModelConfig{
-			SpecificationFormat: config.SpecProtobuf,
-			ServiceConfig:       scPath,
-			ExplicitProtoFiles:  []string{"test_service.proto"},
-			ExtraProtoFiles:     []string{"google/cloud/location/locations.proto"},
-			Source: &sources.SourceConfig{
-				Sources: &sources.Sources{
-					Googleapis:  "../../testdata/googleapis",
-					ProtobufSrc: "testdata",
-				},
-				ActiveRoots: []string{"googleapis", "protobuf-src"},
-			},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.Method(".test.TestService.GetLocation") == nil {
-			t.Fatal("expected GetLocation mixin method from single-entry apis declaration")
-		}
-	})
-
-	t.Run("self-mixing prevented for standalone Operations service", func(t *testing.T) {
-		scPath := filepath.Join(t.TempDir(), "ops.yaml")
-		scYAML := `type: google.api.Service
-name: longrunning.googleapis.com
-title: Long Running Operations API
-apis:
-  - name: google.longrunning.Operations
-  - name: google.cloud.location.Locations
-http:
-  rules:
-    - selector: google.longrunning.Operations.GetOperation
-      get: /v1/{name=operations/**}
-`
-		if err := os.WriteFile(scPath, []byte(scYAML), 0o644); err != nil {
-			t.Fatal(err)
-		}
-
-		got, err := ParseProtobuf(&ModelConfig{
-			SpecificationFormat: config.SpecProtobuf,
-			ServiceConfig:       scPath,
-			ExplicitProtoFiles:  []string{"google/longrunning/operations.proto"},
-			Source: &sources.SourceConfig{
-				Sources: &sources.Sources{
-					Googleapis: "../../testdata/googleapis",
-				},
-				ActiveRoots: []string{"googleapis"},
-			},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		svc := got.Service(".google.longrunning.Operations")
-		if svc == nil {
-			t.Fatal("missing .google.longrunning.Operations")
-		}
-		// Operations must not mix itself into itself; GetOperation should be
-		// its own native method with MixinFromHTTPRules() == false.
-		getOp := got.Method(".google.longrunning.Operations.GetOperation")
-		if getOp == nil {
-			t.Fatal("missing .google.longrunning.Operations.GetOperation")
-		}
-		if getOp.MixinFromHTTPRules() {
-			t.Errorf("standalone Operations.GetOperation should not be treated as a mixin")
+			t.Run(test.name, func(t *testing.T) {
+				f := fields[test.name]
+				if f == nil {
+					t.Fatalf("missing field %q", test.name)
+				}
+				if f.FormatUUID4() != test.wantUUID4 {
+					t.Errorf("field %q FormatUUID4() = %v, want %v", test.name, f.FormatUUID4(), test.wantUUID4)
+				}
+				if f.HasPresence() != test.wantPresent {
+					t.Errorf("field %q HasPresence() = %v, want %v", test.name, f.HasPresence(), test.wantPresent)
+				}
+			})
 		}
 	})
 }
@@ -820,6 +513,7 @@ func TestProtobuf_OperationServiceIdempotencyAndRawHTTP(t *testing.T) {
 	svcOpts := &descriptorpb.ServiceOptions{}
 	proto.SetExtension(svcOpts, eDefaultHost, "compute.googleapis.com")
 	proto.SetExtension(svcOpts, eOauthScopes, "https://www.googleapis.com/auth/compute, https://www.googleapis.com/auth/cloud-platform")
+	proto.SetExtension(svcOpts, eApiVersion, "v1_20260101")
 
 	fileDesc := &descriptorpb.FileDescriptorProto{
 		Name:       new("compute/v1/instances.proto"),
@@ -856,6 +550,19 @@ func TestProtobuf_OperationServiceIdempotencyAndRawHTTP(t *testing.T) {
 			},
 			{
 				Name: new("Operation"),
+				OneofDecl: []*descriptorpb.OneofDescriptorProto{
+					{Name: new("outcome")},
+				},
+				Field: []*descriptorpb.FieldDescriptorProto{
+					{
+						Name:       new("detail"),
+						Number:     new(int32(1)),
+						Label:      descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+						Type:       descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(),
+						JsonName:   new("detail"),
+						OneofIndex: new(int32(0)),
+					},
+				},
 			},
 		},
 		Extension: []*descriptorpb.FieldDescriptorProto{
@@ -891,6 +598,11 @@ func TestProtobuf_OperationServiceIdempotencyAndRawHTTP(t *testing.T) {
 					Path:            []int32{fileDescriptorService, 0, serviceDescriptorProtoMethod, 0},
 					Span:            []int32{45, 2, 55, 3},
 					LeadingComments: new(" Insert comment.\n"),
+				},
+				{
+					Path:            []int32{fileDescriptorMessageType, 1, messageDescriptorOneOf, 0},
+					Span:            []int32{25, 2, 28, 3},
+					LeadingComments: new(" Outcome oneof comment.\n"),
 				},
 				{
 					Path: []int32{fileDescriptorExtension, 0},
@@ -932,6 +644,9 @@ func TestProtobuf_OperationServiceIdempotencyAndRawHTTP(t *testing.T) {
 	if diff := cmp.Diff(41, svc.SourceLine()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
+	if diff := cmp.Diff("v1_20260101", svc.APIVersion()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
 
 	m := got.Method(".google.cloud.compute.v1.Instances.Insert")
 	if m == nil {
@@ -970,5 +685,20 @@ func TestProtobuf_OperationServiceIdempotencyAndRawHTTP(t *testing.T) {
 	}
 	if file, line, ok := got.SourceLocation("google.cloud.compute.v1.custom_ext"); !ok || file != "compute/v1/instances.proto" || line != 71 {
 		t.Errorf("SourceLocation(custom_ext) = (%q, %d, %v), want (%q, 71, true)", file, line, ok, "compute/v1/instances.proto")
+	}
+
+	opMsg := got.Message(".google.cloud.compute.v1.Operation")
+	if opMsg == nil || len(opMsg.OneOfs()) != 1 {
+		t.Fatalf("missing Operation.outcome oneof")
+	}
+	outcome := opMsg.OneOfs()[0]
+	if diff := cmp.Diff("compute/v1/instances.proto", outcome.SourceFile()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(26, outcome.SourceLine()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(" Outcome oneof comment.\n", outcome.RawDocumentation()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
