@@ -17,4 +17,215 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.ClientHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.ClientHeaderIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
+{{- "\n" }}
+{{- include "templates/partials/client_class_comment" .Codec }}
+{{- if .Codec.Deprecated }}
+class
+ GOOGLE_CLOUD_CPP_DEPRECATED(
+      "{{ .Codec.Name }} has been deprecated and will be turned down in the future."
+)
+{{ .Codec.ClientClassName }} {
+{{- else }}
+class {{ .Codec.ClientClassName }} {
+{{- end }}
+ public:
+  explicit {{ .Codec.ClientClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag, {{ end }}std::shared_ptr<{{ .Codec.ConnectionClassName }}> connection, Options opts = {});
+  ~{{ .Codec.ClientClassName }}();
+
+  ///@{
+  /// @name Copy and move support
+  {{ .Codec.ClientClassName }}({{ .Codec.ClientClassName }} const&) = default;
+  {{ .Codec.ClientClassName }}& operator=({{ .Codec.ClientClassName }} const&) = default;
+  {{ .Codec.ClientClassName }}({{ .Codec.ClientClassName }}&&) = default;
+  {{ .Codec.ClientClassName }}& operator=({{ .Codec.ClientClassName }}&&) = default;
+  ///@}
+
+  ///@{
+  /// @name Equality
+  friend bool operator==({{ .Codec.ClientClassName }} const& a, {{ .Codec.ClientClassName }} const& b) {
+    return a.connection_ == b.connection_;
+  }
+  friend bool operator!=({{ .Codec.ClientClassName }} const& a, {{ .Codec.ClientClassName }} const& b) {
+    return !(a == b);
+  }
+  ///@}
+{{- range .Codec.Methods }}
+{{- if .Codec.IsBidirStreaming }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .Codec.BidirCommentContext }}
+{{- if .Codec.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  std::unique_ptr<::google::cloud::AsyncStreamingReadWriteRpc<
+      {{ .Codec.RequestCppType }},
+      {{ .Codec.ResponseCppType }}>>
+  Async{{ .Codec.Name }}(Options opts = {});
+{{- else }}
+{{- range .Codec.Signatures }}
+{{- if .Method.IsPlainUnary }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .CommentContext }}
+{{- if .Method.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  {{ if .Method.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Method.ResponseCppType }}>{{ end }}
+  {{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts = {});
+{{- else if .Method.IsLongrunning }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .CommentContext }}
+{{- if .Method.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  {{ if .Method.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Method.Longrunning.DeducedResponseCppType }}>>{{ end }}
+  {{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts = {});
+{{- "\n" }}
+{{- include "templates/partials/client_lro_start_comment" .Method }}
+{{- if .Method.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  {{ if .Method.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Method.Longrunning.OperationCppType }}>{{ end }}
+  {{ .Method.Name }}(NoAwaitTag, {{ template "templates/partials/client_sig_params" . }}Options opts = {});
+{{- else if .Method.IsPaginated }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .CommentContext }}
+{{- if .Method.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  StreamRange<{{ .Method.Pagination.RangeOutputCppType }}>
+  {{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts = {});
+{{- else if .Method.IsStreamingRead }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .CommentContext }}
+{{- if .Method.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  StreamRange<{{ .Method.ResponseCppType }}>
+  {{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts = {});
+{{- end }}
+{{- if .Method.IsIAMConcurrencySetMethod }}
+
+  /**
+   * Updates the IAM policy for @p resource using an optimistic concurrency
+   * control loop.
+   *
+   * The loop fetches the current policy for @p resource, and passes it to @p
+   * updater, which should return the new policy. This new policy should use the
+   * current etag so that the read-modify-write cycle can detect races and rerun
+   * the update when there is a mismatch. If the new policy does not have an
+   * etag, the existing policy will be blindly overwritten. If @p updater does
+   * not yield a policy, the control loop is terminated and kCancelled is
+   * returned.
+   *
+   * @param resource  Required. The resource for which the policy is being
+   * specified. See the operation documentation for the appropriate value for
+   * this field.
+   * @param updater  Required. Functor to map the current policy to a new one.
+   * @param opts  Optional. Override the class-level options, such as retry and
+   *    backoff policies.
+   * @return {{ .Method.Service.IAMConcurrency.ResponseCppType }}
+   */
+  StatusOr<{{ .Method.Service.IAMConcurrency.ResponseCppType }}>
+  {{ .Method.Service.IAMConcurrency.SetMethodName }}(std::string const& resource, IamUpdater const& updater, Options opts = {});
+{{- end }}
+{{- end }}
+{{- if .Codec.IsPlainUnary }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .Codec.ProtobufRequestCommentContext }}
+{{- if .Codec.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  {{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}
+  {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request, Options opts = {});
+{{- else if .Codec.IsLongrunning }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .Codec.ProtobufRequestCommentContext }}
+{{- if .Codec.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  {{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}
+  {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request, Options opts = {});
+{{- "\n" }}
+{{- include "templates/partials/client_lro_start_comment" .Codec }}
+{{- if .Codec.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  {{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.Longrunning.OperationCppType }}>{{ end }}
+  {{ .Codec.Name }}(NoAwaitTag, {{ .Codec.RequestCppType }} const& request, Options opts = {});
+{{- "\n" }}
+{{- include "templates/partials/client_lro_await_comment" .Codec }}
+{{- if .Codec.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  {{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}
+  {{ .Codec.Name }}({{ .Codec.Longrunning.OperationCppType }} const& operation, Options opts = {});
+{{- else if .Codec.IsPaginated }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .Codec.ProtobufRequestCommentContext }}
+{{- if .Codec.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
+  {{ .Codec.Name }}({{ .Codec.RequestCppType }} request, Options opts = {});
+{{- else if .Codec.IsStreamingRead }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .Codec.ProtobufRequestCommentContext }}
+{{- if .Codec.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  StreamRange<{{ .Codec.ResponseCppType }}>
+  {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request, Options opts = {});
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range .Codec.AsyncMethods }}
+{{- if .Codec.IsPlainUnary }}
+{{- range .Codec.Signatures }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .CommentContext }}
+{{- if .Method.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  future<{{ if .Method.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Method.ResponseCppType }}>{{ end }}>
+  Async{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts = {});
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/client_method_comment" .Codec.ProtobufRequestCommentContext }}
+{{- if .Codec.Deprecated }}
+  GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
+{{- end }}
+  future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}>
+  Async{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request, Options opts = {});
+{{- end }}
+{{- end }}
+{{- range .Codec.BespokeMethods }}
+{{- "\n" }}
+{{- if .HasComment }}
+{{- "\n" }}
+  // clang-format off
+  ///
+{{- range .CommentLines }}
+{{- if . }}
+  /// {{ . }}
+{{- else }}
+  ///
+{{- end }}
+{{- end }}
+  ///
+  // clang-format on
+{{- end }}
+{{ .ReturnType }} {{ .Name }}{{ .ClientHeaderParams }};
+{{- end }}
+{{- if not .Codec.HasBespokeMethods }}
+{{- "\n" }}
+{{- end }}
+ private:
+  std::shared_ptr<{{ .Codec.ConnectionClassName }}> connection_;
+  Options options_;
+};
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Public }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.ClientHeaderGuard }}

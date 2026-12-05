@@ -391,6 +391,7 @@ func TestBuildBespokeMethods(t *testing.T) {
 			Name:       "Check",
 			ReturnType: "StatusOr<Bar>",
 			Parameters: "(BarRequest const& request, Options opts = {})",
+			Comment:    "Checks bar status.\n",
 		},
 	})
 	want := []bespokeMethodAnnotation{
@@ -400,6 +401,8 @@ func TestBuildBespokeMethods(t *testing.T) {
 			ReturnType:          "future<StatusOr<Bar>>",
 			HeaderParams:        "(BarRequest const& request)",
 			CcParams:            "(BarRequest const&)",
+			ClientHeaderParams:  "(BarRequest const& request, Options opts = {})",
+			ClientCcParams:      "(BarRequest const& request, Options opts)",
 			ReturnIsFuture:      true,
 		},
 		{
@@ -408,6 +411,10 @@ func TestBuildBespokeMethods(t *testing.T) {
 			ReturnType:          "StatusOr<Bar>",
 			HeaderParams:        "(BarRequest const& request)",
 			CcParams:            "(BarRequest const&)",
+			ClientHeaderParams:  "(BarRequest const& request, Options opts = {})",
+			ClientCcParams:      "(BarRequest const& request, Options opts)",
+			CommentLines:        []string{"Checks bar status."},
+			HasComment:          true,
 			ReturnIsFuture:      false,
 		},
 	}

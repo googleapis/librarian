@@ -42,12 +42,29 @@ type includeSet struct {
 	System []string
 }
 
+type includeEntry struct {
+	Path     string
+	IsSystem bool
+}
+
+type iamConcurrencyAnnotation struct {
+	GetMethodName     string
+	SetMethodName     string
+	GetRequestCppType string
+	SetRequestCppType string
+	ResponseCppType   string
+}
+
 type bespokeMethodAnnotation struct {
 	ConnectionClassName string
 	Name                string
 	ReturnType          string
 	HeaderParams        string
 	CcParams            string
+	ClientHeaderParams  string
+	ClientCcParams      string
+	CommentLines        []string
+	HasComment          bool
 	ReturnIsFuture      bool
 }
 
@@ -57,6 +74,8 @@ type serviceAnnotations struct {
 	OriginalName                     string
 	FilePrefix                       string
 	Omitted                          bool
+	Deprecated                       bool
+	IsDiscovery                      bool
 	Namespaces                       cppNamespaces
 	License                          *licenseAnnotations
 	SourcesLicense                   *licenseAnnotations
@@ -75,7 +94,9 @@ type serviceAnnotations struct {
 	MetadataClassName                string
 	TracingStubClassName             string
 	RoundRobinClassName              string
+	ClientHeaderPath                 string
 	ConnectionHeaderPath             string
+	RestConnectionHeaderPath         string
 	ConnectionImplHeaderPath         string
 	TracingConnectionHeaderPath      string
 	IdempotencyPolicyHeaderPath      string
@@ -91,6 +112,12 @@ type serviceAnnotations struct {
 	RoundRobinHeaderPath             string
 	ProtoHeaderPath                  string
 	ProtoGrpcHeaderPath              string
+	MergeOptionsFn                   string
+	ClassComments                    classComments
+	HasClassCommentReferences        bool
+	IAMConcurrency                   *iamConcurrencyAnnotation
+	HasIAMConcurrency                bool
+	HasBespokeMethods                bool
 	GrpcServiceName                  string
 	GrpcStubFQN                      string
 	APIVersion                       string
@@ -128,6 +155,10 @@ type serviceAnnotations struct {
 	MixinMethods                     []*api.Method
 	AsyncMethods                     []*api.Method
 	BespokeMethods                   []bespokeMethodAnnotation
+	ClientHeaderIncludes             includeSet
+	ClientCcIncludes                 []includeEntry
+	SamplesIncludes                  includeSet
+	SourcesIncludes                  []string
 	OptionsIncludes                  includeSet
 	OptionDefaultsHeaderIncludes     includeSet
 	OptionDefaultsCcIncludes         includeSet
@@ -241,7 +272,9 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		return formatHeaderIncludeGuard(fullPath(relPath))
 	}
 
+	clientHeaderPath := fullPath(prefix + "_client.h")
 	connectionHeaderPath := fullPath(prefix + "_connection.h")
+	restConnectionHeaderPath := fullPath(prefix + "_rest_connection.h")
 	connectionImplHeaderPath := fullPath(path.Join("internal", prefix+"_connection_impl.h"))
 	tracingConnectionHeaderPath := fullPath(path.Join("internal", prefix+"_tracing_connection.h"))
 	idempotencyHeaderPath := fullPath(prefix + "_connection_idempotency_policy.h")
@@ -359,12 +392,84 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		tracingStubCcSys = []string{"functional", "memory", "utility"}
 	}
 
+	iamInfo := detectIAMOptimisticConcurrency(methods)
+	var iamAnn *iamConcurrencyAnnotation
+	if iamInfo != nil {
+		iamAnn = &iamConcurrencyAnnotation{
+			GetMethodName:     iamInfo.GetMethod.Name(),
+			SetMethodName:     iamInfo.SetMethod.Name(),
+			GetRequestCppType: protoNameToCppName(iamInfo.GetMethod.InputType().ID()),
+			SetRequestCppType: protoNameToCppName(iamInfo.SetMethod.InputType().ID()),
+			ResponseCppType:   protoNameToCppName(iamInfo.SetMethod.OutputType().ID()),
+		}
+	}
+	hasIAM := iamAnn != nil
+
+	mergeOptionsFn := c.MergeOptionsFn
+	if mergeOptionsFn == "" {
+		mergeOptionsFn = "internal::MergeOptions"
+	}
+	classComment := formatClassComments(
+		s,
+		effectiveName,
+		c.ServiceNameToComment[effectiveName],
+		c.ClassCommentSubstitutions,
+		model,
+	)
+
+	clientConnHeader := restConnectionHeaderPath
+	if c.GenerateGrpcTransport {
+		clientConnHeader = connectionHeaderPath
+	}
+	clientHeaderIncludes := includeSet{
+		Local: sortedHeaderIncludes(
+			[]string{
+				clientConnHeader,
+				ifStr(hasLongrunning, "google/cloud/no_await_tag.h"),
+				ifStr(c.Experimental, "google/cloud/experimental_tag.h"),
+				"google/cloud/future.h",
+				"google/cloud/options.h",
+				"google/cloud/polling_policy.h",
+				ifStr(hasIAM, "google/cloud/internal/make_status.h"),
+				"google/cloud/status_or.h",
+				"google/cloud/version.h",
+			},
+			[]string{ifStr(hasIAM, "google/cloud/iam_updater.h")},
+			methodSignatureWKTIncludes(methods),
+			[]string{ifStr(hasGRPCLongrunning, "google/longrunning/operations.grpc.pb.h")},
+		),
+		System: sortedHeaderIncludes([]string{
+			ifStr(hasMessageWithMapField(methods), "map"),
+			"memory",
+			"string",
+		}),
+	}
+	samplesIncludes := includeSet{
+		Local: sortedHeaderIncludes([]string{
+			clientHeaderPath,
+			optionsHeaderPath,
+			idempotencyHeaderPath,
+			"google/cloud/common_options.h",
+			"google/cloud/credentials.h",
+			"google/cloud/universe_domain.h",
+			ifStr(hasLongrunning, "google/cloud/polling_policy.h"),
+			"google/cloud/internal/getenv.h",
+			"google/cloud/testing_util/example_driver.h",
+			ifStr(c.Experimental, "google/cloud/experimental_tag.h"),
+		}),
+		System: []string{"fstream", "iostream", "string", "vector"},
+	}
+	sourcesIncludes := buildSourcesIncludes(c, fullPath, prefix)
+	bespokeMethods := buildBespokeMethods(effectiveName+"Connection", c.BespokeMethods)
+
 	sAnn := &serviceAnnotations{
 		Model:        mAnn,
 		Name:         effectiveName,
 		OriginalName: s.Name(),
 		FilePrefix:   prefix,
 		Omitted:      c.isOmittedService(s),
+		Deprecated:   s.Deprecated(),
+		IsDiscovery:  c.ProtoFileSource == "discovery_document",
 		Namespaces:   namespaces,
 		License: &licenseAnnotations{
 			CopyrightYear: mAnn.CopyrightYear,
@@ -391,7 +496,9 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		MetadataClassName:                effectiveName + "Metadata",
 		TracingStubClassName:             effectiveName + "TracingStub",
 		RoundRobinClassName:              effectiveName + "RoundRobin",
+		ClientHeaderPath:                 clientHeaderPath,
 		ConnectionHeaderPath:             connectionHeaderPath,
+		RestConnectionHeaderPath:         restConnectionHeaderPath,
 		ConnectionImplHeaderPath:         connectionImplHeaderPath,
 		TracingConnectionHeaderPath:      tracingConnectionHeaderPath,
 		IdempotencyPolicyHeaderPath:      idempotencyHeaderPath,
@@ -407,6 +514,12 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		RoundRobinHeaderPath:             roundRobinHeaderPath,
 		ProtoHeaderPath:                  protoHeaderPath,
 		ProtoGrpcHeaderPath:              protoGrpcHeaderPath,
+		MergeOptionsFn:                   mergeOptionsFn,
+		ClassComments:                    classComment,
+		HasClassCommentReferences:        len(classComment.References) > 0,
+		IAMConcurrency:                   iamAnn,
+		HasIAMConcurrency:                hasIAM,
+		HasBespokeMethods:                len(bespokeMethods) > 0,
 		GrpcServiceName:                  protoFullName(s.ID()),
 		GrpcStubFQN:                      protoNameToCppName(s.ID()),
 		APIVersion:                       s.APIVersion(),
@@ -443,7 +556,10 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		Methods:                          methods,
 		MixinMethods:                     mixinMethods,
 		AsyncMethods:                     asyncMethods,
-		BespokeMethods:                   buildBespokeMethods(effectiveName+"Connection", c.BespokeMethods),
+		BespokeMethods:                   bespokeMethods,
+		ClientHeaderIncludes:             clientHeaderIncludes,
+		SamplesIncludes:                  samplesIncludes,
+		SourcesIncludes:                  sourcesIncludes,
 		OptionsIncludes: includeSet{
 			Local: sortedHeaderIncludes([]string{
 				connectionHeaderPath,
@@ -721,12 +837,136 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		RestStubHeaderGuard:              guard(path.Join("internal", prefix+"_rest_stub.h")),
 	}
 	s.SetAnnotations(sAnn)
+	usesDeprecatedSigField := false
 	for _, m := range s.Methods() {
-		if err := c.annotateMethod(model, s, m, sAnn); err != nil {
+		if err := c.annotateMethod(model, s, m, sAnn, iamInfo); err != nil {
 			return err
 		}
+		if mAnn, ok := m.Codec().(*methodAnnotations); ok && mAnn.UsesDeprecatedSignatureField {
+			usesDeprecatedSigField = true
+		}
 	}
+	sAnn.ClientCcIncludes = buildClientCcIncludes(
+		usesDeprecatedSigField,
+		clientHeaderPath,
+		c.MergeOptionsHeader,
+		hasIAM,
+		optionsHeaderPath,
+	)
 	return nil
+}
+
+func buildClientCcIncludes(
+	usesDeprecatedSigField bool,
+	clientHeaderPath string,
+	mergeOptionsHeader string,
+	hasIAM bool,
+	optionsHeaderPath string,
+) []includeEntry {
+	var out []includeEntry
+	if usesDeprecatedSigField {
+		out = append(out, includeEntry{Path: "google/cloud/internal/disable_deprecation_warnings.inc"})
+	}
+	for _, hdr := range sortedCcIncludes(clientHeaderPath, []string{mergeOptionsHeader}) {
+		out = append(out, includeEntry{Path: hdr})
+	}
+	out = append(out, includeEntry{Path: "memory", IsSystem: true})
+	if hasIAM {
+		out = append(out,
+			includeEntry{Path: optionsHeaderPath},
+			includeEntry{Path: "thread", IsSystem: true},
+		)
+	}
+	out = append(out, includeEntry{Path: "utility", IsSystem: true})
+	return out
+}
+
+func buildSourcesIncludes(c *codec, fullPath func(string) string, prefix string) []string {
+	sources := []string{
+		fullPath(prefix + "_client.cc"),
+		fullPath(prefix + "_connection.cc"),
+		fullPath(prefix + "_connection_idempotency_policy.cc"),
+		fullPath(path.Join("internal", prefix+"_option_defaults.cc")),
+		fullPath(path.Join("internal", prefix+"_tracing_connection.cc")),
+	}
+	if c.GenerateRoundRobinDecorator {
+		sources = append(sources, fullPath(path.Join("internal", prefix+"_round_robin_decorator.cc")))
+	}
+	if c.GenerateGrpcTransport {
+		sources = append(sources,
+			fullPath(path.Join("internal", prefix+"_connection_impl.cc")),
+			fullPath(path.Join("internal", prefix+"_stub_factory.cc")),
+			fullPath(path.Join("internal", prefix+"_auth_decorator.cc")),
+			fullPath(path.Join("internal", prefix+"_logging_decorator.cc")),
+			fullPath(path.Join("internal", prefix+"_metadata_decorator.cc")),
+			fullPath(path.Join("internal", prefix+"_stub.cc")),
+			fullPath(path.Join("internal", prefix+"_tracing_stub.cc")),
+		)
+		if c.OmitStreamingUpdater {
+			sources = append(sources, fullPath(path.Join("internal", prefix+"_streaming.cc")))
+		}
+	}
+	if c.GenerateRestTransport {
+		sources = append(sources,
+			fullPath(prefix+"_rest_connection.cc"),
+			fullPath(path.Join("internal", prefix+"_rest_connection_impl.cc")),
+			fullPath(path.Join("internal", prefix+"_rest_logging_decorator.cc")),
+			fullPath(path.Join("internal", prefix+"_rest_metadata_decorator.cc")),
+			fullPath(path.Join("internal", prefix+"_rest_stub_factory.cc")),
+			fullPath(path.Join("internal", prefix+"_rest_stub.cc")),
+		)
+	}
+	slices.Sort(sources)
+	return sources
+}
+
+func methodSignatureWKTIncludes(methods []*api.Method) []string {
+	var includes []string
+	for _, m := range methods {
+		if m == nil || m.InputType() == nil {
+			continue
+		}
+		for _, sig := range m.RawMethodSignatures() {
+			for rawParam := range strings.SplitSeq(sig, ",") {
+				paramName := strings.TrimSpace(rawParam)
+				if paramName == "" {
+					continue
+				}
+				field := findFieldByName(m.InputType(), paramName)
+				if field == nil || field.Typez() != api.TypezMessage || field.MessageType() == nil {
+					continue
+				}
+				if protoFullName(field.MessageType().ID()) == "google.protobuf.Duration" {
+					includes = append(includes, "google/protobuf/duration.pb.h")
+				}
+			}
+		}
+	}
+	return includes
+}
+
+func hasMessageWithMapField(methods []*api.Method) bool {
+	for _, m := range methods {
+		if m == nil {
+			continue
+		}
+		if messageHasMapField(m.InputType()) || messageHasMapField(m.OutputType()) {
+			return true
+		}
+	}
+	return false
+}
+
+func messageHasMapField(msg *api.Message) bool {
+	if msg == nil {
+		return false
+	}
+	for _, f := range msg.Fields() {
+		if f.Map() {
+			return true
+		}
+	}
+	return false
 }
 
 func ifStr(cond bool, val string) string {
@@ -745,12 +985,20 @@ func buildBespokeMethods(connectionClassName string, raw []*config.CppBespokeMet
 		if m == nil {
 			continue
 		}
+		var commentLines []string
+		if m.Comment != "" {
+			commentLines = strings.Split(strings.TrimSuffix(m.Comment, "\n"), "\n")
+		}
 		out = append(out, bespokeMethodAnnotation{
 			ConnectionClassName: connectionClassName,
 			Name:                m.Name,
 			ReturnType:          m.ReturnType,
 			HeaderParams:        strings.ReplaceAll(m.Parameters, ", Options opts = {}", ""),
 			CcParams:            strings.ReplaceAll(m.Parameters, " request, Options opts = {}", ""),
+			ClientHeaderParams:  m.Parameters,
+			ClientCcParams:      strings.ReplaceAll(m.Parameters, " = {}", ""),
+			CommentLines:        commentLines,
+			HasComment:          len(commentLines) > 0,
 			ReturnIsFuture:      strings.Contains(m.ReturnType, "future"),
 		})
 	}

@@ -14,3 +14,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.SourcesLicense }}
+
+// NOLINTBEGIN(bugprone-suspicious-include)
+{{- range .Codec.SourcesIncludes }}
+#include "{{ . }}"
+{{- end }}
+// NOLINTEND(bugprone-suspicious-include)

@@ -223,17 +223,114 @@ func TestGenerate_Content(t *testing.T) {
 			want: wantLicense2021 + "\n" +
 				"#ifndef GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_SECRET_MANAGER_CLIENT_H\n" +
 				"#define GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_SECRET_MANAGER_CLIENT_H\n\n" +
+				"#include \"google/cloud/future.h\"\n" +
+				"#include \"google/cloud/options.h\"\n" +
+				"#include \"google/cloud/polling_policy.h\"\n" +
+				"#include \"google/cloud/secretmanager/v1/secret_manager_connection.h\"\n" +
+				"#include \"google/cloud/status_or.h\"\n" +
+				"#include \"google/cloud/version.h\"\n" +
+				"#include <memory>\n" +
+				"#include <string>\n\n" +
+				"namespace google {\n" +
+				"namespace cloud {\n" +
+				"namespace secretmanager_v1 {\n" +
+				"GOOGLE_CLOUD_CPP_INLINE_NAMESPACE_BEGIN\n\n" +
+				"///\n" +
+				"/// SecretManagerServiceClient\n" +
+				"///\n" +
+				"/// @par Equality\n" +
+				"///\n" +
+				"/// Instances of this class created via copy-construction or copy-assignment\n" +
+				"/// always compare equal. Instances created with equal\n" +
+				"/// `std::shared_ptr<*Connection>` objects compare equal. Objects that compare\n" +
+				"/// equal share the same underlying resources.\n" +
+				"///\n" +
+				"/// @par Performance\n" +
+				"///\n" +
+				"/// Creating a new instance of this class is a relatively expensive operation,\n" +
+				"/// new objects establish new connections to the service. In contrast,\n" +
+				"/// copy-construction, move-construction, and the corresponding assignment\n" +
+				"/// operations are relatively efficient as the copies share all underlying\n" +
+				"/// resources.\n" +
+				"///\n" +
+				"/// @par Thread Safety\n" +
+				"///\n" +
+				"/// Concurrent access to different instances of this class, even if they compare\n" +
+				"/// equal, is guaranteed to work. Two or more threads operating on the same\n" +
+				"/// instance of this class is not guaranteed to work. Since copy-construction\n" +
+				"/// and move-construction is a relatively efficient operation, consider using\n" +
+				"/// such a copy when using this class from multiple threads.\n" +
+				"///\n" +
+				"class SecretManagerServiceClient {\n" +
+				" public:\n" +
+				"  explicit SecretManagerServiceClient(std::shared_ptr<SecretManagerServiceConnection> connection, Options opts = {});\n" +
+				"  ~SecretManagerServiceClient();\n\n" +
+				"  ///@{\n" +
+				"  /// @name Copy and move support\n" +
+				"  SecretManagerServiceClient(SecretManagerServiceClient const&) = default;\n" +
+				"  SecretManagerServiceClient& operator=(SecretManagerServiceClient const&) = default;\n" +
+				"  SecretManagerServiceClient(SecretManagerServiceClient&&) = default;\n" +
+				"  SecretManagerServiceClient& operator=(SecretManagerServiceClient&&) = default;\n" +
+				"  ///@}\n\n" +
+				"  ///@{\n" +
+				"  /// @name Equality\n" +
+				"  friend bool operator==(SecretManagerServiceClient const& a, SecretManagerServiceClient const& b) {\n" +
+				"    return a.connection_ == b.connection_;\n" +
+				"  }\n" +
+				"  friend bool operator!=(SecretManagerServiceClient const& a, SecretManagerServiceClient const& b) {\n" +
+				"    return !(a == b);\n" +
+				"  }\n" +
+				"  ///@}\n\n" +
+				" private:\n" +
+				"  std::shared_ptr<SecretManagerServiceConnection> connection_;\n" +
+				"  Options options_;\n" +
+				"};\n\n" +
+				"GOOGLE_CLOUD_CPP_INLINE_NAMESPACE_END\n" +
+				"}  // namespace secretmanager_v1\n" +
+				"}  // namespace cloud\n" +
+				"}  // namespace google\n\n" +
 				"#endif  // GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_SECRET_MANAGER_CLIENT_H\n",
 		},
 		{
 			name:    "source file has license and banner",
 			relPath: "secret_manager_client.cc",
-			want:    wantLicense2021,
+			want: wantLicense2021 + "\n" +
+				"#include \"google/cloud/secretmanager/v1/secret_manager_client.h\"\n" +
+				"#include <memory>\n" +
+				"#include <utility>\n\n" +
+				"namespace google {\n" +
+				"namespace cloud {\n" +
+				"namespace secretmanager_v1 {\n" +
+				"GOOGLE_CLOUD_CPP_INLINE_NAMESPACE_BEGIN\n\n" +
+				"SecretManagerServiceClient::SecretManagerServiceClient(\n" +
+				"    std::shared_ptr<SecretManagerServiceConnection> connection, Options opts)\n" +
+				"    : connection_(std::move(connection)),\n" +
+				"      options_(internal::MergeOptions(std::move(opts),\n" +
+				"      connection_->options())) {}\n" +
+				"SecretManagerServiceClient::~SecretManagerServiceClient() = default;\n\n" +
+				"GOOGLE_CLOUD_CPP_INLINE_NAMESPACE_END\n" +
+				"}  // namespace secretmanager_v1\n" +
+				"}  // namespace cloud\n" +
+				"}  // namespace google\n",
 		},
 		{
 			name:    "sources file clamps copyright year to 2024",
 			relPath: "internal/secret_manager_sources.cc",
-			want:    wantLicense2024,
+			want: wantLicense2024 + "\n" +
+				"// NOLINTBEGIN(bugprone-suspicious-include)\n" +
+				"#include \"google/cloud/secretmanager/v1/internal/secret_manager_auth_decorator.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/internal/secret_manager_connection_impl.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/internal/secret_manager_logging_decorator.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/internal/secret_manager_metadata_decorator.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/internal/secret_manager_option_defaults.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/internal/secret_manager_stub.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/internal/secret_manager_stub_factory.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/internal/secret_manager_tracing_connection.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/internal/secret_manager_tracing_stub.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/secret_manager_client.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/secret_manager_connection.cc\"\n" +
+				"#include \"google/cloud/secretmanager/v1/secret_manager_connection_idempotency_policy.cc\"\n" +
+				"// NOLINTEND(bugprone-suspicious-include)\n",
 		},
 		{
 			name:    "mock header guard includes mocks directory",
