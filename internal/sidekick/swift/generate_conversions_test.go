@@ -68,11 +68,17 @@ func TestGenerateConversions_Message(t *testing.T) {
 	gotContent := string(b)
 
 	// Check output imports
-	if !strings.Contains(gotContent, "@_spi(GoogleCloudInternal) import GoogleGax") {
-		t.Errorf("expected generated file to import GoogleGax with @_spi(GoogleCloudInternal)")
+	if strings.Contains(gotContent, "GoogleGax") {
+		t.Errorf("Folder+Convert.swift unexpectedly imports GoogleGax:\n%s", gotContent)
+	}
+	if strings.Contains(gotContent, "GoogleWKTConvert") {
+		t.Errorf("Folder+Convert.swift unexpectedly imports GoogleWKTConvert:\n%s", gotContent)
 	}
 	if !strings.Contains(gotContent, "internal import StorageControlProtos") {
 		t.Errorf("expected generated file to import StorageControlProtos")
+	}
+	if !strings.Contains(gotContent, "internal import SwiftProtobuf") {
+		t.Errorf("expected generated file to import SwiftProtobuf")
 	}
 
 	// Check conversion logic
@@ -477,6 +483,191 @@ func TestGenerateConversions_Diagnose(t *testing.T) {
 				"internal init(proto: TestProtos.Test_Status) {", test.deprecated)
 			if !strings.Contains(statusContent, "@_spi(GoogleCloudInternal) import GoogleGax") {
 				t.Errorf("expected Status+Convert.swift to import GoogleGax with @_spi(GoogleCloudInternal), got:\n%s", statusContent)
+			}
+			if !strings.Contains(statusContent, "internal import TestProtos") {
+				t.Errorf("expected Status+Convert.swift to import TestProtos, got:\n%s", statusContent)
+			}
+			if strings.Contains(statusContent, "SwiftProtobuf") {
+				t.Errorf("Status+Convert.swift unexpectedly imports SwiftProtobuf:\n%s", statusContent)
+			}
+		})
+	}
+}
+
+func TestGenerateConversions_Imports(t *testing.T) {
+	library := &config.Library{
+		CopyrightYear: "2026",
+		Swift:         swiftConfig(t, nil),
+	}
+	module := &config.SwiftModule{
+		ModulePath: "StorageControlProtos",
+	}
+
+	for _, test := range []struct {
+		name       string
+		buildModel func() *api.API
+		perService bool
+		fileName   string
+		want       []string
+		unwanted   []string
+	}{
+		{
+			name: "plain message omits GoogleGax and GoogleWKTConvert",
+			buildModel: func() *api.API {
+				folder := api.NewTestMessage("Folder").
+					WithPackage("google.storage.control.v2").
+					WithFields(api.NewTestField("name").WithType(api.TypezString))
+				return api.NewTestAPI([]*api.Message{folder}, nil, nil).
+					WithPackageName("google.storage.control.v2")
+			},
+			fileName: "Folder+Convert.swift",
+			want: []string{
+				"// limitations under the License.\n\ninternal import StorageControlProtos\n",
+				"internal import SwiftProtobuf",
+				"@_spi(GoogleCloudInternal) import GoogleWKT",
+			},
+			unwanted: []string{
+				"GoogleGax",
+				"GoogleWKTConvert",
+			},
+		},
+		{
+			name: "message with WKT field omits GoogleGax and emits GoogleWKTConvert",
+			buildModel: func() *api.API {
+				folder := api.NewTestMessage("Folder").
+					WithPackage("google.storage.control.v2").
+					WithFields(
+						api.NewTestField("create_time").
+							WithType(api.TypezMessage).
+							WithTypezID(api.WktTimestampID).
+							WithOptional(),
+					)
+				return api.NewTestAPI([]*api.Message{folder}, nil, nil).
+					WithPackageName("google.storage.control.v2")
+			},
+			fileName: "Folder+Convert.swift",
+			want: []string{
+				"internal import StorageControlProtos",
+				"internal import SwiftProtobuf",
+				"@_spi(GoogleCloudInternal) import GoogleWKT",
+				"@_spi(GoogleCloudInternal) import GoogleWKTConvert",
+			},
+			unwanted: []string{
+				"GoogleGax",
+			},
+		},
+		{
+			name: "message with nested enum emits GoogleGax and omits GoogleWKTConvert",
+			buildModel: func() *api.API {
+				mode := api.NewTestEnum("Mode").
+					WithPackage("google.storage.control.v2").
+					WithValues(api.NewTestEnumValue("MODE_UNSPECIFIED", 0))
+				configMsg := api.NewTestMessage("Config").
+					WithPackage("google.storage.control.v2").
+					WithEnums(mode)
+				return api.NewTestAPI([]*api.Message{configMsg}, nil, nil).
+					WithPackageName("google.storage.control.v2")
+			},
+			fileName: "Config+Convert.swift",
+			want: []string{
+				"@_spi(GoogleCloudInternal) import GoogleGax",
+				"internal import StorageControlProtos",
+				"internal import SwiftProtobuf",
+				"@_spi(GoogleCloudInternal) import GoogleWKT",
+			},
+			unwanted: []string{
+				"GoogleWKTConvert",
+			},
+		},
+		{
+			name: "message with deeply nested enum and nested WKT emits both",
+			buildModel: func() *api.API {
+				resourceType := api.NewTestEnum("ResourceType").
+					WithPackage("google.storage.control.v2").
+					WithValues(api.NewTestEnumValue("RESOURCE_TYPE_UNSPECIFIED", 0))
+				details := api.NewTestMessage("Details").
+					WithPackage("google.storage.control.v2").
+					WithEnums(resourceType).
+					WithFields(
+						api.NewTestField("update_time").
+							WithType(api.TypezMessage).
+							WithTypezID(api.WktTimestampID).
+							WithOptional(),
+					)
+				summary := api.NewTestMessage("Summary").
+					WithPackage("google.storage.control.v2").
+					WithMessages(details)
+				return api.NewTestAPI([]*api.Message{summary}, nil, nil).
+					WithPackageName("google.storage.control.v2")
+			},
+			fileName: "Summary+Convert.swift",
+			want: []string{
+				"@_spi(GoogleCloudInternal) import GoogleGax",
+				"internal import StorageControlProtos",
+				"internal import SwiftProtobuf",
+				"@_spi(GoogleCloudInternal) import GoogleWKT",
+				"@_spi(GoogleCloudInternal) import GoogleWKTConvert",
+			},
+		},
+		{
+			name: "gated message without nested enum places #if cleanly before import",
+			buildModel: func() *api.API {
+				req := api.NewTestMessage("GetFolderRequest").
+					WithPackage("google.storage.control.v2").
+					WithFields(api.NewTestField("name").WithType(api.TypezString))
+				resp := api.NewTestMessage("Folder").
+					WithPackage("google.storage.control.v2")
+				method := api.NewTestMethod("GetFolder").
+					WithInput(req).
+					WithOutput(resp).
+					WithPathInfo(nil)
+				svc := api.NewTestService("StorageControl").
+					WithPackage("google.storage.control.v2").
+					WithMethods(method)
+				return api.NewTestAPI([]*api.Message{req, resp}, nil, []*api.Service{svc}).
+					WithPackageName("google.storage.control.v2")
+			},
+			perService: true,
+			fileName:   "GetFolderRequest+Convert.swift",
+			want: []string{
+				"// limitations under the License.\n\n#if StorageControl\ninternal import StorageControlProtos\n",
+				"internal import SwiftProtobuf",
+				"@_spi(GoogleCloudInternal) import GoogleWKT",
+				"#endif",
+			},
+			unwanted: []string{
+				"GoogleGax",
+				"GoogleWKTConvert",
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			outDir := t.TempDir()
+			model := test.buildModel()
+			if err := api.CrossReference(model); err != nil {
+				t.Fatal(err)
+			}
+			lib := *library
+			swiftPkg := *library.Swift
+			swiftPkg.PerServiceTraits = test.perService
+			lib.Swift = &swiftPkg
+			if err := GenerateConversions(t.Context(), model, outDir, &lib, module); err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(filepath.Join(outDir, test.fileName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(b)
+			for _, want := range test.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("%s missing %q:\n%s", test.fileName, want, got)
+				}
+			}
+			for _, unwanted := range test.unwanted {
+				if strings.Contains(got, unwanted) {
+					t.Errorf("%s unexpectedly contains %q:\n%s", test.fileName, unwanted, got)
+				}
 			}
 		})
 	}

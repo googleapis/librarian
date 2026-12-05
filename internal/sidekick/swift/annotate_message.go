@@ -34,6 +34,8 @@ type messageAnnotations struct {
 	TypeURL  string
 
 	HasData             bool
+	HasNestedEnums      bool
+	NeedsWktConvert     bool
 	IsPaginatedResponse bool
 	PageableItemField   string
 	PageableItemType    string
@@ -102,7 +104,7 @@ func (ann *messageAnnotations) ConvertImports() []string {
 		} else {
 			importMap["@_spi(GoogleCloudInternal) import "+dep.Name] = true
 		}
-		if dep.Name == "GoogleWKT" {
+		if dep.Name == wellKnownSwiftPackage && ann.NeedsWktConvert {
 			importMap["@_spi(GoogleCloudInternal) import GoogleWKTConvert"] = true
 		}
 	}
@@ -156,6 +158,28 @@ func (ann *messageAnnotations) IsGated() bool {
 // `true` at compile time.
 func (ann *messageAnnotations) GateExpression() string {
 	return strings.Join(ann.GatedBy, ann.GatedOp)
+}
+
+// fieldUsesLROAnyConverter reports whether a field's proto conversions route
+// through an `LROAnyConverter` instead of generic `.init(proto:)` / `toProto()`.
+func fieldUsesLROAnyConverter(field *api.Field, fieldCodec *fieldAnnotations) bool {
+	return fieldCodec.LROAnyConverter != "" && !fieldCodec.Recursive &&
+		(field.IsOneOf() || (field.Singular() && field.Optional()))
+}
+
+// messageNeedsWktConvert reports whether the message (or any nested message)
+// converts a `google.protobuf` field without an `LROAnyConverter`.
+func messageNeedsWktConvert(message *api.Message) bool {
+	for _, field := range message.Fields() {
+		fieldCodec, ok := field.Codec().(*fieldAnnotations)
+		if !ok {
+			continue
+		}
+		if fieldCodec.PackageName == wellKnownProtobufPackage && !fieldUsesLROAnyConverter(field, fieldCodec) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(message.Messages(), messageNeedsWktConvert)
 }
 
 func (c *codec) annotateMessage(message *api.Message, model *modelAnnotations) error {
@@ -288,6 +312,8 @@ func (c *codec) annotateMessage(message *api.Message, model *modelAnnotations) e
 			(itemField.Deprecated() || itemTypeDeprecated || tokenDeprecated)
 	}
 
+	enums := message.Enums()
+	hasNestedEnums := len(enums) > 0
 	for _, nested := range message.Messages() {
 		if err := c.annotateMessage(nested, model); err != nil {
 			return err
@@ -303,10 +329,15 @@ func (c *codec) annotateMessage(message *api.Message, model *modelAnnotations) e
 			if nestedCodec.HasData {
 				hasData = true
 			}
+			if nestedCodec.HasNestedEnums {
+				hasNestedEnums = true
+			}
 		}
 	}
 	annotations.HasData = hasData
-	for _, enum := range message.Enums() {
+	annotations.HasNestedEnums = hasNestedEnums
+	annotations.NeedsWktConvert = messageNeedsWktConvert(message)
+	for _, enum := range enums {
 		if err := c.annotateEnum(enum, model); err != nil {
 			return err
 		}
