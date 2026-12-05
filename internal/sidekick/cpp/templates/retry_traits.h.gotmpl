@@ -17,4 +17,17 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.RetryTraitsHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.RetryTraitsIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+/// Define the gRPC status code semantics for retrying requests.
+struct {{ .Codec.RetryTraitsName }} {
+  static bool IsPermanentFailure(google::cloud::Status const& status) {
+    return status.code() != StatusCode::kOk{{- range .Codec.RetryableStatusCodes }} && status.code() != StatusCode::{{ . }}{{- end }};
+  }
+};
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.RetryTraitsHeaderGuard }}

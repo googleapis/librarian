@@ -49,7 +49,7 @@ func (c *codec) annotateModel(model *api.API) error {
 		}
 	}
 	for _, s := range model.Services() {
-		if err := c.annotateService(s, mAnn); err != nil {
+		if err := c.annotateService(model, s, mAnn); err != nil {
 			return err
 		}
 	}

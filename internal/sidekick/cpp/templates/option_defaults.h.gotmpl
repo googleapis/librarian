@@ -17,4 +17,12 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.OptionDefaultsHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.OptionDefaultsHeaderIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+Options {{ .Codec.Name }}DefaultOptions({{- if .Codec.HasLocationEndpointParam }}std::string const& location, {{ end }}Options options);
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.OptionDefaultsHeaderGuard }}

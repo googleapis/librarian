@@ -37,21 +37,44 @@ var (
 	ErrInvalidProductPath = errors.New("cpp service product_path must be a clean relative path")
 	// ErrOutputPathEscape indicates that a generated output path would escape outdir.
 	ErrOutputPathEscape = errors.New("generated output path escapes output directory")
+	// ErrInvalidEndpointEnvVar indicates that service_endpoint_env_var does not end with _ENDPOINT.
+	ErrInvalidEndpointEnvVar = errors.New("cpp service endpoint env var must end with _ENDPOINT")
 )
 
 type codec struct {
-	ServiceProtoPath            string
-	ProductPath                 string
-	CopyrightYear               string
-	OmittedServices             map[string]bool
-	ServiceNameMapping          map[string]string
-	OmitClient                  bool
-	OmitConnection              bool
-	OmitStubFactory             bool
-	GenerateGrpcTransport       bool
-	GenerateRestTransport       bool
-	GenerateRoundRobinDecorator bool
-	HasRetryableStatusCodes     bool
+	ServiceProtoPath              string
+	ProductPath                   string
+	CopyrightYear                 string
+	AdditionalProtoFiles          []string
+	OmittedServices               map[string]bool
+	OmittedRPCs                   []string
+	GenAsyncRPCs                  []string
+	RetryableStatusCodes          []string
+	ServiceNameMapping            map[string]string
+	ServiceNameToComment          map[string]string
+	IdempotencyOverrides          map[string]string
+	BespokeMethods                []*config.CppBespokeMethod
+	OmitClient                    bool
+	OmitConnection                bool
+	OmitStubFactory               bool
+	OmitStreamingUpdater          bool
+	GenerateGrpcTransport         bool
+	GenerateRestTransport         bool
+	GenerateRoundRobinDecorator   bool
+	HasRetryableStatusCodes       bool
+	Experimental                  bool
+	ExperimentalOperationContext  bool
+	PreserveProtoFieldNamesInJSON bool
+	ProtoFileSource               string
+	EndpointLocationStyle         string
+	ServiceEndpointEnvVar         string
+	EmulatorEndpointEnvVar        string
+	DisableOpenTelemetryTracing   bool
+	MergeOptionsFn                string
+	MergeOptionsHeader            string
+	ClassCommentSubstitutions     []*config.CppCommentSubstitution
+	MethodCommentSubstitutions    []*config.CppCommentSubstitution
+	ParameterCommentSubstitutions []*config.CppCommentSubstitution
 }
 
 func newCodec(svcCfg *config.CppService) (*codec, error) {
@@ -74,19 +97,54 @@ func newCodec(svcCfg *config.CppService) (*codec, error) {
 	for _, svc := range svcCfg.OmittedServices {
 		omittedServices[svc] = true
 	}
+	var idempotencyOverrides map[string]string
+	if len(svcCfg.IdempotencyOverrides) > 0 {
+		idempotencyOverrides = make(map[string]string, len(svcCfg.IdempotencyOverrides))
+		for _, o := range svcCfg.IdempotencyOverrides {
+			if o == nil || o.RPCName == "" {
+				continue
+			}
+			if o.Idempotency == "IDEMPOTENT" {
+				idempotencyOverrides[o.RPCName] = "kIdempotent"
+			} else {
+				idempotencyOverrides[o.RPCName] = "kNonIdempotent"
+			}
+		}
+	}
 	return &codec{
-		ServiceProtoPath:            svcCfg.ServiceProtoPath,
-		ProductPath:                 productPath,
-		CopyrightYear:               copyrightYear,
-		OmittedServices:             omittedServices,
-		ServiceNameMapping:          svcCfg.ServiceNameMapping,
-		OmitClient:                  svcCfg.OmitClient,
-		OmitConnection:              svcCfg.OmitConnection,
-		OmitStubFactory:             svcCfg.OmitStubFactory,
-		GenerateGrpcTransport:       generateGrpcTransport,
-		GenerateRestTransport:       svcCfg.GenerateRestTransport,
-		GenerateRoundRobinDecorator: svcCfg.GenerateRoundRobinDecorator,
-		HasRetryableStatusCodes:     len(svcCfg.RetryableStatusCodes) > 0,
+		ServiceProtoPath:              svcCfg.ServiceProtoPath,
+		ProductPath:                   productPath,
+		CopyrightYear:                 copyrightYear,
+		AdditionalProtoFiles:          svcCfg.AdditionalProtoFiles,
+		OmittedServices:               omittedServices,
+		OmittedRPCs:                   svcCfg.OmittedRPCs,
+		GenAsyncRPCs:                  svcCfg.GenAsyncRPCs,
+		RetryableStatusCodes:          svcCfg.RetryableStatusCodes,
+		ServiceNameMapping:            svcCfg.ServiceNameMapping,
+		ServiceNameToComment:          svcCfg.ServiceNameToComment,
+		IdempotencyOverrides:          idempotencyOverrides,
+		BespokeMethods:                svcCfg.BespokeMethods,
+		OmitClient:                    svcCfg.OmitClient,
+		OmitConnection:                svcCfg.OmitConnection,
+		OmitStubFactory:               svcCfg.OmitStubFactory,
+		OmitStreamingUpdater:          svcCfg.OmitStreamingUpdater,
+		GenerateGrpcTransport:         generateGrpcTransport,
+		GenerateRestTransport:         svcCfg.GenerateRestTransport,
+		GenerateRoundRobinDecorator:   svcCfg.GenerateRoundRobinDecorator,
+		HasRetryableStatusCodes:       len(svcCfg.RetryableStatusCodes) > 0,
+		Experimental:                  svcCfg.Experimental,
+		ExperimentalOperationContext:  svcCfg.ExperimentalOperationContext,
+		PreserveProtoFieldNamesInJSON: svcCfg.PreserveProtoFieldNamesInJSON,
+		ProtoFileSource:               svcCfg.ProtoFileSource,
+		EndpointLocationStyle:         svcCfg.EndpointLocationStyle,
+		ServiceEndpointEnvVar:         svcCfg.ServiceEndpointEnvVar,
+		EmulatorEndpointEnvVar:        svcCfg.EmulatorEndpointEnvVar,
+		DisableOpenTelemetryTracing:   svcCfg.DisableOpenTelemetryTracing,
+		MergeOptionsFn:                svcCfg.MergeOptionsFn,
+		MergeOptionsHeader:            svcCfg.MergeOptionsHeader,
+		ClassCommentSubstitutions:     svcCfg.ClassCommentSubstitutions,
+		MethodCommentSubstitutions:    svcCfg.MethodCommentSubstitutions,
+		ParameterCommentSubstitutions: svcCfg.ParameterCommentSubstitutions,
 	}, nil
 }
 

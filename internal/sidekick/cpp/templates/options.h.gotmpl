@@ -17,4 +17,71 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.OptionsHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.OptionsIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
+{{- "\n" }}
+/**
+ * Use with `google::cloud::Options` to configure the retry policy.
+ *
+ * @ingroup {{ .Codec.Namespaces.OptionsGroup }}
+ */
+struct {{ .Codec.RetryPolicyName }}Option {
+  using Type = std::shared_ptr<{{ .Codec.RetryPolicyName }}>;
+};
+
+/**
+ * Use with `google::cloud::Options` to configure the backoff policy.
+ *
+ * @ingroup {{ .Codec.Namespaces.OptionsGroup }}
+ */
+struct {{ .Codec.Name }}BackoffPolicyOption {
+  using Type = std::shared_ptr<BackoffPolicy>;
+};
+
+/**
+ * Use with `google::cloud::Options` to configure which operations are retried.
+ *
+ * @ingroup {{ .Codec.Namespaces.OptionsGroup }}
+ */
+struct {{ .Codec.IdempotencyClassName }}Option {
+  using Type = std::shared_ptr<{{ .Codec.IdempotencyClassName }}>;
+};
+{{- if .Codec.HasLongrunningMethod }}
+{{- "\n" }}
+/**
+ * Use with `google::cloud::Options` to configure the long-running operations
+ * polling policy.
+ *
+ * @ingroup {{ .Codec.Namespaces.OptionsGroup }}
+ */
+struct {{ .Codec.Name }}PollingPolicyOption {
+  using Type = std::shared_ptr<PollingPolicy>;
+};
+
+/**
+ * The options applicable to {{ .Codec.Name }}.
+ *
+ * @ingroup {{ .Codec.Namespaces.OptionsGroup }}
+ */
+using {{ .Codec.Name }}PolicyOptionList =
+    OptionList<{{ .Codec.Name }}RetryPolicyOption,
+               {{ .Codec.Name }}BackoffPolicyOption,
+               {{ .Codec.Name }}PollingPolicyOption,
+               {{ .Codec.IdempotencyClassName }}Option>;
+{{- else }}
+{{- "\n" }}
+/**
+ * The options applicable to {{ .Codec.Name }}.
+ *
+ * @ingroup {{ .Codec.Namespaces.OptionsGroup }}
+ */
+using {{ .Codec.Name }}PolicyOptionList =
+    OptionList<{{ .Codec.Name }}RetryPolicyOption,
+               {{ .Codec.Name }}BackoffPolicyOption,
+               {{ .Codec.IdempotencyClassName }}Option>;
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Public }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.OptionsHeaderGuard }}

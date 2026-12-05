@@ -256,6 +256,192 @@ func TestGenerate_Content(t *testing.T) {
 	}
 }
 
+func TestGenerate_OptionsAndPolicies(t *testing.T) {
+	newFixture := func(includeLRO bool) *api.API {
+		itemMsg := api.NewTestMessage("Widget").WithPackage("google.cloud.widget.v1")
+		listReq := api.NewTestMessage("ListWidgetsRequest").
+			WithPackage("google.cloud.widget.v1").
+			WithFields(
+				api.NewTestField("page_size").WithType(api.TypezInt32),
+				api.NewTestField("page_token").WithType(api.TypezString),
+				api.NewTestField("request_id").WithType(api.TypezString).WithFormatUUID4(true),
+			)
+		listResp := api.NewTestMessage("ListWidgetsResponse").
+			WithPackage("google.cloud.widget.v1").
+			WithFields(
+				api.NewTestField("widgets").WithMessageType(itemMsg).WithRepeated().WithNumber(1),
+				api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(2),
+			)
+		createReq := api.NewTestMessage("CreateWidgetRequest").
+			WithPackage("google.cloud.widget.v1").
+			WithFields(
+				api.NewTestField("request_id").WithType(api.TypezString).WithFormatUUID4(true),
+			)
+		opMsg := api.NewTestMessage("Operation").WithPackage("google.longrunning")
+		setIamReq := api.NewTestMessage("SetIamPolicyRequest").WithPackage("google.iam.v1")
+		policyMsg := api.NewTestMessage("Policy").WithPackage("google.iam.v1")
+		streamReq := api.NewTestMessage("WatchWidgetsRequest").WithPackage("google.cloud.widget.v1")
+
+		listMethod := api.NewTestMethod("ListWidgets").
+			WithInput(listReq).
+			WithOutput(listResp).
+			WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{parent=projects/*}/widgets"}).
+			WithConfiguredAutoPopulatedFieldNames("request_id")
+		setIamMethod := api.NewTestMethod("SetIamPolicy").
+			WithInput(setIamReq).
+			WithOutput(policyMsg)
+		streamMethod := api.NewTestMethod("WatchWidgets").
+			WithInput(streamReq).
+			WithOutput(itemMsg).
+			WithServerSideStreaming()
+
+		methods := []*api.Method{listMethod, setIamMethod, streamMethod}
+		if includeLRO {
+			createMethod := api.NewTestMethod("CreateWidget").
+				WithInput(createReq).
+				WithOutput(opMsg).
+				WithOperationInfo(api.NewOperationInfoBuilder().
+					WithResponseTypeID(".google.cloud.widget.v1.Widget").
+					WithMetadataTypeID(".google.cloud.widget.v1.Widget").
+					Build()).
+				WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{parent=projects/*}/widgets"}).
+				WithConfiguredAutoPopulatedFieldNames("request_id")
+			methods = append(methods, createMethod)
+		}
+		svc := api.NewTestService("WidgetService").
+			WithPackage("google.cloud.widget.v1").
+			WithDefaultHost("widget.googleapis.com").
+			WithMethods(methods...)
+		return api.NewTestAPI(
+			[]*api.Message{itemMsg, listReq, listResp, createReq, opMsg, setIamReq, policyMsg, streamReq},
+			nil,
+			[]*api.Service{svc},
+		)
+	}
+
+	for _, test := range []struct {
+		name           string
+		svcCfg         *config.CppService
+		includeLRO     bool
+		relPath        string
+		wantSubstrings []string
+	}{
+		{
+			name: "options header includes polling policy when service has LRO",
+			svcCfg: &config.CppService{
+				ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
+				ProductPath:      "google/cloud/widget/v1",
+				CopyrightYear:    "2026",
+			},
+			includeLRO: true,
+			relPath:    "widget_options.h",
+			wantSubstrings: []string{
+				"struct WidgetServicePollingPolicyOption {",
+				"WidgetServicePollingPolicyOption,",
+				"@ingroup google-cloud-widget-options",
+			},
+		},
+		{
+			name: "options header omits polling policy without LRO",
+			svcCfg: &config.CppService{
+				ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
+				ProductPath:      "google/cloud/widget/v1",
+				CopyrightYear:    "2026",
+			},
+			includeLRO: false,
+			relPath:    "widget_options.h",
+			wantSubstrings: []string{
+				"using WidgetServicePolicyOptionList =",
+				"OptionList<WidgetServiceRetryPolicyOption,",
+			},
+		},
+		{
+			name: "option defaults location dependent and disable tracing",
+			svcCfg: &config.CppService{
+				ServiceProtoPath:            "google/cloud/widget/v1/widget.proto",
+				ProductPath:                 "google/cloud/widget/v1",
+				CopyrightYear:               "2026",
+				EndpointLocationStyle:       endpointLocationDependent,
+				DisableOpenTelemetryTracing: true,
+			},
+			includeLRO: true,
+			relPath:    "internal/widget_option_defaults.cc",
+			wantSubstrings: []string{
+				`#include "absl/strings/str_cat.h"`,
+				`#include "google/cloud/opentelemetry_options.h"`,
+				`Options WidgetServiceDefaultOptions(std::string const& location, Options options)`,
+				`absl::StrCat(location, "-", "widget.googleapis.com")`,
+				`options.set<OpenTelemetryTracingOption>(false);`,
+			},
+		},
+		{
+			name: "option defaults location dependent compat",
+			svcCfg: &config.CppService{
+				ServiceProtoPath:      "google/cloud/widget/v1/widget.proto",
+				ProductPath:           "google/cloud/widget/v1",
+				CopyrightYear:         "2026",
+				EndpointLocationStyle: endpointLocationDependentCompat,
+			},
+			includeLRO: false,
+			relPath:    "internal/widget_option_defaults.cc",
+			wantSubstrings: []string{
+				`absl::StrCat(location, location.empty() ? "" : "-", "widget.googleapis.com")`,
+			},
+		},
+		{
+			name: "retry traits combines service-qualified and bare codes",
+			svcCfg: &config.CppService{
+				ServiceProtoPath:     "google/cloud/widget/v1/widget.proto",
+				ProductPath:          "google/cloud/widget/v1",
+				CopyrightYear:        "2026",
+				RetryableStatusCodes: []string{"kUnavailable", "WidgetService.kInternal", "Other.kAborted"},
+			},
+			includeLRO: false,
+			relPath:    "internal/widget_retry_traits.h",
+			wantSubstrings: []string{
+				"return status.code() != StatusCode::kOk && status.code() != StatusCode::kInternal && status.code() != StatusCode::kUnavailable;",
+			},
+		},
+		{
+			name: "idempotency policy handles SetIamPolicy, request_id, paginated, and skips streaming",
+			svcCfg: &config.CppService{
+				ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
+				ProductPath:      "google/cloud/widget/v1",
+				CopyrightYear:    "2026",
+			},
+			includeLRO: true,
+			relPath:    "widget_connection_idempotency_policy.cc",
+			wantSubstrings: []string{
+				"Idempotency WidgetServiceConnectionIdempotencyPolicy::ListWidgets(google::cloud::widget::v1::ListWidgetsRequest request) { // NOLINT",
+				"if (!request.request_id().empty()) return Idempotency::kIdempotent;",
+				"Idempotency WidgetServiceConnectionIdempotencyPolicy::CreateWidget(google::cloud::widget::v1::CreateWidgetRequest const& request) {",
+				"return request.policy().etag().empty() ? Idempotency::kNonIdempotent",
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			outDir := t.TempDir()
+			model := newFixture(test.includeLRO)
+			if err := Generate(t.Context(), model, outDir, test.svcCfg); err != nil {
+				t.Fatal(err)
+			}
+			gotBytes, err := os.ReadFile(filepath.Join(outDir, filepath.FromSlash(test.relPath)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(gotBytes)
+			for _, sub := range test.wantSubstrings {
+				if !strings.Contains(got, sub) {
+					t.Errorf("file %q missing expected substring %q:\n%s", test.relPath, sub, got)
+				}
+			}
+			if strings.Contains(got, "WatchWidgets") {
+				t.Errorf("file %q unexpectedly contains streaming method WatchWidgets", test.relPath)
+			}
+		})
+	}
+}
+
 func TestGenerate_Error(t *testing.T) {
 	for _, test := range []struct {
 		name    string

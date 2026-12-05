@@ -14,3 +14,63 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+{{- include "templates/partials/includes" .Codec.OptionDefaultsCcIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+namespace {
+auto constexpr kBackoffScaling = 2.0;
+}  // namespace
+
+Options {{ .Codec.Name }}DefaultOptions({{- if .Codec.HasLocationEndpointParam }}std::string const& location, {{ end }}Options options) {
+  options = internal::PopulateCommonOptions(
+      std::move(options), "{{ .Codec.ServiceEndpointEnvVar }}",
+      "{{ .Codec.EmulatorEndpointEnvVar }}", "{{ .Codec.ServiceAuthorityEnvVar }}",
+  {{- if .Codec.IsLocationDependent }}
+      absl::StrCat(location, "-", "{{ .Codec.ServiceEndpoint }}"));
+  {{- else if .Codec.IsLocationDependentCompat }}
+      absl::StrCat(location, location.empty() ? "" : "-", "{{ .Codec.ServiceEndpoint }}"));
+  {{- else if .Codec.IsLocationOptionallyDependent }}
+      // optional location tag for generating docs
+      absl::StrCat(location, location.empty() ? "" : "-", "{{ .Codec.ServiceEndpoint }}"));
+  {{- else }}
+      "{{ .Codec.ServiceEndpoint }}");
+  {{- end }}
+  options = internal::PopulateGrpcOptions(std::move(options));
+  if (!options.has<{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option>()) {
+    options.set<{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option>(
+        {{ .Codec.Namespaces.Public }}::{{ .Codec.LimitedTimeRetryPolicyName }}(
+            std::chrono::minutes(10)).clone());
+  }
+  if (!options.has<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}BackoffPolicyOption>()) {
+    options.set<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}BackoffPolicyOption>(
+        ExponentialBackoffPolicy(std::chrono::seconds(0), std::chrono::seconds(1),
+            std::chrono::minutes(5), kBackoffScaling, kBackoffScaling).clone());
+  }
+  {{- if .Codec.HasLongrunningMethod }}
+  if (!options.has<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}PollingPolicyOption>()) {
+    options.set<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}PollingPolicyOption>(
+        GenericPollingPolicy<
+            {{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option::Type,
+            {{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}BackoffPolicyOption::Type>(
+            options.get<{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option>()->clone(),
+            ExponentialBackoffPolicy(std::chrono::seconds(1),
+            std::chrono::minutes(5), kBackoffScaling).clone()).clone());
+  }
+  {{- end }}
+  if (!options.has<{{ .Codec.Namespaces.Public }}::{{ .Codec.IdempotencyClassName }}Option>()) {
+    options.set<{{ .Codec.Namespaces.Public }}::{{ .Codec.IdempotencyClassName }}Option>(
+        {{ .Codec.Namespaces.Public }}::MakeDefault{{ .Codec.IdempotencyClassName }}());
+  }
+  {{- if .Codec.DisableOpenTelemetryTracing }}
+  // Explicitly disable tracing for the Cloud Trace client which implements the
+  // Cloud Trace Exporter. Otherwise, we can end up with an infinite loop where
+  // the export creates spans, which requires another export.
+  options.set<OpenTelemetryTracingOption>(false);
+  {{- end }}
+  {{- "\n" }}
+  return options;
+}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
