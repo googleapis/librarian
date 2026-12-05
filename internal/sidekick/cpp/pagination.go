@@ -24,22 +24,11 @@ import (
 
 var errInvalidPaginationOrder = errors.New("repeated field in paginated response must be first appearing and lowest field number")
 
-type paginationStyle int
-
-const (
-	paginationAIP4233 paginationStyle = iota
-	paginationAlternate
-	paginationBigQuery
-)
-
 type paginationInfo struct {
-	Style              paginationStyle
 	FieldName          string
 	ItemMessage        *api.Message
-	MapKeyField        *api.Field
 	IsString           bool
 	RangeOutputCppType string
-	DoxygenLink        string
 }
 
 type bigQueryPaginationTarget struct {
@@ -56,25 +45,25 @@ var bigQueryPaginationTargets = []bigQueryPaginationTarget{
 }
 
 func isPaginated(method *api.Method) bool {
-	info, err := determinePagination(method, nil)
+	info, err := determinePagination(method)
 	return err == nil && info != nil
 }
 
-func determinePagination(method *api.Method, model *api.API) (*paginationInfo, error) {
+func determinePagination(method *api.Method) (*paginationInfo, error) {
 	if method == nil || method.InputType() == nil || method.OutputType() == nil || isStreaming(method) {
 		return nil, nil
 	}
-	info, err := determineAIP4233Pagination(method, model)
+	info, err := determineAIP4233Pagination(method)
 	if err != nil || info != nil {
 		return info, err
 	}
-	if info := determineAlternatePagination(method, model); info != nil {
+	if info := determineAlternatePagination(method); info != nil {
 		return info, nil
 	}
-	return determineBigQueryPagination(method, model), nil
+	return determineBigQueryPagination(method), nil
 }
 
-func determineAIP4233Pagination(method *api.Method, model *api.API) (*paginationInfo, error) {
+func determineAIP4233Pagination(method *api.Method) (*paginationInfo, error) {
 	req := method.InputType()
 	resp := method.OutputType()
 	if !hasFieldOfType(req, "page_size", api.TypezInt32) ||
@@ -97,11 +86,9 @@ func determineAIP4233Pagination(method *api.Method, model *api.API) (*pagination
 			return nil, nil
 		}
 		return &paginationInfo{
-			Style:              paginationAIP4233,
 			FieldName:          repeatedStrings[0].Name(),
 			IsString:           true,
 			RangeOutputCppType: "std::string",
-			DoxygenLink:        "std::string",
 		}, nil
 	}
 	first := repeatedMessages[0]
@@ -110,10 +97,10 @@ func determineAIP4233Pagination(method *api.Method, model *api.API) (*pagination
 			return nil, fmt.Errorf("%w: %s", errInvalidPaginationOrder, protoFullName(method.ID()))
 		}
 	}
-	return buildMessagePaginationInfo(paginationAIP4233, first.Name(), first.MessageType(), nil, model), nil
+	return buildMessagePaginationInfo(first.Name(), first.MessageType(), nil), nil
 }
 
-func determineAlternatePagination(method *api.Method, model *api.API) *paginationInfo {
+func determineAlternatePagination(method *api.Method) *paginationInfo {
 	req := method.InputType()
 	resp := method.OutputType()
 	if !hasFieldOfType(req, "max_results", api.TypezUint32) ||
@@ -127,20 +114,18 @@ func determineAlternatePagination(method *api.Method, model *api.API) *paginatio
 	}
 	if items.Map() && items.MapType() != nil && items.MapType().Value() != nil && items.MapType().Value().MessageType() != nil {
 		return buildMessagePaginationInfo(
-			paginationAlternate,
 			items.Name(),
 			items.MapType().Value().MessageType(),
 			items.MapType().Key(),
-			model,
 		)
 	}
 	if items.Repeated() && items.Typez() == api.TypezMessage && items.MessageType() != nil {
-		return buildMessagePaginationInfo(paginationAlternate, items.Name(), items.MessageType(), nil, model)
+		return buildMessagePaginationInfo(items.Name(), items.MessageType(), nil)
 	}
 	return nil
 }
 
-func determineBigQueryPagination(method *api.Method, model *api.API) *paginationInfo {
+func determineBigQueryPagination(method *api.Method) *paginationInfo {
 	req := method.InputType()
 	resp := method.OutputType()
 	hasMaxResults := hasFieldOfType(req, "max_results", api.TypezUint32) ||
@@ -158,7 +143,7 @@ func determineBigQueryPagination(method *api.Method, model *api.API) *pagination
 		if items == nil || !items.Repeated() {
 			return nil
 		}
-		return buildMessagePaginationInfo(paginationBigQuery, items.Name(), items.MessageType(), nil, model)
+		return buildMessagePaginationInfo(items.Name(), items.MessageType(), nil)
 	}
 	return nil
 }
@@ -171,28 +156,15 @@ func hasFieldOfMessage(msg *api.Message, fieldName string, messageNames ...strin
 	return slices.Contains(messageNames, protoFullName(f.MessageType().ID()))
 }
 
-func buildMessagePaginationInfo(
-	style paginationStyle,
-	fieldName string,
-	itemMsg *api.Message,
-	mapKey *api.Field,
-	model *api.API,
-) *paginationInfo {
+func buildMessagePaginationInfo(fieldName string, itemMsg *api.Message, mapKey *api.Field) *paginationInfo {
 	itemCpp := protoNameToCppName(itemMsg.ID())
 	rangeCpp := itemCpp
 	if mapKey != nil {
 		rangeCpp = "std::pair<" + cppTypeToString(mapKey) + ", " + itemCpp + ">"
 	}
-	link := itemCpp
-	if file, line, ok := sourceLocationForMessage(model, itemMsg); ok {
-		link = formatDoxygenLink(itemMsg.ID(), file, line)
-	}
 	return &paginationInfo{
-		Style:              style,
 		FieldName:          fieldName,
 		ItemMessage:        itemMsg,
-		MapKeyField:        mapKey,
 		RangeOutputCppType: rangeCpp,
-		DoxygenLink:        link,
 	}
 }

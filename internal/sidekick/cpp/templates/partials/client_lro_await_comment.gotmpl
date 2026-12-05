@@ -15,10 +15,10 @@ limitations under the License.
 */}}
   // clang-format off
   ///
-{{- if .Deprecated }}
+  {{- if .Deprecated }}
   /// @deprecated This RPC is deprecated.
   ///
-{{- end }}
+  {{- end }}
   /// @copybrief {{ .Name }}
   ///
   /// This method accepts a `{{ .Longrunning.OperationCppType }}` that corresponds

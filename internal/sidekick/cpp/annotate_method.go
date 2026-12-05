@@ -50,13 +50,12 @@ type metadataCallContext struct {
 }
 
 type restPathPieceAnnotation struct {
-	IsFirst         bool
-	IsLiteral       bool
-	IsAPIVersion    bool
-	IsSingleSegment bool
-	IsMultiSegment  bool
-	Literal         string
-	AccessorChain   []string
+	IsFirst        bool
+	IsLiteral      bool
+	IsAPIVersion   bool
+	IsMultiSegment bool
+	Literal        string
+	AccessorChain  []string
 }
 
 type restPathContext struct {
@@ -70,7 +69,6 @@ type restQueryParamAnnotation struct {
 	Name          string
 	IsString      bool
 	IsBool        bool
-	IsNumeric     bool
 	CheckPresence bool
 	IsWrapper     bool
 }
@@ -110,7 +108,6 @@ func (s methodSignatureAnnotation) CommentContext() clientMethodCommentContext {
 type methodAnnotations struct {
 	Service                      *serviceAnnotations
 	Name                         string
-	NameSnake                    string
 	GrpcStubMember               string
 	RequestCppType               string
 	ResponseCppType              string
@@ -118,7 +115,6 @@ type methodAnnotations struct {
 	ResponseProtoFullName        string
 	PaginationItemProtoFullName  string
 	IsResponseEmpty              bool
-	IsStreaming                  bool
 	IsNonStreaming               bool
 	IsStreamingRead              bool
 	IsStreamingWrite             bool
@@ -140,7 +136,6 @@ type methodAnnotations struct {
 	ExplicitRoutingCount         int
 	ImplicitRouting              []implicitRoutingParam
 	HasImplicitRouting           bool
-	HasHTTP                      bool
 	IsRestMethod                 bool
 	IsRestAsyncMethod            bool
 	RestHTTPVerb                 string
@@ -215,7 +210,7 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		respProtoFullName = protoFullName(m.OutputType().ID())
 		respType = protoNameToCppName(m.OutputType().ID())
 	}
-	pageInfo, err := determinePagination(m, model)
+	pageInfo, err := determinePagination(m)
 	if err != nil {
 		return err
 	}
@@ -289,7 +284,6 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 	mAnn := &methodAnnotations{
 		Service:                     sAnn,
 		Name:                        m.Name(),
-		NameSnake:                   camelCaseToSnakeCase(m.Name()),
 		GrpcStubMember:              stubMember,
 		RequestCppType:              reqType,
 		ResponseCppType:             respType,
@@ -297,7 +291,6 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		ResponseProtoFullName:       respProtoFullName,
 		PaginationItemProtoFullName: pageItemProto,
 		IsResponseEmpty:             isResponseTypeEmpty(m),
-		IsStreaming:                 streaming,
 		IsNonStreaming:              !streaming,
 		IsStreamingRead:             streamingRead,
 		IsStreamingWrite:            streamingWrite,
@@ -319,7 +312,6 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		ExplicitRoutingCount:        len(explicitGroups),
 		ImplicitRouting:             implicitParams,
 		HasImplicitRouting:          hasImplicitRouting,
-		HasHTTP:                     hasHTTP,
 		IsRestMethod:                !streaming && hasHTTP,
 		IsRestAsyncMethod:           !streaming && lroInfo == nil && hasHTTP,
 		RestHTTPVerb:                restHTTPVerb,
@@ -462,8 +454,6 @@ func buildRestPathPieceAnnotations(pieces []restPathPiece) []restPathPieceAnnota
 			ann.IsLiteral = true
 		case restPathAPIVersion:
 			ann.IsAPIVersion = true
-		case restPathSingleSegmentVar:
-			ann.IsSingleSegment = true
 		case restPathMultiSegmentVar:
 			ann.IsMultiSegment = true
 		}
@@ -482,7 +472,6 @@ func buildRestQueryParamAnnotations(params []queryParameter) []restQueryParamAnn
 			Name:          p.Name,
 			IsString:      p.Kind == queryParamString,
 			IsBool:        p.Kind == queryParamBool,
-			IsNumeric:     p.Kind == queryParamNumeric,
 			CheckPresence: p.CheckPresence,
 			IsWrapper:     p.IsWrapper,
 		}

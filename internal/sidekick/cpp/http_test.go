@@ -133,9 +133,9 @@ func TestParsePathTemplate_Error(t *testing.T) {
 		{name: "dangling opening brace", input: "/v1/a/{"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := parsePathTemplate(test.input)
-			if !errors.Is(err, errInvalidPathTemplate) {
-				t.Errorf("got error %v, want %v", err, errInvalidPathTemplate)
+			_, gotErr := parsePathTemplate(test.input)
+			if !errors.Is(gotErr, errInvalidPathTemplate) {
+				t.Errorf("parsePathTemplate(%q) error = %v, wantErr %v", test.input, gotErr, errInvalidPathTemplate)
 			}
 		})
 	}
@@ -324,9 +324,9 @@ func TestParseHTTPExtension_Error(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := parseHTTPExtension(test.rule, nil)
-			if !errors.Is(err, test.wantErr) {
-				t.Errorf("got error %v, want %v", err, test.wantErr)
+			_, gotErr := parseHTTPExtension(test.rule, nil)
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("parseHTTPExtension() error = %v, wantErr %v", gotErr, test.wantErr)
 			}
 		})
 	}
@@ -539,20 +539,29 @@ func TestDefaultIdempotencyAndStreamingPredicates(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if diff := cmp.Diff(test.wantIdempotency, defaultIdempotency(test.method)); diff != "" {
-				t.Errorf("defaultIdempotency mismatch (-want +got):\n%s", diff)
+			type methodPredicates struct {
+				Idempotency string
+				StreamRead  bool
+				StreamWrite bool
+				Bidir       bool
+				Empty       bool
 			}
-			if diff := cmp.Diff(test.wantStreamRead, isStreamingRead(test.method)); diff != "" {
-				t.Errorf("isStreamingRead mismatch (-want +got):\n%s", diff)
+			want := methodPredicates{
+				Idempotency: test.wantIdempotency,
+				StreamRead:  test.wantStreamRead,
+				StreamWrite: test.wantStreamWrite,
+				Bidir:       test.wantBidir,
+				Empty:       test.wantEmpty,
 			}
-			if diff := cmp.Diff(test.wantStreamWrite, isStreamingWrite(test.method)); diff != "" {
-				t.Errorf("isStreamingWrite mismatch (-want +got):\n%s", diff)
+			got := methodPredicates{
+				Idempotency: defaultIdempotency(test.method),
+				StreamRead:  isStreamingRead(test.method),
+				StreamWrite: isStreamingWrite(test.method),
+				Bidir:       isBidirStreaming(test.method),
+				Empty:       isResponseTypeEmpty(test.method),
 			}
-			if diff := cmp.Diff(test.wantBidir, isBidirStreaming(test.method)); diff != "" {
-				t.Errorf("isBidirStreaming mismatch (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(test.wantEmpty, isResponseTypeEmpty(test.method)); diff != "" {
-				t.Errorf("isResponseTypeEmpty mismatch (-want +got):\n%s", diff)
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

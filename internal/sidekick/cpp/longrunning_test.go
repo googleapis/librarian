@@ -34,10 +34,9 @@ func TestAnalyzeLongrunningMethod(t *testing.T) {
 	model := api.NewTestAPI([]*api.Message{lroOp, computeOp, respMsg, metaMsg}, nil, []*api.Service{svc})
 
 	for _, test := range []struct {
-		name               string
-		method             *api.Method
-		wantMetaAsResponse bool
-		want               *longrunningMethodInfo
+		name   string
+		method *api.Method
+		want   *longrunningMethodInfo
 	}{
 		{
 			name:   "non-LRO returns nil",
@@ -56,13 +55,12 @@ func TestAnalyzeLongrunningMethod(t *testing.T) {
 				WithService(svc).
 				WithOperationInfo(api.NewTestOperationInfo(".test.v1.Widget", ".test.v1.WidgetMetadata")),
 			want: &longrunningMethodInfo{
-				IsGRPC:                     true,
-				OperationCppType:           "google::longrunning::Operation",
-				MetadataCppType:            "test::v1::WidgetMetadata",
-				ResponseCppType:            "test::v1::Widget",
-				DeducedResponseProtoName:   "test.v1.Widget",
-				DeducedResponseCppType:     "test::v1::Widget",
-				DeducedResponseDoxygenLink: "@googleapis_link{test::v1::Widget,test/v1/widget.proto#L22}",
+				IsGRPC:                   true,
+				OperationCppType:         "google::longrunning::Operation",
+				MetadataCppType:          "test::v1::WidgetMetadata",
+				ResponseCppType:          "test::v1::Widget",
+				DeducedResponseProtoName: "test.v1.Widget",
+				DeducedResponseCppType:   "test::v1::Widget",
 			},
 		},
 		{
@@ -71,16 +69,14 @@ func TestAnalyzeLongrunningMethod(t *testing.T) {
 				WithOutput(lroOp).
 				WithService(svc).
 				WithOperationInfo(api.NewTestOperationInfo("google.protobuf.Empty", "WidgetMetadata")),
-			wantMetaAsResponse: true,
 			want: &longrunningMethodInfo{
-				IsGRPC:                     true,
-				MetadataUsedAsResponse:     true,
-				OperationCppType:           "google::longrunning::Operation",
-				MetadataCppType:            "test::v1::WidgetMetadata",
-				ResponseCppType:            "google::protobuf::Empty",
-				DeducedResponseProtoName:   "test.v1.WidgetMetadata",
-				DeducedResponseCppType:     "test::v1::WidgetMetadata",
-				DeducedResponseDoxygenLink: "@googleapis_link{test::v1::WidgetMetadata,test/v1/widget.proto#L44}",
+				IsGRPC:                   true,
+				MetadataUsedAsResponse:   true,
+				OperationCppType:         "google::longrunning::Operation",
+				MetadataCppType:          "test::v1::WidgetMetadata",
+				ResponseCppType:          "google::protobuf::Empty",
+				DeducedResponseProtoName: "test.v1.WidgetMetadata",
+				DeducedResponseCppType:   "test::v1::WidgetMetadata",
 			},
 		},
 		{
@@ -90,19 +86,15 @@ func TestAnalyzeLongrunningMethod(t *testing.T) {
 				WithService(svc).
 				WithOperationService("ZoneOperations"),
 			want: &longrunningMethodInfo{
-				IsHTTP:                     true,
-				OperationCppType:           "google::cloud::cpp::compute::v1::Operation",
-				ResponseCppType:            "google::cloud::cpp::compute::v1::Operation",
-				DeducedResponseProtoName:   "google.cloud.cpp.compute.v1.Operation",
-				DeducedResponseCppType:     "google::cloud::cpp::compute::v1::Operation",
-				DeducedResponseDoxygenLink: "@googleapis_link{google::cloud::cpp::compute::v1::Operation,google/cloud/compute/v1/internal/common_016.proto#L100}",
+				IsHTTP:                   true,
+				OperationCppType:         "google::cloud::cpp::compute::v1::Operation",
+				ResponseCppType:          "google::cloud::cpp::compute::v1::Operation",
+				DeducedResponseProtoName: "google.cloud.cpp.compute.v1.Operation",
+				DeducedResponseCppType:   "google::cloud::cpp::compute::v1::Operation",
 			},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if diff := cmp.Diff(test.wantMetaAsResponse, isLongrunningMetadataTypeUsedAsResponse(test.method)); diff != "" {
-				t.Errorf("isLongrunningMetadataTypeUsedAsResponse mismatch (-want +got):\n%s", diff)
-			}
 			got := analyzeLongrunningMethod(test.method, model)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -303,8 +295,8 @@ func TestAnalyzeLongrunningService_Error(t *testing.T) {
 	methods := []*api.Method{
 		api.NewTestMethod("Insert").WithOutput(computeOp).WithOperationService("CustomOperations"),
 	}
-	_, err := analyzeLongrunningService(methods)
-	if !errors.Is(err, errUnknownOperationService) {
-		t.Errorf("got error %v, want %v", err, errUnknownOperationService)
+	_, gotErr := analyzeLongrunningService(methods)
+	if !errors.Is(gotErr, errUnknownOperationService) {
+		t.Errorf("analyzeLongrunningService() error = %v, wantErr %v", gotErr, errUnknownOperationService)
 	}
 }

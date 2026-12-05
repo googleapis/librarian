@@ -37,7 +37,7 @@ future<StatusOr<{{ .Codec.ResponseCppType }}>>
       std::unique_ptr<rest_internal::RestContext> rest_context,
       google::cloud::internal::ImmutableOptions options,
       {{ .Codec.RequestCppType }} const& request) {
-{{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataPtrPtr }}
+  {{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataPtrPtr }}
   return child_->Async{{ .Codec.Name }}(
       cq, std::move(rest_context), std::move(options), request);
 }
@@ -46,7 +46,7 @@ StatusOr<{{ .Codec.ResponseCppType }}>
 {{ .Codec.Service.RestMetadataClassName }}::{{ .Codec.Name }}(
     rest_internal::RestContext& rest_context,
     Options const& options, {{ .Codec.RequestCppType }} const& request) {
-{{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataRefRef }}
+  {{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataRefRef }}
   return child_->{{ .Codec.Name }}(rest_context, options, request);
 }
 {{- else }}
@@ -55,7 +55,7 @@ StatusOr<{{ .Codec.ResponseCppType }}>
 {{ .Codec.Service.RestMetadataClassName }}::{{ .Codec.Name }}(
     rest_internal::RestContext& rest_context,
     Options const& options, {{ .Codec.RequestCppType }} const& request) {
-{{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataRefRef }}
+  {{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataRefRef }}
   return child_->{{ .Codec.Name }}(rest_context, options, request);
 }
 {{- end }}
@@ -70,7 +70,7 @@ future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.Respons
     std::unique_ptr<rest_internal::RestContext> rest_context,
     google::cloud::internal::ImmutableOptions options,
     {{ .Codec.RequestCppType }} const& request) {
-{{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataPtrPtr }}
+  {{- include "templates/partials/rest_metadata_set_params" .Codec.MetadataPtrPtr }}
   return child_->Async{{ .Codec.Name }}(
       cq, std::move(rest_context), std::move(options), request);
 }
@@ -104,9 +104,9 @@ future<Status>
 void {{ .Codec.RestMetadataClassName }}::SetMetadata(
       rest_internal::RestContext& rest_context,
       Options const& options, std::vector<std::string> const& params) {
-{{- if .Codec.HasAPIVersion }}
+  {{- if .Codec.HasAPIVersion }}
   rest_context.AddHeader("x-goog-api-version", "{{ .Codec.APIVersion }}");
-{{- end }}
+  {{- end }}
   google::cloud::rest_internal::SetMetadata(
       rest_context, options, params, api_client_header_);
 }

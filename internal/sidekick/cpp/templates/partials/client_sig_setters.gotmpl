@@ -13,14 +13,14 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */}}
-{{- range .Params }}
-{{- if .IsMap }}
+  {{- range .Params }}
+  {{- if .IsMap }}
   *request.mutable_{{ .Name }}() = {{ "{" }}{{ .Name }}.begin(), {{ .Name }}.end()};
-{{- else if .IsRepeated }}
+  {{- else if .IsRepeated }}
   *request.mutable_{{ .Name }}() = {{ "{" }}{{ .Name }}.begin(), {{ .Name }}.end()};
-{{- else if .IsMessage }}
+  {{- else if .IsMessage }}
   *request.mutable_{{ .Name }}() = {{ .Name }};
-{{- else }}
+  {{- else }}
   request.set_{{ .Name }}({{ .Name }});
-{{- end }}
-{{- end -}}
+  {{- end }}
+  {{- end -}}

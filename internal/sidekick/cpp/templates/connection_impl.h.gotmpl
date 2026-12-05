@@ -41,20 +41,20 @@ class {{ .Codec.ConnectionClassName }}Impl
 
   Options options() override { return options_; }
   {{- include "templates/partials/connection_override_decls" .Codec }}
-{{- range .Codec.BespokeMethods }}
-{{- "\n" }}
+  {{- range .Codec.BespokeMethods }}
+  {{- "\n" }}
 {{ .ReturnType }} {{ .Name }}{{ .HeaderParams }} override;
-{{- end }}
+  {{- end }}
 
  private:
   std::unique_ptr<google::cloud::BackgroundThreads> background_;
   std::shared_ptr<{{ .Codec.Namespaces.Internal }}::{{ .Codec.StubClassName }}> stub_;
   Options options_;
-{{- if .Codec.HasRequestID }}
+  {{- if .Codec.HasRequestID }}
   std::shared_ptr<google::cloud::internal::InvocationIdGenerator>
       invocation_id_generator_ =
           std::make_shared<google::cloud::internal::InvocationIdGenerator>();
-{{- end }}
+  {{- end }}
 };
 {{- "\n" }}
 {{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}

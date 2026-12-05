@@ -23,38 +23,6 @@ import (
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
-func TestFormatDoxygenLink(t *testing.T) {
-	for _, test := range []struct {
-		name     string
-		fullName string
-		file     string
-		line     int
-		want     string
-	}{
-		{
-			name:     "message without leading dot",
-			fullName: "google.cloud.test.v1.Response",
-			file:     "google/cloud/test/v1/service.proto",
-			line:     42,
-			want:     "@googleapis_link{google::cloud::test::v1::Response,google/cloud/test/v1/service.proto#L42}",
-		},
-		{
-			name:     "message with leading dot",
-			fullName: ".google.cloud.test.v1.Response",
-			file:     "google/cloud/test/v1/service.proto",
-			line:     7,
-			want:     "@googleapis_link{google::cloud::test::v1::Response,google/cloud/test/v1/service.proto#L7}",
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			got := formatDoxygenLink(test.fullName, test.file, test.line)
-			if diff := cmp.Diff(test.want, got); diff != "" {
-				t.Errorf("mismatch (-want +got):\n%s", diff)
-			}
-		})
-	}
-}
-
 func TestApplyCommentSubstitutions(t *testing.T) {
 	subs := []*config.CppCommentSubstitution{
 		nil,

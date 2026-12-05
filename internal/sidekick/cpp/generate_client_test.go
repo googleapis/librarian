@@ -20,219 +20,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
-
-func buildClientTestModel() *api.API {
-	emptyMsg := api.NewTestMessage("Empty").
-		WithPackage("google.protobuf").
-		WithSourceFile("google/protobuf/empty.proto").
-		WithSourceLine(51)
-	durationMsg := api.NewTestMessage("Duration").
-		WithPackage("google.protobuf").
-		WithSourceFile("google/protobuf/duration.proto").
-		WithSourceLine(99)
-	lroOpMsg := api.NewTestMessage("Operation").
-		WithPackage("google.longrunning").
-		WithSourceFile("google/longrunning/operations.proto").
-		WithSourceLine(121)
-	policyMsg := api.NewTestMessage("Policy").
-		WithPackage("google.iam.v1").
-		WithSourceFile("google/iam/v1/policy.proto").
-		WithSourceLine(102)
-	getIamReq := api.NewTestMessage("GetIamPolicyRequest").
-		WithPackage("google.iam.v1").
-		WithSourceFile("google/iam/v1/iam_policy.proto").
-		WithSourceLine(123).
-		WithFields(
-			api.NewTestField("resource").
-				WithType(api.TypezString).
-				WithRawDocumentation(" Required. The resource name.\n"),
-		)
-	setIamReq := api.NewTestMessage("SetIamPolicyRequest").
-		WithPackage("google.iam.v1").
-		WithSourceFile("google/iam/v1/iam_policy.proto").
-		WithSourceLine(100).
-		WithFields(
-			api.NewTestField("resource").
-				WithType(api.TypezString).
-				WithRawDocumentation(" Required. The resource name.\n"),
-			api.NewTestField("policy").
-				WithType(api.TypezMessage).
-				WithMessageType(policyMsg).
-				WithRawDocumentation(" Required. The policy.\n"),
-		)
-
-	labelMap := api.NewMapBuilder().
-		WithID(".google.cloud.widget.v1.CreateWidgetRequest.LabelsEntry").
-		WithKey(api.NewTestField("key").WithType(api.TypezString)).
-		WithValue(api.NewTestField("value").WithType(api.TypezString)).
-		Build()
-
-	widgetMsg := api.NewTestMessage("Widget").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithSourceLine(10)
-	metaMsg := api.NewTestMessage("WidgetMetadata").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithSourceLine(20)
-
-	createReq := api.NewTestMessage("CreateWidgetRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithSourceLine(30).
-		WithFields(
-			api.NewTestField("parent").
-				WithType(api.TypezString).
-				WithRawDocumentation(" Required. The parent.\n"),
-			api.NewTestField("widget").
-				WithType(api.TypezMessage).
-				WithMessageType(widgetMsg).
-				WithRawDocumentation(" Required. The widget.\n"),
-			api.NewTestField("tags").
-				WithType(api.TypezString).
-				WithRepeated().
-				WithRawDocumentation(" Optional tags.\n"),
-			api.NewTestField("labels").
-				WithMapType(labelMap).
-				WithRawDocumentation(" Optional labels.\n"),
-			api.NewTestField("ttl").
-				WithType(api.TypezMessage).
-				WithMessageType(durationMsg).
-				WithRawDocumentation(" Optional TTL.\n"),
-			api.NewTestField("force").
-				WithType(api.TypezBool).
-				WithRawDocumentation(" Force creation.\n"),
-			api.NewTestField("old_flag").
-				WithType(api.TypezString).
-				WithDeprecated(true).
-				WithRawDocumentation(" Deprecated flag.\n"),
-		)
-	deleteReq := api.NewTestMessage("DeleteWidgetRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithSourceLine(60).
-		WithFields(
-			api.NewTestField("name").
-				WithType(api.TypezString).
-				WithRawDocumentation(" Required. Name.\n"),
-		)
-	listReq := api.NewTestMessage("ListWidgetsRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithSourceLine(70).
-		WithFields(
-			api.NewTestField("parent").WithType(api.TypezString).WithRawDocumentation(" Parent.\n"),
-			api.NewTestField("page_size").WithType(api.TypezInt32),
-			api.NewTestField("page_token").WithType(api.TypezString),
-		)
-	listResp := api.NewTestMessage("ListWidgetsResponse").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithSourceLine(80).
-		WithFields(
-			api.NewTestField("widgets").WithType(api.TypezMessage).WithMessageType(widgetMsg).WithRepeated().WithNumber(1),
-			api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(2),
-		)
-	listNamesResp := api.NewTestMessage("ListNamesResponse").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithSourceLine(90).
-		WithFields(
-			api.NewTestField("names").WithType(api.TypezString).WithRepeated().WithNumber(1),
-			api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(2),
-		)
-	streamReq := api.NewTestMessage("StreamRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithSourceLine(100).
-		WithFields(
-			api.NewTestField("stream").WithType(api.TypezString).WithRawDocumentation(" Stream name.\n"),
-		)
-
-	createMethod := api.NewTestMethod("CreateWidget").
-		WithInput(createReq).
-		WithOutput(widgetMsg).
-		WithRawDocumentation(" Creates a [Widget][google.cloud.widget.v1.Widget].\n").
-		WithRawMethodSignatures(
-			"parent,widget,tags,labels,ttl,force",
-			"parent,old_flag",
-			"old_flag,parent", // conflicts with "parent,old_flag" (same types: string, string)
-			"parent",          // omitted via OmittedRPCs signature
-			"missing_field",   // ignored safely
-		)
-	deleteMethod := api.NewTestMethod("DeleteWidget").
-		WithInput(deleteReq).
-		WithOutput(emptyMsg).
-		WithDeprecated(true).
-		WithRawDocumentation(" Deletes a widget.\n").
-		WithRawMethodSignatures("", "name")
-	lroMethod := api.NewTestMethod("LongRunningCreate").
-		WithInput(createReq).
-		WithOutput(lroOpMsg).
-		WithOperationInfo(api.NewTestOperationInfo(
-			".google.cloud.widget.v1.Widget",
-			".google.cloud.widget.v1.WidgetMetadata",
-		)).
-		WithRawDocumentation(" Starts long-running widget creation.\n").
-		WithRawMethodSignatures("parent,widget")
-	listMethod := api.NewTestMethod("ListWidgets").
-		WithInput(listReq).
-		WithOutput(listResp).
-		WithRawDocumentation(" Lists widgets.\n").
-		WithRawMethodSignatures("parent")
-	listNamesMethod := api.NewTestMethod("ListNames").
-		WithInput(listReq).
-		WithOutput(listNamesResp).
-		WithRawDocumentation(" Lists widget names.\n").
-		WithRawMethodSignatures("parent")
-	streamRead := api.NewTestMethod("WatchWidgets").
-		WithInput(streamReq).
-		WithOutput(widgetMsg).
-		WithServerSideStreaming().
-		WithRawDocumentation(" Streams widgets.\n").
-		WithRawMethodSignatures("stream")
-	bidiStream := api.NewTestMethod("SyncWidgets").
-		WithInput(streamReq).
-		WithOutput(widgetMsg).
-		WithBidiStreaming().
-		WithRawDocumentation(" Synchronizes widgets.\n")
-	getIam := api.NewTestMethod("GetIamPolicy").
-		WithInput(getIamReq).
-		WithOutput(policyMsg).
-		WithRawDocumentation(" Gets IAM policy.\n").
-		WithRawMethodSignatures("resource")
-	setIam := api.NewTestMethod("SetIamPolicy").
-		WithInput(setIamReq).
-		WithOutput(policyMsg).
-		WithRawDocumentation(" Sets IAM policy.\n").
-		WithRawMethodSignatures("resource,policy")
-
-	svc := api.NewTestService("WidgetService").
-		WithPackage("google.cloud.widget.v1").
-		WithDefaultHost("widget.googleapis.com").
-		WithRawDocumentation(" Manages [Widget][google.cloud.widget.v1.Widget] resources.\n").
-		WithMethods(createMethod, deleteMethod, lroMethod, listMethod, listNamesMethod, streamRead, bidiStream, getIam, setIam)
-
-	model := api.NewTestAPI(
-		[]*api.Message{emptyMsg, durationMsg, lroOpMsg, policyMsg, getIamReq, setIamReq, widgetMsg, metaMsg, createReq, deleteReq, listReq, listResp, listNamesResp, streamReq},
-		nil,
-		[]*api.Service{svc},
-	)
-	model.WithSourceLocation("google.cloud.widget.v1.Widget", "google/cloud/widget/v1/widget.proto", 10)
-	model.WithSourceLocation("google.cloud.widget.v1.WidgetMetadata", "google/cloud/widget/v1/widget.proto", 20)
-	model.WithSourceLocation("google.cloud.widget.v1.CreateWidgetRequest", "google/cloud/widget/v1/widget.proto", 30)
-	model.WithSourceLocation("google.cloud.widget.v1.DeleteWidgetRequest", "google/cloud/widget/v1/widget.proto", 60)
-	model.WithSourceLocation("google.cloud.widget.v1.ListWidgetsRequest", "google/cloud/widget/v1/widget.proto", 70)
-	model.WithSourceLocation("google.cloud.widget.v1.StreamRequest", "google/cloud/widget/v1/widget.proto", 100)
-	model.WithSourceLocation("google.iam.v1.Policy", "google/iam/v1/policy.proto", 102)
-	model.WithSourceLocation("google.iam.v1.GetIamPolicyRequest", "google/iam/v1/iam_policy.proto", 123)
-	model.WithSourceLocation("google.iam.v1.SetIamPolicyRequest", "google/iam/v1/iam_policy.proto", 100)
-	return model
-}
 
 func TestGenerate_ClientSamplesAndSources(t *testing.T) {
 	outDir := t.TempDir()
@@ -497,24 +287,208 @@ func TestGenerate_ClientAndSamplesVariants(t *testing.T) {
 	}
 }
 
-func TestBuildClientCcIncludes(t *testing.T) {
-	got := buildClientCcIncludes(
-		true,
-		"google/cloud/bigtable/admin/bigtable_table_admin_client.h",
-		"google/cloud/bigtable/options.h",
-		true,
-		"google/cloud/bigtable/admin/bigtable_table_admin_options.h",
+func buildClientTestModel() *api.API {
+	emptyMsg := api.NewTestMessage("Empty").
+		WithPackage("google.protobuf").
+		WithSourceFile("google/protobuf/empty.proto").
+		WithSourceLine(51)
+	durationMsg := api.NewTestMessage("Duration").
+		WithPackage("google.protobuf").
+		WithSourceFile("google/protobuf/duration.proto").
+		WithSourceLine(99)
+	lroOpMsg := api.NewTestMessage("Operation").
+		WithPackage("google.longrunning").
+		WithSourceFile("google/longrunning/operations.proto").
+		WithSourceLine(121)
+	policyMsg := api.NewTestMessage("Policy").
+		WithPackage("google.iam.v1").
+		WithSourceFile("google/iam/v1/policy.proto").
+		WithSourceLine(102)
+	getIamReq := api.NewTestMessage("GetIamPolicyRequest").
+		WithPackage("google.iam.v1").
+		WithSourceFile("google/iam/v1/iam_policy.proto").
+		WithSourceLine(123).
+		WithFields(
+			api.NewTestField("resource").
+				WithType(api.TypezString).
+				WithRawDocumentation(" Required. The resource name.\n"),
+		)
+	setIamReq := api.NewTestMessage("SetIamPolicyRequest").
+		WithPackage("google.iam.v1").
+		WithSourceFile("google/iam/v1/iam_policy.proto").
+		WithSourceLine(100).
+		WithFields(
+			api.NewTestField("resource").
+				WithType(api.TypezString).
+				WithRawDocumentation(" Required. The resource name.\n"),
+			api.NewTestField("policy").
+				WithMessageType(policyMsg).
+				WithRawDocumentation(" Required. The policy.\n"),
+		)
+
+	labelMap := api.NewMapBuilder().
+		WithID(".google.cloud.widget.v1.CreateWidgetRequest.LabelsEntry").
+		WithKey(api.NewTestField("key").WithType(api.TypezString)).
+		WithValue(api.NewTestField("value").WithType(api.TypezString)).
+		Build()
+
+	widgetMsg := api.NewTestMessage("Widget").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithSourceLine(10)
+	metaMsg := api.NewTestMessage("WidgetMetadata").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithSourceLine(20)
+
+	createReq := api.NewTestMessage("CreateWidgetRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithSourceLine(30).
+		WithFields(
+			api.NewTestField("parent").
+				WithType(api.TypezString).
+				WithRawDocumentation(" Required. The parent.\n"),
+			api.NewTestField("widget").
+				WithMessageType(widgetMsg).
+				WithRawDocumentation(" Required. The widget.\n"),
+			api.NewTestField("tags").
+				WithType(api.TypezString).
+				WithRepeated().
+				WithRawDocumentation(" Optional tags.\n"),
+			api.NewTestField("labels").
+				WithMapType(labelMap).
+				WithRawDocumentation(" Optional labels.\n"),
+			api.NewTestField("ttl").
+				WithMessageType(durationMsg).
+				WithRawDocumentation(" Optional TTL.\n"),
+			api.NewTestField("force").
+				WithType(api.TypezBool).
+				WithRawDocumentation(" Force creation.\n"),
+			api.NewTestField("old_flag").
+				WithType(api.TypezString).
+				WithDeprecated(true).
+				WithRawDocumentation(" Deprecated flag.\n"),
+		)
+	deleteReq := api.NewTestMessage("DeleteWidgetRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithSourceLine(60).
+		WithFields(
+			api.NewTestField("name").
+				WithType(api.TypezString).
+				WithRawDocumentation(" Required. Name.\n"),
+		)
+	listReq := api.NewTestMessage("ListWidgetsRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithSourceLine(70).
+		WithFields(
+			api.NewTestField("parent").WithType(api.TypezString).WithRawDocumentation(" Parent.\n"),
+			api.NewTestField("page_size").WithType(api.TypezInt32),
+			api.NewTestField("page_token").WithType(api.TypezString),
+		)
+	listResp := api.NewTestMessage("ListWidgetsResponse").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithSourceLine(80).
+		WithFields(
+			api.NewTestField("widgets").WithMessageType(widgetMsg).WithRepeated().WithNumber(1),
+			api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(2),
+		)
+	listNamesResp := api.NewTestMessage("ListNamesResponse").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithSourceLine(90).
+		WithFields(
+			api.NewTestField("names").WithType(api.TypezString).WithRepeated().WithNumber(1),
+			api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(2),
+		)
+	streamReq := api.NewTestMessage("StreamRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithSourceLine(100).
+		WithFields(
+			api.NewTestField("stream").WithType(api.TypezString).WithRawDocumentation(" Stream name.\n"),
+		)
+
+	createMethod := api.NewTestMethod("CreateWidget").
+		WithInput(createReq).
+		WithOutput(widgetMsg).
+		WithRawDocumentation(" Creates a [Widget][google.cloud.widget.v1.Widget].\n").
+		WithRawMethodSignatures(
+			"parent,widget,tags,labels,ttl,force",
+			"parent,old_flag",
+			"old_flag,parent", // conflicts with "parent,old_flag" (same types: string, string)
+			"parent",          // omitted via OmittedRPCs signature
+			"missing_field",   // ignored safely
+		)
+	deleteMethod := api.NewTestMethod("DeleteWidget").
+		WithInput(deleteReq).
+		WithOutput(emptyMsg).
+		WithDeprecated(true).
+		WithRawDocumentation(" Deletes a widget.\n").
+		WithRawMethodSignatures("", "name")
+	lroMethod := api.NewTestMethod("LongRunningCreate").
+		WithInput(createReq).
+		WithOutput(lroOpMsg).
+		WithOperationInfo(api.NewTestOperationInfo(
+			".google.cloud.widget.v1.Widget",
+			".google.cloud.widget.v1.WidgetMetadata",
+		)).
+		WithRawDocumentation(" Starts long-running widget creation.\n").
+		WithRawMethodSignatures("parent,widget")
+	listMethod := api.NewTestMethod("ListWidgets").
+		WithInput(listReq).
+		WithOutput(listResp).
+		WithRawDocumentation(" Lists widgets.\n").
+		WithRawMethodSignatures("parent")
+	listNamesMethod := api.NewTestMethod("ListNames").
+		WithInput(listReq).
+		WithOutput(listNamesResp).
+		WithRawDocumentation(" Lists widget names.\n").
+		WithRawMethodSignatures("parent")
+	streamRead := api.NewTestMethod("WatchWidgets").
+		WithInput(streamReq).
+		WithOutput(widgetMsg).
+		WithServerSideStreaming().
+		WithRawDocumentation(" Streams widgets.\n").
+		WithRawMethodSignatures("stream")
+	bidiStream := api.NewTestMethod("SyncWidgets").
+		WithInput(streamReq).
+		WithOutput(widgetMsg).
+		WithBidiStreaming().
+		WithRawDocumentation(" Synchronizes widgets.\n")
+	getIam := api.NewTestMethod("GetIamPolicy").
+		WithInput(getIamReq).
+		WithOutput(policyMsg).
+		WithRawDocumentation(" Gets IAM policy.\n").
+		WithRawMethodSignatures("resource")
+	setIam := api.NewTestMethod("SetIamPolicy").
+		WithInput(setIamReq).
+		WithOutput(policyMsg).
+		WithRawDocumentation(" Sets IAM policy.\n").
+		WithRawMethodSignatures("resource,policy")
+
+	svc := api.NewTestService("WidgetService").
+		WithPackage("google.cloud.widget.v1").
+		WithDefaultHost("widget.googleapis.com").
+		WithRawDocumentation(" Manages [Widget][google.cloud.widget.v1.Widget] resources.\n").
+		WithMethods(createMethod, deleteMethod, lroMethod, listMethod, listNamesMethod, streamRead, bidiStream, getIam, setIam)
+
+	model := api.NewTestAPI(
+		[]*api.Message{emptyMsg, durationMsg, lroOpMsg, policyMsg, getIamReq, setIamReq, widgetMsg, metaMsg, createReq, deleteReq, listReq, listResp, listNamesResp, streamReq},
+		nil,
+		[]*api.Service{svc},
 	)
-	want := []includeEntry{
-		{Path: "google/cloud/internal/disable_deprecation_warnings.inc"},
-		{Path: "google/cloud/bigtable/admin/bigtable_table_admin_client.h"},
-		{Path: "google/cloud/bigtable/options.h"},
-		{Path: "memory", IsSystem: true},
-		{Path: "google/cloud/bigtable/admin/bigtable_table_admin_options.h"},
-		{Path: "thread", IsSystem: true},
-		{Path: "utility", IsSystem: true},
-	}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
+	model.WithSourceLocation("google.cloud.widget.v1.Widget", "google/cloud/widget/v1/widget.proto", 10)
+	model.WithSourceLocation("google.cloud.widget.v1.WidgetMetadata", "google/cloud/widget/v1/widget.proto", 20)
+	model.WithSourceLocation("google.cloud.widget.v1.CreateWidgetRequest", "google/cloud/widget/v1/widget.proto", 30)
+	model.WithSourceLocation("google.cloud.widget.v1.DeleteWidgetRequest", "google/cloud/widget/v1/widget.proto", 60)
+	model.WithSourceLocation("google.cloud.widget.v1.ListWidgetsRequest", "google/cloud/widget/v1/widget.proto", 70)
+	model.WithSourceLocation("google.cloud.widget.v1.StreamRequest", "google/cloud/widget/v1/widget.proto", 100)
+	model.WithSourceLocation("google.iam.v1.Policy", "google/iam/v1/policy.proto", 102)
+	model.WithSourceLocation("google.iam.v1.GetIamPolicyRequest", "google/iam/v1/iam_policy.proto", 123)
+	model.WithSourceLocation("google.iam.v1.SetIamPolicyRequest", "google/iam/v1/iam_policy.proto", 100)
+	return model
 }

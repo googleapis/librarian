@@ -27,9 +27,9 @@ class {{ .Codec.RestLoggingClassName }} : public {{ .Codec.RestStubClassName }} 
   {{ .Codec.RestLoggingClassName }}(std::shared_ptr<{{ .Codec.RestStubClassName }}> child,
                        TracingOptions tracing_options,
                        std::set<std::string> components);
-{{- range .Codec.Methods }}
-{{- if .Codec.IsRestMethod }}
-{{- if .Codec.IsLongrunning }}
+  {{- range .Codec.Methods }}
+  {{- if .Codec.IsRestMethod }}
+  {{- if .Codec.IsLongrunning }}
 
   future<StatusOr<{{ .Codec.ResponseCppType }}>> Async{{ .Codec.Name }}(
       google::cloud::CompletionQueue& cq,
@@ -40,25 +40,25 @@ class {{ .Codec.RestLoggingClassName }} : public {{ .Codec.RestStubClassName }} 
   StatusOr<{{ .Codec.ResponseCppType }}> {{ .Codec.Name }}(
       google::cloud::rest_internal::RestContext& rest_context,
       Options const& options, {{ .Codec.RequestCppType }} const& request) override;
-{{- else }}
+  {{- else }}
 
   {{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }} {{ .Codec.Name }}(
       google::cloud::rest_internal::RestContext& rest_context,
       Options const& options, {{ .Codec.RequestCppType }} const& request) override;
-{{- end }}
-{{- end }}
-{{- end }}
-{{- range .Codec.AsyncMethods }}
-{{- if .Codec.IsRestAsyncMethod }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- range .Codec.AsyncMethods }}
+  {{- if .Codec.IsRestAsyncMethod }}
 
   future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}> Async{{ .Codec.Name }}(
       google::cloud::CompletionQueue& cq,
       std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
       google::cloud::internal::ImmutableOptions options,
       {{ .Codec.RequestCppType }} const& request) override;
-{{- end }}
-{{- end }}
-{{- if .Codec.HasLongrunningMethod }}
+  {{- end }}
+  {{- end }}
+  {{- if .Codec.HasLongrunningMethod }}
 
   future<StatusOr<{{ .Codec.LongrunningService.ResponseCppType }}>> AsyncGetOperation(
       google::cloud::CompletionQueue& cq,
@@ -71,7 +71,7 @@ class {{ .Codec.RestLoggingClassName }} : public {{ .Codec.RestStubClassName }} 
       std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
       google::cloud::internal::ImmutableOptions options,
       {{ .Codec.LongrunningService.CancelOperationRequestType }} const& request) override;
-{{- end }}
+  {{- end }}
 
  private:
   std::shared_ptr<{{ .Codec.RestStubClassName }}> child_;

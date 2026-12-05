@@ -42,9 +42,9 @@ limitations under the License.
  * @note Unexpected options will be ignored. To log unexpected options instead,
  *     set `GOOGLE_CLOUD_CPP_ENABLE_CLOG=yes` in the environment.
  *
-{{- if .Codec.HasLocationEndpointParam }}
+ {{- if .Codec.HasLocationEndpointParam }}
  * @param location Sets the prefix for the default `EndpointOption` value.
-{{- end }}
+ {{- end }}
  * @param options (optional) Configure the `{{ .Codec.ConnectionClassName }}` created by
  * this function.
  */

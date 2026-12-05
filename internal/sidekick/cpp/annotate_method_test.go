@@ -15,6 +15,7 @@
 package cpp
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -50,7 +51,6 @@ func TestAnnotateMethod(t *testing.T) {
 			},
 			want: &methodAnnotations{
 				Name:                  "GetSecret",
-				NameSnake:             "get_secret",
 				GrpcStubMember:        "grpc_stub_",
 				RequestCppType:        "google::cloud::secretmanager::v1::GetSecretRequest",
 				ResponseCppType:       "google::cloud::secretmanager::v1::Secret",
@@ -66,7 +66,6 @@ func TestAnnotateMethod(t *testing.T) {
 					{IsFirst: true, EncodedFieldPath: "name", AccessorChain: []string{"name"}},
 				},
 				HasImplicitRouting: true,
-				HasHTTP:            true,
 				IsRestMethod:       true,
 				IsRestAsyncMethod:  true,
 				RestHTTPVerb:       "Get",
@@ -96,7 +95,6 @@ func TestAnnotateMethod(t *testing.T) {
 			overrides: map[string]string{"SecretManagerService.CreateSecret": "kIdempotent"},
 			want: &methodAnnotations{
 				Name:                  "CreateSecret",
-				NameSnake:             "create_secret",
 				GrpcStubMember:        "grpc_stub_",
 				RequestCppType:        "google::cloud::secretmanager::v1::CreateSecretRequest",
 				ResponseCppType:       "google::cloud::secretmanager::v1::Secret",
@@ -110,7 +108,6 @@ func TestAnnotateMethod(t *testing.T) {
 					{IsFirst: true, EncodedFieldPath: "parent", AccessorChain: []string{"parent"}},
 				},
 				HasImplicitRouting: true,
-				HasHTTP:            true,
 				IsRestMethod:       true,
 				IsRestAsyncMethod:  true,
 				RestHTTPVerb:       "Post",
@@ -133,7 +130,6 @@ func TestAnnotateMethod(t *testing.T) {
 			},
 			want: &methodAnnotations{
 				Name:                  "SetIamPolicy",
-				NameSnake:             "set_iam_policy",
 				GrpcStubMember:        "grpc_stub_",
 				RequestCppType:        "google::iam::v1::SetIamPolicyRequest",
 				ResponseCppType:       "google::iam::v1::Policy",
@@ -167,7 +163,6 @@ func TestAnnotateMethod(t *testing.T) {
 			},
 			want: &methodAnnotations{
 				Name:                  "Route",
-				NameSnake:             "route",
 				GrpcStubMember:        "grpc_stub_",
 				RequestCppType:        "google::cloud::secretmanager::v1::RouteRequest",
 				ResponseCppType:       "google::protobuf::Empty",
@@ -232,6 +227,175 @@ func TestAnnotateMethod(t *testing.T) {
 				t.Fatalf("expected *methodAnnotations, got %T", method.Codec())
 			}
 			if diff := cmp.Diff(test.want, got, cmpopts.IgnoreFields(methodAnnotations{}, "Service")); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestAnnotateMethod_Error(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		build   func() ([]*api.Message, *api.Method)
+		wantErr error
+	}{
+		{
+			name: "invalid pagination field order",
+			build: func() ([]*api.Message, *api.Method) {
+				fooMsg := api.NewTestMessage("Foo").WithPackage("test.v1")
+				barMsg := api.NewTestMessage("Bar").WithPackage("test.v1")
+				req := api.NewTestMessage("ListReq").WithPackage("test.v1").WithFields(
+					api.NewTestField("page_size").WithType(api.TypezInt32),
+					api.NewTestField("page_token").WithType(api.TypezString),
+				)
+				resp := api.NewTestMessage("ListResp").WithPackage("test.v1").WithFields(
+					api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(1),
+					api.NewTestField("foos").WithMessageType(fooMsg).WithRepeated().WithNumber(3),
+					api.NewTestField("bars").WithMessageType(barMsg).WithRepeated().WithNumber(2),
+				)
+				m := api.NewTestMethod("ListBad").WithInput(req).WithOutput(resp)
+				return []*api.Message{fooMsg, barMsg, req, resp}, m
+			},
+			wantErr: errInvalidPaginationOrder,
+		},
+		{
+			name: "invalid explicit routing path template",
+			build: func() ([]*api.Message, *api.Method) {
+				req := api.NewTestMessage("Req").WithPackage("test.v1").WithFields(
+					api.NewTestField("name").WithType(api.TypezString),
+				)
+				resp := api.NewTestMessage("Resp").WithPackage("test.v1")
+				m := api.NewTestMethod("BadRoute").
+					WithInput(req).
+					WithOutput(resp).
+					WithRawRoutingParameters(&api.RawRoutingParameter{Field: "name", PathTemplate: "missing-braces"})
+				return []*api.Message{req, resp}, m
+			},
+			wantErr: errInvalidRoutingTemplate,
+		},
+		{
+			name: "unsupported HTTP verb",
+			build: func() ([]*api.Message, *api.Method) {
+				req := api.NewTestMessage("Req").WithPackage("test.v1")
+				resp := api.NewTestMessage("Resp").WithPackage("test.v1")
+				m := api.NewTestMethod("CustomVerb").
+					WithInput(req).
+					WithOutput(resp).
+					WithRawHTTP(&api.RawHTTPRule{Verb: "custom", Path: "/v1/items"})
+				return []*api.Message{req, resp}, m
+			},
+			wantErr: errUnsupportedHTTPVerb,
+		},
+		{
+			name: "invalid HTTP path template",
+			build: func() ([]*api.Message, *api.Method) {
+				req := api.NewTestMessage("Req").WithPackage("test.v1")
+				resp := api.NewTestMessage("Resp").WithPackage("test.v1")
+				m := api.NewTestMethod("BadPath").
+					WithInput(req).
+					WithOutput(resp).
+					WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "no-leading-slash"})
+				return []*api.Message{req, resp}, m
+			},
+			wantErr: errInvalidPathTemplate,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			msgs, method := test.build()
+			svc := api.NewTestService("TestService").
+				WithPackage("test.v1").
+				WithMethods(method)
+			model := api.NewTestAPI(msgs, nil, []*api.Service{svc})
+			c := newTestCodec()
+			gotErr := c.annotateModel(model)
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("annotateModel() error = %v, wantErr %v", gotErr, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestBuildMethodSignatures(t *testing.T) {
+	widgetMsg := api.NewTestMessage("Widget").WithPackage("test.v1")
+	reqMsg := api.NewTestMessage("CreateWidgetRequest").
+		WithPackage("test.v1").
+		WithFields(
+			api.NewTestField("parent").WithType(api.TypezString),
+			api.NewTestField("namespace").WithType(api.TypezString),
+			api.NewTestField("widget").WithMessageType(widgetMsg),
+			api.NewTestField("old_field").WithType(api.TypezString).WithDeprecated(true),
+		)
+
+	for _, test := range []struct {
+		name           string
+		rawSigs        []string
+		omittedRPCs    []string
+		wantParams     [][]methodSignatureParam
+		wantDeprecated bool
+	}{
+		{
+			name: "empty signature, deduplication, missing field, keyword escaping, and omission",
+			rawSigs: []string{
+				"",
+				"",
+				"parent,namespace",
+				"namespace,parent", // duplicate C++ parameter types (std::string const&, std::string const&)
+				"parent",           // omitted via OmittedRPCs
+				"nonexistent",      // ignored
+				"parent,widget",
+			},
+			omittedRPCs: []string{"CreateWidget(std::string const&)"},
+			wantParams: [][]methodSignatureParam{
+				nil,
+				{
+					{Name: "parent", CppType: "std::string", IsByConstRef: true},
+					{Name: "namespace_", CppType: "std::string", IsByConstRef: true},
+				},
+				{
+					{Name: "parent", CppType: "std::string", IsByConstRef: true},
+					{Name: "widget", CppType: "test::v1::Widget", IsMessage: true, IsByConstRef: true},
+				},
+			},
+			wantDeprecated: false,
+		},
+		{
+			name:           "deprecated field in non-omitted signature sets usesDeprecated",
+			rawSigs:        []string{"parent,old_field"},
+			wantParams:     [][]methodSignatureParam{{{Name: "parent", CppType: "std::string", IsByConstRef: true}, {Name: "old_field", CppType: "std::string", IsByConstRef: true}}},
+			wantDeprecated: true,
+		},
+		{
+			name:           "deprecated field only in omitted signature does not set usesDeprecated",
+			rawSigs:        []string{"old_field"},
+			omittedRPCs:    []string{"CreateWidget(std::string const&)"},
+			wantParams:     nil,
+			wantDeprecated: false,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			method := api.NewTestMethod("CreateWidget").
+				WithInput(reqMsg).
+				WithOutput(widgetMsg).
+				WithRawMethodSignatures(test.rawSigs...)
+			svc := api.NewTestService("WidgetService").
+				WithPackage("test.v1").
+				WithMethods(method)
+			model := api.NewTestAPI([]*api.Message{widgetMsg, reqMsg}, nil, []*api.Service{svc})
+			c := newTestCodec()
+			c.OmittedRPCs = test.omittedRPCs
+			mAnn := &methodAnnotations{Service: &serviceAnnotations{}}
+			gotSigs, gotDeprecated := buildMethodSignatures(model, svc, method, mAnn, c)
+			var gotParams [][]methodSignatureParam
+			for _, sig := range gotSigs {
+				gotParams = append(gotParams, sig.Params)
+			}
+			type result struct {
+				Params     [][]methodSignatureParam
+				Deprecated bool
+			}
+			want := result{Params: test.wantParams, Deprecated: test.wantDeprecated}
+			got := result{Params: gotParams, Deprecated: gotDeprecated}
+			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})

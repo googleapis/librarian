@@ -13,7 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */}}
-{{- if .Method.HasExplicitRouting }}
+  {{- if .Method.HasExplicitRouting }}
   std::vector<std::string> params;
   params.reserve({{ .Method.ExplicitRoutingCount }});
   {{- range .Method.ExplicitRouting }}
@@ -48,8 +48,8 @@ limitations under the License.
   } else {
     SetMetadata({{ if .ContextIsPtr }}*{{ end }}context, {{ if .OptionsIsPtr }}*{{ end }}options, absl::StrJoin(params, "&"));
   }
-{{- else if .Method.HasImplicitRouting }}
+  {{- else if .Method.HasImplicitRouting }}
   SetMetadata({{ if .ContextIsPtr }}*{{ end }}context, {{ if .OptionsIsPtr }}*{{ end }}options, absl::StrCat({{- range .Method.ImplicitRouting }}{{- if not .IsFirst }}, "&",{{- end }}"{{ .EncodedFieldPath }}=", internal::UrlEncode(request{{- range .AccessorChain }}.{{ . }}(){{- end }}){{- end }}));
-{{- else }}
+  {{- else }}
   SetMetadata({{ if .ContextIsPtr }}*{{ end }}context, {{ if .OptionsIsPtr }}*{{ end }}options);
-{{- end }}
+  {{- end }}

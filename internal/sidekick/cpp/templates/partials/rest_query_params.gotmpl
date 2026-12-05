@@ -13,13 +13,13 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */}}
-{{- if .HasRestQueryParams }}
-{{- range .RestQueryParams }}
-{{- if .CheckPresence }}
+  {{- if .HasRestQueryParams }}
+  {{- range .RestQueryParams }}
+  {{- if .CheckPresence }}
   query_params.push_back({{ "{" }}"{{ .Name }}", (request.has_{{ .Name }}() ? {{ if .IsString }}request.{{ .Name }}(){{ if .IsWrapper }}.value(){{ end }}{{ else if .IsBool }}(request.{{ .Name }}(){{ if .IsWrapper }}.value(){{ end }} ? "1" : "0"){{ else }}std::to_string(request.{{ .Name }}(){{ if .IsWrapper }}.value(){{ end }}){{ end }} : "")});
-{{- else }}
+  {{- else }}
   query_params.push_back({{ "{" }}"{{ .Name }}", {{ if .IsString }}request.{{ .Name }}(){{ else if .IsBool }}(request.{{ .Name }}() ? "1" : "0"){{ else }}std::to_string(request.{{ .Name }}()){{ end }}});
-{{- end }}
-{{- end }}
+  {{- end }}
+  {{- end }}
   query_params = rest_internal::TrimEmptyQueryParameters(std::move(query_params));
-{{- end }}
+  {{- end -}}

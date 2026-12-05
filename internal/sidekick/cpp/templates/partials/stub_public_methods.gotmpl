@@ -13,7 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */}}
-{{- range .Methods }}
+  {{- range .Methods }}
   {{- "\n" }}
   {{- if .Codec.IsStreamingWrite }}
   std::unique_ptr<::google::cloud::internal::StreamingWriteRpc<
@@ -63,8 +63,8 @@ limitations under the License.
       {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
       {{ .Codec.Service.Namespaces.Internal }}::OperationContext& operation_context{{- end }}) override;
   {{- end }}
-{{- end }}
-{{- range .AsyncMethods }}
+  {{- end }}
+  {{- range .AsyncMethods }}
   {{- if not .Codec.IsAlwaysAsync }}
   {{- "\n" }}
   {{- if .Codec.IsStreamingRead }}
@@ -97,9 +97,9 @@ limitations under the License.
       std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) override;
   {{- end }}
   {{- end }}
-{{- end }}
-{{- if .HasLongrunningMethod }}
-{{- "\n" }}
+  {{- end }}
+  {{- if .HasLongrunningMethod }}
+  {{- "\n" }}
   future<StatusOr<google::longrunning::Operation>> AsyncGetOperation(
       google::cloud::CompletionQueue& cq,
       std::shared_ptr<grpc::ClientContext> context,
@@ -113,4 +113,4 @@ limitations under the License.
       google::cloud::internal::ImmutableOptions options,
       google::longrunning::CancelOperationRequest const& request{{- if .HasExperimentalOperationContext }},
       std::shared_ptr<{{ .Namespaces.Internal }}::OperationContext> operation_context{{- end }}) override;
-{{- end }}
+  {{- end }}

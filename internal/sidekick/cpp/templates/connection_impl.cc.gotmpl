@@ -134,11 +134,11 @@ StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
 {{ .Codec.Service.ConnectionClassName }}Impl::{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) {
   auto current = google::cloud::internal::SaveCurrentOptions();
   auto request_copy = request;
-{{- if .Codec.HasRequestID }}
+  {{- if .Codec.HasRequestID }}
   if (request_copy.{{ .Codec.RequestIDFieldName }}().empty()) {
     request_copy.set_{{ .Codec.RequestIDFieldName }}(invocation_id_generator_->MakeInvocationId());
   }
-{{- end }}
+  {{- end }}
   auto const idempotent =
       idempotency_policy(*current)->{{ .Codec.Name }}(request_copy);
   return google::cloud::internal::AsyncLongRunningOperation<{{ .Codec.Longrunning.DeducedResponseCppType }}>(
@@ -260,11 +260,11 @@ future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.Respons
 {{ .Codec.Service.ConnectionClassName }}Impl::Async{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) {
   auto current = google::cloud::internal::SaveCurrentOptions();
   auto request_copy = request;
-{{- if .Codec.HasRequestID }}
+  {{- if .Codec.HasRequestID }}
   if (request_copy.{{ .Codec.RequestIDFieldName }}().empty()) {
     request_copy.set_{{ .Codec.RequestIDFieldName }}(invocation_id_generator_->MakeInvocationId());
   }
-{{- end }}
+  {{- end }}
   auto const idempotent =
       idempotency_policy(*current)->{{ .Codec.Name }}(request_copy);
   auto retry = retry_policy(*current);

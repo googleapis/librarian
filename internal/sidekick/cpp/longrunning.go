@@ -25,15 +25,14 @@ import (
 var errUnknownOperationService = errors.New("unknown google.cloud.operation_service")
 
 type longrunningMethodInfo struct {
-	IsGRPC                     bool
-	IsHTTP                     bool
-	MetadataUsedAsResponse     bool
-	OperationCppType           string
-	MetadataCppType            string
-	ResponseCppType            string
-	DeducedResponseProtoName   string
-	DeducedResponseCppType     string
-	DeducedResponseDoxygenLink string
+	IsGRPC                   bool
+	IsHTTP                   bool
+	MetadataUsedAsResponse   bool
+	OperationCppType         string
+	MetadataCppType          string
+	ResponseCppType          string
+	DeducedResponseProtoName string
+	DeducedResponseCppType   string
 }
 
 type longrunningPathPieceKind int
@@ -81,11 +80,6 @@ func isLongrunningOperation(method *api.Method) bool {
 	return isGRPCLongrunningOperation(method) || isHTTPLongrunningOperation(method)
 }
 
-func isLongrunningMetadataTypeUsedAsResponse(method *api.Method) bool {
-	return isGRPCLongrunningOperation(method) &&
-		protoFullName(method.OperationInfo().ResponseTypeID()) == "google.protobuf.Empty"
-}
-
 func analyzeLongrunningMethod(method *api.Method, model *api.API) *longrunningMethodInfo {
 	if !isLongrunningOperation(method) || method.OutputType() == nil {
 		return nil
@@ -95,20 +89,19 @@ func analyzeLongrunningMethod(method *api.Method, model *api.API) *longrunningMe
 	}
 	if isGRPCLongrunningOperation(method) {
 		opInfo := method.OperationInfo()
-		metaName, metaMsg := qualifyLongrunningMessage(method, model, opInfo.MetadataTypeID())
-		respName, respMsg := qualifyLongrunningMessage(method, model, opInfo.ResponseTypeID())
+		metaName := qualifyLongrunningMessage(method, model, opInfo.MetadataTypeID())
+		respName := qualifyLongrunningMessage(method, model, opInfo.ResponseTypeID())
 		info.IsGRPC = true
 		info.MetadataUsedAsResponse = protoFullName(opInfo.ResponseTypeID()) == "google.protobuf.Empty"
 		info.MetadataCppType = protoNameToCppName(metaName)
 		info.ResponseCppType = protoNameToCppName(respName)
 
-		deducedName, deducedMsg := respName, respMsg
+		deducedName := respName
 		if info.MetadataUsedAsResponse {
-			deducedName, deducedMsg = metaName, metaMsg
+			deducedName = metaName
 		}
 		info.DeducedResponseProtoName = deducedName
 		info.DeducedResponseCppType = protoNameToCppName(deducedName)
-		info.DeducedResponseDoxygenLink = longrunningDoxygenLink(model, deducedName, deducedMsg)
 		return info
 	}
 
@@ -118,7 +111,6 @@ func analyzeLongrunningMethod(method *api.Method, model *api.API) *longrunningMe
 	info.ResponseCppType = protoNameToCppName(outFullName)
 	info.DeducedResponseProtoName = outFullName
 	info.DeducedResponseCppType = protoNameToCppName(outFullName)
-	info.DeducedResponseDoxygenLink = longrunningDoxygenLink(model, outFullName, outMsg)
 	return info
 }
 
@@ -245,34 +237,20 @@ func buildHTTPLongrunningServiceInfo(method *api.Method) (*longrunningServiceInf
 	}
 }
 
-func qualifyLongrunningMessage(method *api.Method, model *api.API, rawType string) (string, *api.Message) {
+func qualifyLongrunningMessage(method *api.Method, model *api.API, rawType string) string {
 	name := protoFullName(rawType)
 	if name == "" || model == nil {
-		return name, nil
+		return name
 	}
 	if msg := model.Message("." + name); msg != nil {
-		return protoFullName(msg.ID()), msg
+		return protoFullName(msg.ID())
 	}
 	pkg := methodPackage(method)
 	if pkg != "" && !strings.Contains(name, ".") {
 		fq := pkg + "." + name
 		if msg := model.Message("." + fq); msg != nil {
-			return protoFullName(msg.ID()), msg
+			return protoFullName(msg.ID())
 		}
 	}
-	return name, nil
-}
-
-func longrunningDoxygenLink(model *api.API, fullName string, msg *api.Message) string {
-	if msg != nil {
-		if file, line, ok := sourceLocationForMessage(model, msg); ok {
-			return formatDoxygenLink(msg.ID(), file, line)
-		}
-	}
-	if model != nil && fullName != "" {
-		if file, line, ok := model.SourceLocation(fullName); ok {
-			return formatDoxygenLink(fullName, file, line)
-		}
-	}
-	return protoNameToCppName(fullName)
+	return name
 }

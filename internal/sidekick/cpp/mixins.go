@@ -27,38 +27,30 @@ const (
 )
 
 type mixinServiceSpec struct {
-	serviceFullName string
-	protoPath       string
-	stubName        string
-	stubFQN         string
+	protoPath string
+	stubName  string
+	stubFQN   string
 }
 
 var knownMixinServices = map[string]mixinServiceSpec{
 	mixinLocationsService: {
-		serviceFullName: mixinLocationsService,
-		protoPath:       "google/cloud/location/locations.proto",
-		stubName:        "locations_stub",
-		stubFQN:         "google::cloud::location::Locations",
+		protoPath: "google/cloud/location/locations.proto",
+		stubName:  "locations_stub",
+		stubFQN:   "google::cloud::location::Locations",
 	},
 	mixinIAMPolicyService: {
-		serviceFullName: mixinIAMPolicyService,
-		protoPath:       "google/iam/v1/iam_policy.proto",
-		stubName:        "iampolicy_stub",
-		stubFQN:         "google::iam::v1::IAMPolicy",
+		protoPath: "google/iam/v1/iam_policy.proto",
+		stubName:  "iampolicy_stub",
+		stubFQN:   "google::iam::v1::IAMPolicy",
 	},
 	mixinOperationsService: {
-		serviceFullName: mixinOperationsService,
-		protoPath:       "google/longrunning/operations.proto",
-		stubName:        "operations_stub",
-		stubFQN:         "google::longrunning::Operations",
+		protoPath: "google/longrunning/operations.proto",
+		stubName:  "operations_stub",
+		stubFQN:   "google::longrunning::Operations",
 	},
 }
 
 type mixinStubInfo struct {
-	ServiceFullName string
-	ProtoPath       string
-	PbHeaderPath    string
-	GrpcHeaderPath  string
 	StubName        string
 	StubFQN         string
 	IsLROOperations bool
@@ -71,10 +63,6 @@ type iamConcurrencyInfo struct {
 
 func mixinStubInfoFromSpec(spec mixinServiceSpec, isLRO bool) mixinStubInfo {
 	return mixinStubInfo{
-		ServiceFullName: spec.serviceFullName,
-		ProtoPath:       spec.protoPath,
-		PbHeaderPath:    protoFileToHeaderPath(spec.protoPath, false),
-		GrpcHeaderPath:  protoFileToHeaderPath(spec.protoPath, true),
 		StubName:        spec.stubName,
 		StubFQN:         spec.stubFQN,
 		IsLROOperations: isLRO,

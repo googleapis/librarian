@@ -141,8 +141,6 @@ type cppNamespaces struct {
 	Public       string
 	Internal     string
 	Mocks        string
-	Library      string
-	Subdirectory string
 	OptionsGroup string
 }
 
@@ -227,8 +225,6 @@ func buildNamespaces(productPath string) cppNamespaces {
 		Public:       base,
 		Internal:     base + "_internal",
 		Mocks:        base + "_mocks",
-		Library:      parsed.LibraryName,
-		Subdirectory: subdir,
 		OptionsGroup: optionsGroup,
 	}
 }
@@ -311,13 +307,6 @@ func cppSignatureParamType(field *api.Field) string {
 	}
 }
 
-func escapeCppKeyword(name string) string {
-	if cppKeywords[name] {
-		return name + "_"
-	}
-	return name
-}
-
 func fieldAccessorName(fieldName string) string {
 	lower := toLowerASCIIString(fieldName)
 	if cppKeywords[lower] || cppMessageNullaryMethods[lower] {
@@ -328,24 +317,18 @@ func fieldAccessorName(fieldName string) string {
 
 func isOmittedRPC(omittedRPCs []string, serviceName, methodName string) bool {
 	qualified := serviceName + "." + methodName
-	for _, entry := range omittedRPCs {
-		if entry == methodName || entry == qualified {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(omittedRPCs, func(entry string) bool {
+		return entry == methodName || entry == qualified
+	})
 }
 
 func isOmittedMethodSignature(omittedRPCs []string, serviceName, methodName string, paramTypes []string) bool {
 	qualified := serviceName + "." + methodName
 	sig := methodName + "(" + strings.Join(paramTypes, ", ") + ")"
 	qualifiedSig := serviceName + "." + sig
-	for _, entry := range omittedRPCs {
-		if entry == methodName || entry == qualified || entry == sig || entry == qualifiedSig {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(omittedRPCs, func(entry string) bool {
+		return entry == methodName || entry == qualified || entry == sig || entry == qualifiedSig
+	})
 }
 
 func retryableStatusCodesForService(codes []string, serviceName string) []string {

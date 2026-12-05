@@ -16,9 +16,9 @@ package cpp
 
 import (
 	"cmp"
+	"maps"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
@@ -66,10 +66,6 @@ func applyCommentSubstitutions(text string, subs []*config.CppCommentSubstitutio
 		text = strings.ReplaceAll(text, sub.Target, sub.Replacement)
 	}
 	return text
-}
-
-func formatDoxygenLink(fullName, sourceFile string, sourceLine int) string {
-	return "@googleapis_link{" + protoNameToCppName(fullName) + "," + sourceFile + "#L" + strconv.Itoa(sourceLine) + "}"
 }
 
 func lookupSymbolLocation(model *api.API, name string) (string, int, bool) {
@@ -150,10 +146,7 @@ func sortedCommentReferences(refs map[string]commentReference) []commentReferenc
 	if len(refs) == 0 {
 		return nil
 	}
-	out := make([]commentReference, 0, len(refs))
-	for _, ref := range refs {
-		out = append(out, ref)
-	}
+	out := slices.Collect(maps.Values(refs))
 	slices.SortFunc(out, func(a, b commentReference) int {
 		return cmp.Compare(a.Symbol, b.Symbol)
 	})
@@ -167,7 +160,7 @@ func resolveMethodReturn(method *api.Method, model *api.API, isDiscovery bool) *
 	if isResponseTypeEmpty(method) {
 		return nil
 	}
-	if pageInfo, err := determinePagination(method, model); err == nil && pageInfo != nil {
+	if pageInfo, err := determinePagination(method); err == nil && pageInfo != nil {
 		if pageInfo.IsString || pageInfo.ItemMessage == nil {
 			return nil
 		}

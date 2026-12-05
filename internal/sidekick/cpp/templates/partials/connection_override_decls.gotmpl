@@ -13,7 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */}}
-{{- range .Methods }}
+  {{- range .Methods }}
   {{- if .Codec.IsBidirStreaming }}
   {{- "\n" }}
   std::unique_ptr<::google::cloud::AsyncStreamingReadWriteRpc<
@@ -59,11 +59,11 @@ limitations under the License.
   {{- end }}
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) override;
   {{- end }}
-{{- end }}
-{{- range .AsyncMethods }}
+  {{- end }}
+  {{- range .AsyncMethods }}
   {{- if .Codec.IsAsyncImplMethod }}
   {{- "\n" }}
   future<{{- if .Codec.IsResponseEmpty }}Status{{- else }}StatusOr<{{ .Codec.ResponseCppType }}>{{- end }}>
   Async{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) override;
   {{- end }}
-{{- end }}
+  {{- end }}

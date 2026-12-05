@@ -24,179 +24,6 @@ import (
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
-func buildRestTestModel() *api.API {
-	emptyMsg := api.NewTestMessage("Empty").
-		WithPackage("google.protobuf").
-		WithSourceFile("google/protobuf/empty.proto")
-	boolValMsg := api.NewTestMessage("BoolValue").
-		WithPackage("google.protobuf").
-		WithSourceFile("google/protobuf/wrappers.proto").
-		WithFields(api.NewTestField("value").WithType(api.TypezBool))
-	int32ValMsg := api.NewTestMessage("Int32Value").
-		WithPackage("google.protobuf").
-		WithSourceFile("google/protobuf/wrappers.proto").
-		WithFields(api.NewTestField("value").WithType(api.TypezInt32))
-	stringValMsg := api.NewTestMessage("StringValue").
-		WithPackage("google.protobuf").
-		WithSourceFile("google/protobuf/wrappers.proto").
-		WithFields(api.NewTestField("value").WithType(api.TypezString))
-	lroOpMsg := api.NewTestMessage("Operation").
-		WithPackage("google.longrunning").
-		WithSourceFile("google/longrunning/operations.proto")
-	listOpsReq := api.NewTestMessage("ListOperationsRequest").
-		WithPackage("google.longrunning").
-		WithSourceFile("google/longrunning/operations.proto").
-		WithFields(
-			api.NewTestField("name").WithType(api.TypezString),
-			api.NewTestField("filter").WithType(api.TypezString),
-			api.NewTestField("page_size").WithType(api.TypezInt32),
-			api.NewTestField("page_token").WithType(api.TypezString),
-			api.NewTestField("return_partial_success").WithType(api.TypezBool),
-		)
-	listOpsResp := api.NewTestMessage("ListOperationsResponse").
-		WithPackage("google.longrunning").
-		WithSourceFile("google/longrunning/operations.proto").
-		WithFields(
-			api.NewTestField("operations").WithType(api.TypezMessage).WithMessageType(lroOpMsg).WithRepeated().WithNumber(1),
-			api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(2),
-		)
-
-	widgetMsg := api.NewTestMessage("Widget").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithFields(api.NewTestField("name").WithType(api.TypezString))
-	metaMsg := api.NewTestMessage("WidgetMetadata").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto")
-
-	getReq := api.NewTestMessage("GetWidgetRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithFields(
-			api.NewTestField("name").WithType(api.TypezString),
-			api.NewTestField("filter").WithType(api.TypezString),
-			api.NewTestField("include_deleted").WithType(api.TypezBool),
-			api.NewTestField("max_items").WithType(api.TypezInt32),
-			api.NewTestField("opt_bool").WithType(api.TypezMessage).WithMessageType(boolValMsg),
-			api.NewTestField("opt_count").WithType(api.TypezMessage).WithMessageType(int32ValMsg),
-			api.NewTestField("opt_label").WithType(api.TypezMessage).WithMessageType(stringValMsg),
-		)
-	createReq := api.NewTestMessage("CreateWidgetRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithFields(
-			api.NewTestField("parent").WithType(api.TypezString),
-			api.NewTestField("widget_id").WithType(api.TypezString),
-			api.NewTestField("widget").WithType(api.TypezMessage).WithMessageType(widgetMsg),
-		)
-	updateReq := api.NewTestMessage("UpdateWidgetRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithFields(
-			api.NewTestField("widget").WithType(api.TypezMessage).WithMessageType(widgetMsg),
-		)
-	resetReq := api.NewTestMessage("ResetWidgetRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithFields(
-			api.NewTestField("name").WithType(api.TypezString),
-		)
-	deleteReq := api.NewTestMessage("DeleteWidgetRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithFields(
-			api.NewTestField("name").WithType(api.TypezString),
-		)
-	listReq := api.NewTestMessage("ListWidgetsRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithFields(
-			api.NewTestField("parent").WithType(api.TypezString),
-			api.NewTestField("page_size").WithType(api.TypezInt32),
-			api.NewTestField("page_token").WithType(api.TypezString),
-		)
-	listResp := api.NewTestMessage("ListWidgetsResponse").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithFields(
-			api.NewTestField("widgets").WithType(api.TypezMessage).WithMessageType(widgetMsg).WithRepeated().WithNumber(1),
-			api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(2),
-		)
-
-	getMethod := api.NewTestMethod("GetWidget").
-		WithInput(getReq).
-		WithOutput(widgetMsg).
-		WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/widgets/*}"}).
-		WithRawRoutingParameters(
-			&api.RawRoutingParameter{Field: "name", PathTemplate: "{project=projects/*}/widgets/*"},
-			&api.RawRoutingParameter{Field: "filter"},
-		)
-	createMethod := api.NewTestMethod("CreateWidget").
-		WithInput(createReq).
-		WithOutput(lroOpMsg).
-		WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{parent=projects/*}/widgets", Body: "widget"}).
-		WithOperationInfo(api.NewTestOperationInfo(
-			".google.cloud.widget.v1.Widget",
-			".google.cloud.widget.v1.WidgetMetadata",
-		))
-	updateMethod := api.NewTestMethod("UpdateWidget").
-		WithInput(updateReq).
-		WithOutput(widgetMsg).
-		WithRawHTTP(&api.RawHTTPRule{Verb: "patch", Path: "/v1/{widget.name=projects/*/widgets/*}", Body: "widget"})
-	resetMethod := api.NewTestMethod("ResetWidget").
-		WithInput(resetReq).
-		WithOutput(emptyMsg).
-		WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{name=projects/*/widgets/*}:reset", Body: "*"})
-	deleteMethod := api.NewTestMethod("DeleteWidget").
-		WithInput(deleteReq).
-		WithOutput(lroOpMsg).
-		WithRawHTTP(&api.RawHTTPRule{Verb: "delete", Path: "/v1/{name=projects/*/widgets/*}"}).
-		WithOperationInfo(api.NewTestOperationInfo(
-			".google.protobuf.Empty",
-			".google.cloud.widget.v1.WidgetMetadata",
-		))
-	listMethod := api.NewTestMethod("ListWidgets").
-		WithInput(listReq).
-		WithOutput(listResp).
-		WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{parent=projects/*}/widgets"})
-	streamMethod := api.NewTestMethod("StreamWidgets").
-		WithInput(getReq).
-		WithOutput(widgetMsg).
-		WithServerSideStreaming().
-		WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/widgets/*}:stream"})
-	listOpsMethod := api.NewTestMethod("ListOperations").
-		WithID(".google.longrunning.Operations.ListOperations").
-		WithInput(listOpsReq).
-		WithOutput(listOpsResp).
-		WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*}/operations"})
-
-	svc := api.NewTestService("WidgetService").
-		WithPackage("google.cloud.widget.v1").
-		WithSourceFile("google/cloud/widget/v1/widget.proto").
-		WithDefaultHost("widget.googleapis.com").
-		WithAPIVersion("v1_20250101").
-		WithMethods(
-			getMethod,
-			createMethod,
-			updateMethod,
-			resetMethod,
-			deleteMethod,
-			listMethod,
-			streamMethod,
-			listOpsMethod,
-		)
-
-	return api.NewTestAPI(
-		[]*api.Message{
-			emptyMsg, boolValMsg, int32ValMsg, stringValMsg,
-			lroOpMsg, listOpsReq, listOpsResp,
-			widgetMsg, metaMsg, getReq, createReq, updateReq, resetReq, deleteReq, listReq, listResp,
-		},
-		nil,
-		[]*api.Service{svc},
-	)
-}
-
 func TestGenerateRestTransport_StandardService(t *testing.T) {
 	model := buildRestTestModel()
 	outDir := t.TempDir()
@@ -213,14 +40,14 @@ func TestGenerateRestTransport_StandardService(t *testing.T) {
 	}
 
 	if err := Generate(t.Context(), model, outDir, svcCfg); err != nil {
-		t.Fatalf("Generate() error = %v", err)
+		t.Fatal(err)
 	}
 
 	read := func(rel string) string {
 		t.Helper()
 		b, err := os.ReadFile(filepath.Join(outDir, rel))
 		if err != nil {
-			t.Fatalf("reading %s: %v", rel, err)
+			t.Fatal(err)
 		}
 		return string(b)
 	}
@@ -439,7 +266,7 @@ func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 			itemsMap := api.NewMapBuilder().
 				WithID(".google.cloud.cpp.compute.v1.DiskAggregatedList.ItemsEntry").
 				WithKey(api.NewTestField("key").WithType(api.TypezString)).
-				WithValue(api.NewTestField("value").WithType(api.TypezMessage).WithMessageType(scopedListMsg)).
+				WithValue(api.NewTestField("value").WithMessageType(scopedListMsg)).
 				Build()
 
 			insertReq := api.NewTestMessage("InsertDiskRequest").
@@ -449,7 +276,6 @@ func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 					api.NewTestField("project").WithType(api.TypezString),
 					api.NewTestField("zone").WithType(api.TypezString),
 					api.NewTestField("disk_resource").
-						WithType(api.TypezMessage).
 						WithMessageType(diskMsg).
 						WithJSONName("__json_request_body"),
 				)
@@ -509,7 +335,7 @@ func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 			}
 
 			if err := Generate(t.Context(), model, outDir, svcCfg); err != nil {
-				t.Fatalf("Generate() error = %v", err)
+				t.Fatal(err)
 			}
 
 			connImplCcBytes, err := os.ReadFile(filepath.Join(outDir, "internal/disks_rest_connection_impl.cc"))
@@ -653,7 +479,7 @@ func TestGenerateRestTransport_EndpointLocationStyles(t *testing.T) {
 				RetryableStatusCodes:  []string{"kUnavailable"},
 			}
 			if err := Generate(t.Context(), model, outDir, svcCfg); err != nil {
-				t.Fatalf("Generate() error = %v", err)
+				t.Fatal(err)
 			}
 			hdrBytes, err := os.ReadFile(filepath.Join(outDir, "widget_rest_connection.h"))
 			if err != nil {
@@ -677,4 +503,177 @@ func TestGenerateRestTransport_EndpointLocationStyles(t *testing.T) {
 			}
 		})
 	}
+}
+
+func buildRestTestModel() *api.API {
+	emptyMsg := api.NewTestMessage("Empty").
+		WithPackage("google.protobuf").
+		WithSourceFile("google/protobuf/empty.proto")
+	boolValMsg := api.NewTestMessage("BoolValue").
+		WithPackage("google.protobuf").
+		WithSourceFile("google/protobuf/wrappers.proto").
+		WithFields(api.NewTestField("value").WithType(api.TypezBool))
+	int32ValMsg := api.NewTestMessage("Int32Value").
+		WithPackage("google.protobuf").
+		WithSourceFile("google/protobuf/wrappers.proto").
+		WithFields(api.NewTestField("value").WithType(api.TypezInt32))
+	stringValMsg := api.NewTestMessage("StringValue").
+		WithPackage("google.protobuf").
+		WithSourceFile("google/protobuf/wrappers.proto").
+		WithFields(api.NewTestField("value").WithType(api.TypezString))
+	lroOpMsg := api.NewTestMessage("Operation").
+		WithPackage("google.longrunning").
+		WithSourceFile("google/longrunning/operations.proto")
+	listOpsReq := api.NewTestMessage("ListOperationsRequest").
+		WithPackage("google.longrunning").
+		WithSourceFile("google/longrunning/operations.proto").
+		WithFields(
+			api.NewTestField("name").WithType(api.TypezString),
+			api.NewTestField("filter").WithType(api.TypezString),
+			api.NewTestField("page_size").WithType(api.TypezInt32),
+			api.NewTestField("page_token").WithType(api.TypezString),
+			api.NewTestField("return_partial_success").WithType(api.TypezBool),
+		)
+	listOpsResp := api.NewTestMessage("ListOperationsResponse").
+		WithPackage("google.longrunning").
+		WithSourceFile("google/longrunning/operations.proto").
+		WithFields(
+			api.NewTestField("operations").WithMessageType(lroOpMsg).WithRepeated().WithNumber(1),
+			api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(2),
+		)
+
+	widgetMsg := api.NewTestMessage("Widget").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithFields(api.NewTestField("name").WithType(api.TypezString))
+	metaMsg := api.NewTestMessage("WidgetMetadata").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto")
+
+	getReq := api.NewTestMessage("GetWidgetRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithFields(
+			api.NewTestField("name").WithType(api.TypezString),
+			api.NewTestField("filter").WithType(api.TypezString),
+			api.NewTestField("include_deleted").WithType(api.TypezBool),
+			api.NewTestField("max_items").WithType(api.TypezInt32),
+			api.NewTestField("opt_bool").WithMessageType(boolValMsg),
+			api.NewTestField("opt_count").WithMessageType(int32ValMsg),
+			api.NewTestField("opt_label").WithMessageType(stringValMsg),
+		)
+	createReq := api.NewTestMessage("CreateWidgetRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithFields(
+			api.NewTestField("parent").WithType(api.TypezString),
+			api.NewTestField("widget_id").WithType(api.TypezString),
+			api.NewTestField("widget").WithMessageType(widgetMsg),
+		)
+	updateReq := api.NewTestMessage("UpdateWidgetRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithFields(
+			api.NewTestField("widget").WithMessageType(widgetMsg),
+		)
+	resetReq := api.NewTestMessage("ResetWidgetRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithFields(
+			api.NewTestField("name").WithType(api.TypezString),
+		)
+	deleteReq := api.NewTestMessage("DeleteWidgetRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithFields(
+			api.NewTestField("name").WithType(api.TypezString),
+		)
+	listReq := api.NewTestMessage("ListWidgetsRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithFields(
+			api.NewTestField("parent").WithType(api.TypezString),
+			api.NewTestField("page_size").WithType(api.TypezInt32),
+			api.NewTestField("page_token").WithType(api.TypezString),
+		)
+	listResp := api.NewTestMessage("ListWidgetsResponse").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithFields(
+			api.NewTestField("widgets").WithMessageType(widgetMsg).WithRepeated().WithNumber(1),
+			api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(2),
+		)
+
+	getMethod := api.NewTestMethod("GetWidget").
+		WithInput(getReq).
+		WithOutput(widgetMsg).
+		WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/widgets/*}"}).
+		WithRawRoutingParameters(
+			&api.RawRoutingParameter{Field: "name", PathTemplate: "{project=projects/*}/widgets/*"},
+			&api.RawRoutingParameter{Field: "filter"},
+		)
+	createMethod := api.NewTestMethod("CreateWidget").
+		WithInput(createReq).
+		WithOutput(lroOpMsg).
+		WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{parent=projects/*}/widgets", Body: "widget"}).
+		WithOperationInfo(api.NewTestOperationInfo(
+			".google.cloud.widget.v1.Widget",
+			".google.cloud.widget.v1.WidgetMetadata",
+		))
+	updateMethod := api.NewTestMethod("UpdateWidget").
+		WithInput(updateReq).
+		WithOutput(widgetMsg).
+		WithRawHTTP(&api.RawHTTPRule{Verb: "patch", Path: "/v1/{widget.name=projects/*/widgets/*}", Body: "widget"})
+	resetMethod := api.NewTestMethod("ResetWidget").
+		WithInput(resetReq).
+		WithOutput(emptyMsg).
+		WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{name=projects/*/widgets/*}:reset", Body: "*"})
+	deleteMethod := api.NewTestMethod("DeleteWidget").
+		WithInput(deleteReq).
+		WithOutput(lroOpMsg).
+		WithRawHTTP(&api.RawHTTPRule{Verb: "delete", Path: "/v1/{name=projects/*/widgets/*}"}).
+		WithOperationInfo(api.NewTestOperationInfo(
+			".google.protobuf.Empty",
+			".google.cloud.widget.v1.WidgetMetadata",
+		))
+	listMethod := api.NewTestMethod("ListWidgets").
+		WithInput(listReq).
+		WithOutput(listResp).
+		WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{parent=projects/*}/widgets"})
+	streamMethod := api.NewTestMethod("StreamWidgets").
+		WithInput(getReq).
+		WithOutput(widgetMsg).
+		WithServerSideStreaming().
+		WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/widgets/*}:stream"})
+	listOpsMethod := api.NewTestMethod("ListOperations").
+		WithID(".google.longrunning.Operations.ListOperations").
+		WithInput(listOpsReq).
+		WithOutput(listOpsResp).
+		WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*}/operations"})
+
+	svc := api.NewTestService("WidgetService").
+		WithPackage("google.cloud.widget.v1").
+		WithSourceFile("google/cloud/widget/v1/widget.proto").
+		WithDefaultHost("widget.googleapis.com").
+		WithAPIVersion("v1_20250101").
+		WithMethods(
+			getMethod,
+			createMethod,
+			updateMethod,
+			resetMethod,
+			deleteMethod,
+			listMethod,
+			streamMethod,
+			listOpsMethod,
+		)
+
+	return api.NewTestAPI(
+		[]*api.Message{
+			emptyMsg, boolValMsg, int32ValMsg, stringValMsg,
+			lroOpMsg, listOpsReq, listOpsResp,
+			widgetMsg, metaMsg, getReq, createReq, updateReq, resetReq, deleteReq, listReq, listResp,
+		},
+		nil,
+		[]*api.Service{svc},
+	)
 }

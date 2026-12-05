@@ -92,8 +92,6 @@ func TestDeterminePagination(t *testing.T) {
 		api.NewTestField("next_page_token").WithType(api.TypezString),
 	)
 
-	model := api.NewTestAPI(nil, nil, nil)
-
 	for _, test := range []struct {
 		name          string
 		method        *api.Method
@@ -105,10 +103,8 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("ListBars").WithInput(aipReq).WithOutput(aipMsgResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				Style:              paginationAIP4233,
 				FieldName:          "bars",
 				RangeOutputCppType: "test::v1::Bar",
-				DoxygenLink:        "@googleapis_link{test::v1::Bar,test/v1/service.proto#L12}",
 			},
 		},
 		{
@@ -116,11 +112,9 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("ListNames").WithInput(aipReq).WithOutput(aipStringResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				Style:              paginationAIP4233,
 				FieldName:          "names",
 				IsString:           true,
 				RangeOutputCppType: "std::string",
-				DoxygenLink:        "std::string",
 			},
 		},
 		{
@@ -140,10 +134,8 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("List").WithInput(altReq).WithOutput(altRepeatedResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				Style:              paginationAlternate,
 				FieldName:          "items",
 				RangeOutputCppType: "test::v1::Bar",
-				DoxygenLink:        "@googleapis_link{test::v1::Bar,test/v1/service.proto#L12}",
 			},
 		},
 		{
@@ -151,10 +143,8 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("AggregatedList").WithInput(altReq).WithOutput(altMapResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				Style:              paginationAlternate,
 				FieldName:          "items",
 				RangeOutputCppType: "std::pair<std::string, test::v1::Bar>",
-				DoxygenLink:        "@googleapis_link{test::v1::Bar,test/v1/service.proto#L12}",
 			},
 		},
 		{
@@ -162,10 +152,8 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("ListJobs").WithInput(bqUInt32Req).WithOutput(bqJobsResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				Style:              paginationBigQuery,
 				FieldName:          "jobs",
 				RangeOutputCppType: "google::cloud::bigquery::v2::ListFormatJob",
-				DoxygenLink:        "@googleapis_link{google::cloud::bigquery::v2::ListFormatJob,google/cloud/bigquery/v2/job.proto#L50}",
 			},
 		},
 		{
@@ -173,10 +161,8 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("ListRows").WithInput(bqInt32Req).WithOutput(bqRowsResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				Style:              paginationBigQuery,
 				FieldName:          "rows",
 				RangeOutputCppType: "google::protobuf::Struct",
-				DoxygenLink:        "@googleapis_link{google::protobuf::Struct,google/protobuf/struct.proto#L51}",
 			},
 		},
 		{
@@ -188,13 +174,13 @@ func TestDeterminePagination(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if diff := cmp.Diff(test.wantPaginated, isPaginated(test.method)); diff != "" {
-				t.Errorf("isPaginated mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
-			got, err := determinePagination(test.method, model)
+			got, err := determinePagination(test.method)
 			if err != nil {
 				t.Fatal(err)
 			}
-			opts := []cmp.Option{cmpopts.IgnoreFields(paginationInfo{}, "ItemMessage", "MapKeyField")}
+			opts := []cmp.Option{cmpopts.IgnoreFields(paginationInfo{}, "ItemMessage")}
 			if diff := cmp.Diff(test.want, got, opts...); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -216,9 +202,9 @@ func TestDeterminePagination_Error(t *testing.T) {
 	)
 	method := api.NewTestMethod("ListInvalid").WithInput(req).WithOutput(resp)
 
-	_, err := determinePagination(method, nil)
-	if !errors.Is(err, errInvalidPaginationOrder) {
-		t.Errorf("got error %v, want %v", err, errInvalidPaginationOrder)
+	_, gotErr := determinePagination(method)
+	if !errors.Is(gotErr, errInvalidPaginationOrder) {
+		t.Errorf("determinePagination() error = %v, wantErr %v", gotErr, errInvalidPaginationOrder)
 	}
 	if isPaginated(method) {
 		t.Error("expected isPaginated to be false on invalid pagination order")

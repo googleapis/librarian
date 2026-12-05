@@ -19,25 +19,16 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
 func TestAnnotateService(t *testing.T) {
 	for _, test := range []struct {
-		name               string
-		service            *api.Service
-		setupCodec         func(*codec)
-		wantName           string
-		wantOriginalName   string
-		wantFilePrefix     string
-		wantOmitted        bool
-		wantEndpointEnvVar string
-		wantAuthorityVar   string
-		wantPublicNS       string
-		wantOptionsGroup   string
-		wantClientGuard    string
-		wantRetryCodes     []string
-		wantHasLocation    bool
+		name       string
+		service    *api.Service
+		setupCodec func(*codec)
+		want       *serviceAnnotations
 	}{
 		{
 			name: "strips trailing Service suffix and computes header guards and env vars",
@@ -47,15 +38,17 @@ func TestAnnotateService(t *testing.T) {
 			setupCodec: func(c *codec) {
 				c.RetryableStatusCodes = []string{"kUnavailable", "SecretManagerService.kInternal", "Other.kAborted"}
 			},
-			wantName:           "SecretManagerService",
-			wantOriginalName:   "SecretManagerService",
-			wantFilePrefix:     "secret_manager",
-			wantEndpointEnvVar: "GOOGLE_CLOUD_CPP_SECRET_MANAGER_SERVICE_ENDPOINT",
-			wantAuthorityVar:   "GOOGLE_CLOUD_CPP_SECRET_MANAGER_SERVICE_AUTHORITY",
-			wantPublicNS:       "secretmanager_v1",
-			wantOptionsGroup:   "google-cloud-secretmanager-options",
-			wantClientGuard:    "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_SECRET_MANAGER_CLIENT_H",
-			wantRetryCodes:     []string{"kInternal", "kUnavailable"},
+			want: &serviceAnnotations{
+				Name:                   "SecretManagerService",
+				OriginalName:           "SecretManagerService",
+				FilePrefix:             "secret_manager",
+				Namespaces:             cppNamespaces{Public: "secretmanager_v1", Internal: "secretmanager_v1_internal", Mocks: "secretmanager_v1_mocks", OptionsGroup: "google-cloud-secretmanager-options"},
+				ServiceEndpoint:        "secretmanager.googleapis.com",
+				ServiceEndpointEnvVar:  "GOOGLE_CLOUD_CPP_SECRET_MANAGER_SERVICE_ENDPOINT",
+				ServiceAuthorityEnvVar: "GOOGLE_CLOUD_CPP_SECRET_MANAGER_SERVICE_AUTHORITY",
+				ClientHeaderGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_SECRET_MANAGER_CLIENT_H",
+				RetryableStatusCodes:   []string{"kInternal", "kUnavailable"},
+			},
 		},
 		{
 			name:    "applies service_name_mapping while keeping original proto name for env var",
@@ -63,14 +56,15 @@ func TestAnnotateService(t *testing.T) {
 			setupCodec: func(c *codec) {
 				c.ServiceNameMapping = map[string]string{"Publisher": "TopicAdmin"}
 			},
-			wantName:           "TopicAdmin",
-			wantOriginalName:   "Publisher",
-			wantFilePrefix:     "topic_admin",
-			wantEndpointEnvVar: "GOOGLE_CLOUD_CPP_PUBLISHER_ENDPOINT",
-			wantAuthorityVar:   "GOOGLE_CLOUD_CPP_PUBLISHER_AUTHORITY",
-			wantPublicNS:       "secretmanager_v1",
-			wantOptionsGroup:   "google-cloud-secretmanager-options",
-			wantClientGuard:    "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_TOPIC_ADMIN_CLIENT_H",
+			want: &serviceAnnotations{
+				Name:                   "TopicAdmin",
+				OriginalName:           "Publisher",
+				FilePrefix:             "topic_admin",
+				Namespaces:             cppNamespaces{Public: "secretmanager_v1", Internal: "secretmanager_v1_internal", Mocks: "secretmanager_v1_mocks", OptionsGroup: "google-cloud-secretmanager-options"},
+				ServiceEndpointEnvVar:  "GOOGLE_CLOUD_CPP_PUBLISHER_ENDPOINT",
+				ServiceAuthorityEnvVar: "GOOGLE_CLOUD_CPP_PUBLISHER_AUTHORITY",
+				ClientHeaderGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_TOPIC_ADMIN_CLIENT_H",
+			},
 		},
 		{
 			name:    "marks omitted service by short name and custom env var",
@@ -80,16 +74,19 @@ func TestAnnotateService(t *testing.T) {
 				c.ServiceEndpointEnvVar = "CUSTOM_ENDPOINT"
 				c.EndpointLocationStyle = endpointLocationOptionallyDependent
 			},
-			wantName:           "DeprecatedService",
-			wantOriginalName:   "DeprecatedService",
-			wantFilePrefix:     "deprecated",
-			wantOmitted:        true,
-			wantEndpointEnvVar: "CUSTOM_ENDPOINT",
-			wantAuthorityVar:   "CUSTOM_AUTHORITY",
-			wantPublicNS:       "secretmanager_v1",
-			wantOptionsGroup:   "google-cloud-secretmanager-options",
-			wantClientGuard:    "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_DEPRECATED_CLIENT_H",
-			wantHasLocation:    true,
+			want: &serviceAnnotations{
+				Name:                          "DeprecatedService",
+				OriginalName:                  "DeprecatedService",
+				FilePrefix:                    "deprecated",
+				Omitted:                       true,
+				Namespaces:                    cppNamespaces{Public: "secretmanager_v1", Internal: "secretmanager_v1_internal", Mocks: "secretmanager_v1_mocks", OptionsGroup: "google-cloud-secretmanager-options"},
+				ServiceEndpointEnvVar:         "CUSTOM_ENDPOINT",
+				ServiceAuthorityEnvVar:        "CUSTOM_AUTHORITY",
+				HasLocationEndpointParam:      true,
+				IsLocationOptionallyDependent: true,
+				HasLocationCompatOrOptional:   true,
+				ClientHeaderGuard:             "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_DEPRECATED_CLIENT_H",
+			},
 		},
 		{
 			name:    "marks omitted service by full name",
@@ -97,15 +94,16 @@ func TestAnnotateService(t *testing.T) {
 			setupCodec: func(c *codec) {
 				c.OmittedServices = map[string]bool{"google.cloud.test.v1.DeprecatedService": true}
 			},
-			wantName:           "DeprecatedService",
-			wantOriginalName:   "DeprecatedService",
-			wantFilePrefix:     "deprecated",
-			wantOmitted:        true,
-			wantEndpointEnvVar: "GOOGLE_CLOUD_CPP_DEPRECATED_SERVICE_ENDPOINT",
-			wantAuthorityVar:   "GOOGLE_CLOUD_CPP_DEPRECATED_SERVICE_AUTHORITY",
-			wantPublicNS:       "secretmanager_v1",
-			wantOptionsGroup:   "google-cloud-secretmanager-options",
-			wantClientGuard:    "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_DEPRECATED_CLIENT_H",
+			want: &serviceAnnotations{
+				Name:                   "DeprecatedService",
+				OriginalName:           "DeprecatedService",
+				FilePrefix:             "deprecated",
+				Omitted:                true,
+				Namespaces:             cppNamespaces{Public: "secretmanager_v1", Internal: "secretmanager_v1_internal", Mocks: "secretmanager_v1_mocks", OptionsGroup: "google-cloud-secretmanager-options"},
+				ServiceEndpointEnvVar:  "GOOGLE_CLOUD_CPP_DEPRECATED_SERVICE_ENDPOINT",
+				ServiceAuthorityEnvVar: "GOOGLE_CLOUD_CPP_DEPRECATED_SERVICE_AUTHORITY",
+				ClientHeaderGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_DEPRECATED_CLIENT_H",
+			},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -121,38 +119,29 @@ func TestAnnotateService(t *testing.T) {
 			if !ok {
 				t.Fatalf("expected *serviceAnnotations, got %T", test.service.Codec())
 			}
-			if diff := cmp.Diff(test.wantName, got.Name); diff != "" {
-				t.Errorf("Name mismatch (-want +got):\n%s", diff)
+			opts := []cmp.Option{
+				cmpopts.IgnoreTypes(serviceIncludes{}),
+				cmpopts.IgnoreFields(serviceAnnotations{},
+					"Model", "License", "SourcesLicense", "ClassComments",
+					"RetryPolicyName", "LimitedTimeRetryPolicyName", "LimitedErrorCountRetryPolicyName",
+					"RetryTraitsName", "IdempotencyClassName", "ConnectionClassName", "ClientClassName",
+					"MockConnectionClassName", "TracingConnectionClassName", "StubClassName",
+					"AuthClassName", "LoggingClassName", "MetadataClassName", "TracingStubClassName",
+					"RoundRobinClassName", "RestConnectionImplClassName", "RestStubClassName",
+					"RestLoggingClassName", "RestMetadataClassName", "MergeOptionsFn",
+					"GrpcServiceName", "GrpcStubFQN", "GenerateGrpcTransport", "HasRetryableStatusCodes",
+					"ConnectionHeaderGuard", "IdempotencyPolicyHeaderGuard", "MockConnectionHeaderGuard",
+					"OptionDefaultsHeaderGuard", "OptionsHeaderGuard", "RetryTraitsHeaderGuard",
+					"TracingConnectionHeaderGuard", "ConnectionImplHeaderGuard", "StubFactoryHeaderGuard",
+					"AuthDecoratorHeaderGuard", "LoggingDecoratorHeaderGuard", "MetadataDecoratorHeaderGuard",
+					"StubHeaderGuard", "TracingStubHeaderGuard", "RoundRobinDecoratorHeaderGuard",
+					"RestConnectionHeaderGuard", "RestConnectionImplHeaderGuard",
+					"RestLoggingDecoratorHeaderGuard", "RestMetadataDecoratorHeaderGuard",
+					"RestStubFactoryHeaderGuard", "RestStubHeaderGuard",
+				),
 			}
-			if diff := cmp.Diff(test.wantOriginalName, got.OriginalName); diff != "" {
-				t.Errorf("OriginalName mismatch (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(test.wantFilePrefix, got.FilePrefix); diff != "" {
-				t.Errorf("FilePrefix mismatch (-want +got):\n%s", diff)
-			}
-			if got.Omitted != test.wantOmitted {
-				t.Errorf("Omitted = %v, want %v", got.Omitted, test.wantOmitted)
-			}
-			if diff := cmp.Diff(test.wantEndpointEnvVar, got.ServiceEndpointEnvVar); diff != "" {
-				t.Errorf("ServiceEndpointEnvVar mismatch (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(test.wantAuthorityVar, got.ServiceAuthorityEnvVar); diff != "" {
-				t.Errorf("ServiceAuthorityEnvVar mismatch (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(test.wantPublicNS, got.Namespaces.Public); diff != "" {
-				t.Errorf("Namespaces.Public mismatch (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(test.wantOptionsGroup, got.Namespaces.OptionsGroup); diff != "" {
-				t.Errorf("Namespaces.OptionsGroup mismatch (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(test.wantClientGuard, got.ClientHeaderGuard); diff != "" {
-				t.Errorf("ClientHeaderGuard mismatch (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(test.wantRetryCodes, got.RetryableStatusCodes); diff != "" {
-				t.Errorf("RetryableStatusCodes mismatch (-want +got):\n%s", diff)
-			}
-			if got.HasLocationEndpointParam != test.wantHasLocation {
-				t.Errorf("HasLocationEndpointParam = %v, want %v", got.HasLocationEndpointParam, test.wantHasLocation)
+			if diff := cmp.Diff(test.want, got, opts...); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -163,9 +152,9 @@ func TestAnnotateService_Error(t *testing.T) {
 	model := api.NewTestAPI(nil, nil, []*api.Service{svc})
 	c := newTestCodec()
 	c.ServiceEndpointEnvVar = "INVALID_ENV_VAR"
-	err := c.annotateModel(model)
-	if !errors.Is(err, ErrInvalidEndpointEnvVar) {
-		t.Errorf("annotateModel() error = %v, want %v", err, ErrInvalidEndpointEnvVar)
+	gotErr := c.annotateModel(model)
+	if !errors.Is(gotErr, ErrInvalidEndpointEnvVar) {
+		t.Errorf("annotateModel() error = %v, wantErr %v", gotErr, ErrInvalidEndpointEnvVar)
 	}
 }
 

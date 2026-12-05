@@ -30,32 +30,32 @@ void SetClientEndpoint(std::vector<std::string> const& argv) {
     throw google::cloud::testing_util::Usage{"set-client-endpoint"};
   }
   //! [set-client-endpoint]
-{{- if .Codec.IsLocationOptionallyDependent }}
+  {{- if .Codec.IsLocationOptionallyDependent }}
   // This service supports specifying a regional or locational endpoint prefix
-{{- if .Codec.GenerateGrpcTransport }}
+  {{- if .Codec.GenerateGrpcTransport }}
   // when creating the {{ .Codec.ConnectionClassName }}.
-{{- else }}
+  {{- else }}
   // when creating the {{ .Codec.ConnectionClassName }}Rest.
-{{- end }}
+  {{- end }}
   // For example, to connect to "europe-central2-{{ .Codec.ServiceEndpoint }}":
   auto client = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}
-{{- if .Codec.GenerateGrpcTransport }}
+      {{- if .Codec.GenerateGrpcTransport }}
       google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}"europe-central2"));
-{{- else }}
+      {{- else }}
       google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}Rest({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}"europe-central2"));
-{{- end }}
-{{- "\n" }}
-{{- end }}
+      {{- end }}
+  {{- "\n" }}
+  {{- end }}
   // This configuration is common with Private Google Access:
   //     https://cloud.google.com/vpc/docs/private-google-access
   auto options = google::cloud::Options{}.set<google::cloud::EndpointOption>(
       "private.googleapis.com");
   auto vpc_client = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}
-{{- if .Codec.GenerateGrpcTransport }}
+      {{- if .Codec.GenerateGrpcTransport }}
       google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}{{ if .Codec.IsLocationDependent }}"unused", {{ end }}options));
-{{- else }}
+      {{- else }}
       google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}Rest({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}{{ if .Codec.IsLocationDependent }}"unused", {{ end }}options));
-{{- end }}
+      {{- end }}
   //! [set-client-endpoint]
 }
 
@@ -74,11 +74,11 @@ void SetClientUniverseDomain(std::vector<std::string> const& argv) {
 
   if (!ud_options.ok()) throw std::move(ud_options).status();
   auto ud_client = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}(
-{{- if .Codec.GenerateGrpcTransport }}
+      {{- if .Codec.GenerateGrpcTransport }}
       google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}{{ if .Codec.IsLocationDependent }}"unused", {{ end }}*ud_options));
-{{- else }}
+      {{- else }}
       google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}Rest({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}{{ if .Codec.IsLocationDependent }}"unused", {{ end }}*ud_options));
-{{- end }}
+      {{- end }}
   //! [set-client-universe-domain]
 }
 
@@ -109,12 +109,12 @@ void SetRetryPolicy(std::vector<std::string> const& argv) {
           /*initial_delay=*/std::chrono::milliseconds(200),
           /*maximum_delay=*/std::chrono::seconds(45),
           /*scaling=*/2.0).clone());
-{{- if .Codec.GenerateGrpcTransport }}
+  {{- if .Codec.GenerateGrpcTransport }}
   auto connection = google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{}, {{ end }}{{ if .Codec.IsLocationDependent }}"location-unused-in-this-example", {{ end }}options);
-{{- else }}
+  {{- else }}
   auto connection = google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}Rest({{ if .Codec.IsExperimental }}ExperimentalTag{}, {{ end }}{{ if .Codec.IsLocationDependent }}"location-unused-in-this-example", {{ end }}options);
-{{- end }}
-{{- if .Codec.IsExperimental }}
+  {{- end }}
+  {{- if .Codec.IsExperimental }}
 
   // c1 and c2 share the same retry policies
   auto c1 = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}(
@@ -128,7 +128,7 @@ void SetRetryPolicy(std::vector<std::string> const& argv) {
     ExperimentalTag{}, connection,
     google::cloud::Options{}.set<google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option>(
       google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.LimitedTimeRetryPolicyName }}(std::chrono::minutes(5)).clone()));
-{{- else }}
+  {{- else }}
 
   // c1 and c2 share the same retry policies
   auto c1 = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}(connection);
@@ -139,7 +139,7 @@ void SetRetryPolicy(std::vector<std::string> const& argv) {
   auto c3 = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}(
     connection, google::cloud::Options{}.set<google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option>(
       google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.LimitedTimeRetryPolicyName }}(std::chrono::minutes(5)).clone()));
-{{- end }}
+  {{- end }}
 
   // You can also override the policies in a single call:
   // c3.SomeRpc(..., google::cloud::Options{}
@@ -174,25 +174,25 @@ void SetPollingPolicy(std::vector<std::string> const& argv) {
                 /*maximum_delay=*/std::chrono::minutes(2),
                 /*scaling=*/4.0).clone())
             .clone());
-{{- "\n" }}
-{{- if .Codec.GenerateGrpcTransport }}
+  {{- "\n" }}
+  {{- if .Codec.GenerateGrpcTransport }}
   auto connection = google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{}, {{ end }}{{ if .Codec.IsLocationDependent }}"location-unused-in-this-example", {{ end }}options);
-{{- else }}
+  {{- else }}
   auto connection = google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}Rest({{ if .Codec.IsExperimental }}ExperimentalTag{}, {{ end }}{{ if .Codec.IsLocationDependent }}"location-unused-in-this-example", {{ end }}options);
-{{- end }}
-{{- if .Codec.IsExperimental }}
+  {{- end }}
+  {{- if .Codec.IsExperimental }}
 
   // c1 and c2 share the same polling policies.
   auto c1 = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}(
     ExperimentalTag{}, connection);
   auto c2 = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}(
     ExperimentalTag{}, connection);
-{{- else }}
+  {{- else }}
 
   // c1 and c2 share the same polling policies.
   auto c1 = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}(connection);
   auto c2 = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}(connection);
-{{- end }}
+  {{- end }}
   //! [set-polling-policy]
 }
 {{- end }}
@@ -210,11 +210,11 @@ void WithServiceAccount(std::vector<std::string> const& argv) {
         google::cloud::Options{}.set<google::cloud::UnifiedCredentialsOption>(
             google::cloud::MakeServiceAccountCredentials(contents));
     return google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}
-{{- if .Codec.GenerateGrpcTransport }}
+      {{- if .Codec.GenerateGrpcTransport }}
       google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}{{ if .Codec.IsLocationDependent }}"us-west1" /* regional service region */, {{ end }}options));
-{{- else }}
+      {{- else }}
       google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}Rest({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}{{ if .Codec.IsLocationDependent }}"us-west1" /* regional service region */, {{ end }}options));
-{{- end }}
+      {{- end }}
   }
   //! [with-service-account]
   (argv.at(0));
@@ -235,11 +235,11 @@ void AutoRun(std::vector<std::string> const& argv) {
 
   std::cout << "\nRunning SetRetryPolicy() example" << std::endl;
   SetRetryPolicy({});
-{{- if .Codec.HasLongrunningMethod }}
+  {{- if .Codec.HasLongrunningMethod }}
 
   std::cout << "\nRunning SetPollingPolicy() example" << std::endl;
   SetPollingPolicy({});
-{{- end }}
+  {{- end }}
 
   std::cout << "\nRunning WithServiceAccount() example" << std::endl;
   WithServiceAccount({keyfile});
@@ -254,9 +254,9 @@ int main(int argc, char* argv[]) {  // NOLINT(bugprone-exception-escape)
   google::cloud::testing_util::Example example({
       {"set-client-endpoint", SetClientEndpoint},
       {"set-retry-policy", SetRetryPolicy},
-{{- if .Codec.HasLongrunningMethod }}
+      {{- if .Codec.HasLongrunningMethod }}
       {"set-polling-policy", SetPollingPolicy},
-{{- end }}
+      {{- end }}
       {"with-service-account", WithServiceAccount},
       {"set-client-universe-domain", SetClientUniverseDomain},
       {"auto", AutoRun},

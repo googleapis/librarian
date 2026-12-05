@@ -132,8 +132,6 @@ func TestBuildNamespaces(t *testing.T) {
 				Public:       "test",
 				Internal:     "test_internal",
 				Mocks:        "test_mocks",
-				Library:      "test",
-				Subdirectory: "",
 				OptionsGroup: "google-cloud-test-options",
 			},
 		},
@@ -144,8 +142,6 @@ func TestBuildNamespaces(t *testing.T) {
 				Public:       "test",
 				Internal:     "test_internal",
 				Mocks:        "test_mocks",
-				Library:      "test",
-				Subdirectory: "",
 				OptionsGroup: "google-cloud-test-options",
 			},
 		},
@@ -156,8 +152,6 @@ func TestBuildNamespaces(t *testing.T) {
 				Public:       "test_v1",
 				Internal:     "test_v1_internal",
 				Mocks:        "test_v1_mocks",
-				Library:      "test",
-				Subdirectory: "v1/",
 				OptionsGroup: "google-cloud-test-options",
 			},
 		},
@@ -168,8 +162,6 @@ func TestBuildNamespaces(t *testing.T) {
 				Public:       "test_foo_v1",
 				Internal:     "test_foo_v1_internal",
 				Mocks:        "test_foo_v1_mocks",
-				Library:      "test",
-				Subdirectory: "foo/v1/",
 				OptionsGroup: "google-cloud-test-options",
 			},
 		},
@@ -180,8 +172,6 @@ func TestBuildNamespaces(t *testing.T) {
 				Public:       "golden",
 				Internal:     "golden_internal",
 				Mocks:        "golden_mocks",
-				Library:      "golden",
-				Subdirectory: "",
 				OptionsGroup: "blah-golden-options",
 			},
 		},
@@ -192,8 +182,6 @@ func TestBuildNamespaces(t *testing.T) {
 				Public:       "golden_v1",
 				Internal:     "golden_v1_internal",
 				Mocks:        "golden_v1_mocks",
-				Library:      "golden",
-				Subdirectory: "v1/",
 				OptionsGroup: "generator-integration_tests-golden-options",
 			},
 		},
@@ -204,8 +192,6 @@ func TestBuildNamespaces(t *testing.T) {
 				Public:       "service",
 				Internal:     "service_internal",
 				Mocks:        "service_mocks",
-				Library:      "service",
-				Subdirectory: "",
 				OptionsGroup: "foo-bar-service-options",
 			},
 		},
@@ -371,34 +357,31 @@ func TestCppSignatureParamType(t *testing.T) {
 	}
 }
 
-func TestEscapeCppKeywordAndFieldAccessorName(t *testing.T) {
+func TestFieldAccessorName(t *testing.T) {
 	for _, test := range []struct {
-		name         string
-		input        string
-		wantEscaped  string
-		wantAccessor string
+		name  string
+		input string
+		want  string
 	}{
-		{name: "regular name", input: "parent", wantEscaped: "parent", wantAccessor: "parent"},
-		{name: "c++ keyword namespace", input: "namespace", wantEscaped: "namespace_", wantAccessor: "namespace_"},
-		{name: "c++ keyword case", input: "case", wantEscaped: "case_", wantAccessor: "case_"},
-		{name: "c++ keyword operator", input: "operator", wantEscaped: "operator_", wantAccessor: "operator_"},
-		{name: "c++ keyword template", input: "template", wantEscaped: "template_", wantAccessor: "template_"},
-		{name: "c++20 keyword requires", input: "requires", wantEscaped: "requires_", wantAccessor: "requires_"},
-		{name: "c++20 keyword concept", input: "concept", wantEscaped: "concept_", wantAccessor: "concept_"},
-		{name: "macro NULL", input: "NULL", wantEscaped: "NULL_", wantAccessor: "null"},
-		{name: "uppercase keyword lowered", input: "Switch", wantEscaped: "Switch", wantAccessor: "switch_"},
-		{name: "camelCase field lowered", input: "displayName", wantEscaped: "displayName", wantAccessor: "displayname"},
-		{name: "protobuf nullary collision descriptor", input: "descriptor", wantEscaped: "descriptor", wantAccessor: "descriptor_"},
-		{name: "protobuf nullary collision default_instance", input: "default_instance", wantEscaped: "default_instance", wantAccessor: "default_instance_"},
-		{name: "protobuf nullary collision unknown_fields", input: "unknown_fields", wantEscaped: "unknown_fields", wantAccessor: "unknown_fields_"},
-		{name: "protobuf nullary collision mutable_unknown_fields", input: "mutable_unknown_fields", wantEscaped: "mutable_unknown_fields", wantAccessor: "mutable_unknown_fields_"},
+		{name: "regular name", input: "parent", want: "parent"},
+		{name: "c++ keyword namespace", input: "namespace", want: "namespace_"},
+		{name: "c++ keyword case", input: "case", want: "case_"},
+		{name: "c++ keyword operator", input: "operator", want: "operator_"},
+		{name: "c++ keyword template", input: "template", want: "template_"},
+		{name: "c++20 keyword requires", input: "requires", want: "requires_"},
+		{name: "c++20 keyword concept", input: "concept", want: "concept_"},
+		{name: "macro NULL lowered", input: "NULL", want: "null"},
+		{name: "uppercase keyword lowered", input: "Switch", want: "switch_"},
+		{name: "camelCase field lowered", input: "displayName", want: "displayname"},
+		{name: "protobuf nullary collision descriptor", input: "descriptor", want: "descriptor_"},
+		{name: "protobuf nullary collision default_instance", input: "default_instance", want: "default_instance_"},
+		{name: "protobuf nullary collision unknown_fields", input: "unknown_fields", want: "unknown_fields_"},
+		{name: "protobuf nullary collision mutable_unknown_fields", input: "mutable_unknown_fields", want: "mutable_unknown_fields_"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if diff := cmp.Diff(test.wantEscaped, escapeCppKeyword(test.input)); diff != "" {
-				t.Errorf("escapeCppKeyword mismatch (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(test.wantAccessor, fieldAccessorName(test.input)); diff != "" {
-				t.Errorf("fieldAccessorName mismatch (-want +got):\n%s", diff)
+			got := fieldAccessorName(test.input)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -479,11 +462,17 @@ func TestIsOmittedRPCAndSignature(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if diff := cmp.Diff(test.wantRPC, isOmittedRPC(omitted, test.serviceName, test.methodName)); diff != "" {
-				t.Errorf("isOmittedRPC mismatch (-want +got):\n%s", diff)
+			type omitResult struct {
+				RPC bool
+				Sig bool
 			}
-			if diff := cmp.Diff(test.wantSig, isOmittedMethodSignature(omitted, test.serviceName, test.methodName, test.paramTypes)); diff != "" {
-				t.Errorf("isOmittedMethodSignature mismatch (-want +got):\n%s", diff)
+			want := omitResult{RPC: test.wantRPC, Sig: test.wantSig}
+			got := omitResult{
+				RPC: isOmittedRPC(omitted, test.serviceName, test.methodName),
+				Sig: isOmittedMethodSignature(omitted, test.serviceName, test.methodName, test.paramTypes),
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

@@ -13,7 +13,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */}}
-{{- if .Method.HasExplicitRouting }}
+  {{- if .Method.HasExplicitRouting }}
   std::vector<std::string> params;
   params.reserve({{ .Method.ExplicitRoutingCount }});
   {{- range .Method.ExplicitRouting }}
@@ -44,7 +44,7 @@ limitations under the License.
   {{- end }}
 
   SetMetadata({{ if .ContextIsPtr }}*{{ end }}rest_context, {{ if .OptionsIsPtr }}*{{ end }}options, params);
-{{ "\n" }}
-{{- else }}
+  {{- "\n" }}
+  {{- else }}
   SetMetadata({{ if .ContextIsPtr }}*{{ end }}rest_context, {{ if .OptionsIsPtr }}*{{ end }}options);
-{{- end }}
+  {{- end }}

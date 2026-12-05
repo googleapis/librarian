@@ -37,16 +37,6 @@ type licenseAnnotations struct {
 	ProtoFileName string
 }
 
-type includeSet struct {
-	Local  []string
-	System []string
-}
-
-type includeEntry struct {
-	Path     string
-	IsSystem bool
-}
-
 type iamConcurrencyAnnotation struct {
 	GetMethodName     string
 	SetMethodName     string
@@ -116,36 +106,12 @@ type serviceAnnotations struct {
 	RestStubClassName                string
 	RestLoggingClassName             string
 	RestMetadataClassName            string
-	ClientHeaderPath                 string
-	ConnectionHeaderPath             string
-	RestConnectionHeaderPath         string
-	ConnectionImplHeaderPath         string
-	RestConnectionImplHeaderPath     string
-	TracingConnectionHeaderPath      string
-	IdempotencyPolicyHeaderPath      string
-	OptionDefaultsHeaderPath         string
-	OptionsHeaderPath                string
-	RetryTraitsHeaderPath            string
-	StubHeaderPath                   string
-	StubFactoryHeaderPath            string
-	AuthHeaderPath                   string
-	LoggingHeaderPath                string
-	MetadataHeaderPath               string
-	TracingStubHeaderPath            string
-	RoundRobinHeaderPath             string
-	RestStubHeaderPath               string
-	RestStubFactoryHeaderPath        string
-	RestLoggingHeaderPath            string
-	RestMetadataHeaderPath           string
-	ProtoHeaderPath                  string
-	ProtoGrpcHeaderPath              string
 	MergeOptionsFn                   string
 	PreserveProtoFieldNamesInJSON    bool
 	LongrunningService               *longrunningServiceAnnotation
 	ClassComments                    classComments
 	HasClassCommentReferences        bool
 	IAMConcurrency                   *iamConcurrencyAnnotation
-	HasIAMConcurrency                bool
 	HasBespokeMethods                bool
 	GrpcServiceName                  string
 	GrpcStubFQN                      string
@@ -169,64 +135,13 @@ type serviceAnnotations struct {
 	RetryableStatusCodes             []string
 	HasLongrunningMethod             bool
 	HasGRPCLongrunningMethod         bool
-	HasPaginatedMethod               bool
 	HasRequestID                     bool
-	HasAsyncMethod                   bool
-	HasStreamingReadMethod           bool
-	HasStreamingWriteMethod          bool
-	HasBidirStreamingMethod          bool
 	HasStreamingMethod               bool
-	HasAsyncStreamingReadMethod      bool
-	HasAsyncStreamingWriteMethod     bool
-	HasExplicitRoutingMethod         bool
 	NonLROMixinStubs                 []mixinStubInfo
 	Methods                          []*api.Method
-	MixinMethods                     []*api.Method
 	AsyncMethods                     []*api.Method
 	BespokeMethods                   []bespokeMethodAnnotation
-	ClientHeaderIncludes             includeSet
-	ClientCcIncludes                 []includeEntry
-	SamplesIncludes                  includeSet
-	SourcesIncludes                  []string
-	OptionsIncludes                  includeSet
-	OptionDefaultsHeaderIncludes     includeSet
-	OptionDefaultsCcIncludes         includeSet
-	RetryTraitsIncludes              includeSet
-	IdempotencyPolicyHeaderIncludes  includeSet
-	IdempotencyPolicyCcIncludes      includeSet
-	ConnectionHeaderIncludes         includeSet
-	ConnectionCcIncludes             includeSet
-	ConnectionImplHeaderIncludes     includeSet
-	ConnectionImplCcIncludes         includeSet
-	TracingConnectionHeaderIncludes  includeSet
-	TracingConnectionCcIncludes      includeSet
-	MockConnectionHeaderIncludes     includeSet
-	StubHeaderIncludes               includeSet
-	StubCcIncludes                   includeSet
-	StubFactoryHeaderIncludes        includeSet
-	StubFactoryCcIncludes            includeSet
-	AuthHeaderIncludes               includeSet
-	AuthCcIncludes                   includeSet
-	LoggingHeaderIncludes            includeSet
-	LoggingCcIncludes                includeSet
-	MetadataHeaderIncludes           includeSet
-	MetadataCcIncludes               includeSet
-	TracingStubHeaderIncludes        includeSet
-	TracingStubCcIncludes            includeSet
-	RoundRobinHeaderIncludes         includeSet
-	RoundRobinCcIncludes             includeSet
-	RestConnectionHeaderIncludes     includeSet
-	RestConnectionCcIncludes         includeSet
-	RestConnectionImplHeaderIncludes includeSet
-	RestConnectionImplCcIncludes     includeSet
-	RestLoggingHeaderIncludes        includeSet
-	RestLoggingCcIncludes            includeSet
-	RestMetadataHeaderIncludes       includeSet
-	RestMetadataCcIncludes           includeSet
-	RestStubFactoryHeaderIncludes    includeSet
-	RestStubFactoryCcIncludes        includeSet
-	RestStubHeaderIncludes           includeSet
-	RestStubCcIncludes               includeSet
+	serviceIncludes
 	ClientHeaderGuard                string
 	ConnectionHeaderGuard            string
 	IdempotencyPolicyHeaderGuard     string
@@ -306,37 +221,6 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		}
 	}
 
-	fullPath := func(relPath string) string {
-		return path.Join(c.ProductPath, relPath)
-	}
-	guard := func(relPath string) string {
-		return formatHeaderIncludeGuard(fullPath(relPath))
-	}
-
-	clientHeaderPath := fullPath(prefix + "_client.h")
-	connectionHeaderPath := fullPath(prefix + "_connection.h")
-	restConnectionHeaderPath := fullPath(prefix + "_rest_connection.h")
-	connectionImplHeaderPath := fullPath(path.Join("internal", prefix+"_connection_impl.h"))
-	restConnectionImplHeaderPath := fullPath(path.Join("internal", prefix+"_rest_connection_impl.h"))
-	tracingConnectionHeaderPath := fullPath(path.Join("internal", prefix+"_tracing_connection.h"))
-	idempotencyHeaderPath := fullPath(prefix + "_connection_idempotency_policy.h")
-	optionDefaultsHeaderPath := fullPath(path.Join("internal", prefix+"_option_defaults.h"))
-	optionsHeaderPath := fullPath(prefix + "_options.h")
-	retryTraitsHeaderPath := fullPath(path.Join("internal", prefix+"_retry_traits.h"))
-	stubHeaderPath := fullPath(path.Join("internal", prefix+"_stub.h"))
-	stubFactoryHeaderPath := fullPath(path.Join("internal", prefix+"_stub_factory.h"))
-	authHeaderPath := fullPath(path.Join("internal", prefix+"_auth_decorator.h"))
-	loggingHeaderPath := fullPath(path.Join("internal", prefix+"_logging_decorator.h"))
-	metadataHeaderPath := fullPath(path.Join("internal", prefix+"_metadata_decorator.h"))
-	tracingStubHeaderPath := fullPath(path.Join("internal", prefix+"_tracing_stub.h"))
-	roundRobinHeaderPath := fullPath(path.Join("internal", prefix+"_round_robin_decorator.h"))
-	restStubHeaderPath := fullPath(path.Join("internal", prefix+"_rest_stub.h"))
-	restStubFactoryHeaderPath := fullPath(path.Join("internal", prefix+"_rest_stub_factory.h"))
-	restLoggingHeaderPath := fullPath(path.Join("internal", prefix+"_rest_logging_decorator.h"))
-	restMetadataHeaderPath := fullPath(path.Join("internal", prefix+"_rest_metadata_decorator.h"))
-	protoHeaderPath := protoFileToHeaderPath(protoFile, false)
-	protoGrpcHeaderPath := protoFileToHeaderPath(protoFile, true)
-
 	lroSvcInfo, err := analyzeLongrunningService(methods)
 	if err != nil {
 		return err
@@ -345,107 +229,6 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	lroIncludeHeader := ""
 	if lroSvcAnn != nil {
 		lroIncludeHeader = lroSvcAnn.IncludeHeader
-	}
-
-	optionDefaultsHeaderSys := []string(nil)
-	if hasLocationParam {
-		optionDefaultsHeaderSys = []string{"string"}
-	}
-
-	optionDefaultsCcGroups := [][]string{{
-		connectionHeaderPath,
-		optionsHeaderPath,
-		"google/cloud/internal/populate_common_options.h",
-		"google/cloud/internal/populate_grpc_options.h",
-	}}
-	if hasLocationParam {
-		optionDefaultsCcGroups = append(optionDefaultsCcGroups, []string{"absl/strings/str_cat.h"})
-	}
-	if c.DisableOpenTelemetryTracing {
-		optionDefaultsCcGroups = append(optionDefaultsCcGroups, []string{"google/cloud/opentelemetry_options.h"})
-	}
-
-	pbIncludeByTransport := protoHeaderPath
-	if c.GenerateGrpcTransport {
-		pbIncludeByTransport = protoGrpcHeaderPath
-	}
-	idempotencyProtoHeaders := append(mixinHeaderPaths(mixinMethods, c.GenerateGrpcTransport), pbIncludeByTransport)
-
-	additionalPbHeaders := make([]string, 0, len(c.AdditionalProtoFiles))
-	for _, f := range c.AdditionalProtoFiles {
-		if hdr := protoFileToHeaderPath(f, false); hdr != "" {
-			additionalPbHeaders = append(additionalPbHeaders, hdr)
-		}
-	}
-	mixinGrpcHeaders := mixinHeaderPaths(mixinMethods, true)
-	stubProtoGroup := []string{protoGrpcHeaderPath}
-	if hasLongrunning && !slices.Contains(mixinGrpcHeaders, "google/longrunning/operations.grpc.pb.h") {
-		stubProtoGroup = append(stubProtoGroup, "google/longrunning/operations.grpc.pb.h")
-	}
-	var stubOpCtxGroup []string
-	if c.ExperimentalOperationContext {
-		stubOpCtxGroup = []string{fullPath("internal/operation_context.h")}
-	}
-	stubHeaderLocal := sortedHeaderIncludes(
-		[]string{
-			ifStr(hasBidirStreaming, "google/cloud/async_streaming_read_write_rpc.h"),
-			ifStr(hasAsync || hasBidirStreaming, "google/cloud/completion_queue.h"),
-			ifStr(hasAsync, "google/cloud/future.h"),
-			ifStr(hasAsyncStreamingRead, "google/cloud/internal/async_streaming_read_rpc.h"),
-			ifStr(hasAsyncStreamingWrite, "google/cloud/internal/async_streaming_write_rpc.h"),
-			ifStr(hasStreamingRead, "google/cloud/internal/streaming_read_rpc.h"),
-			ifStr(hasStreamingWrite, "google/cloud/internal/streaming_write_rpc.h"),
-			"google/cloud/options.h",
-			"google/cloud/status_or.h",
-			"google/cloud/version.h",
-		},
-		additionalPbHeaders,
-		mixinGrpcHeaders,
-		stubProtoGroup,
-		stubOpCtxGroup,
-	)
-
-	stubCcLocal := sortedCcIncludes(stubHeaderPath, []string{
-		ifStr(hasBidirStreaming, "google/cloud/internal/async_read_write_stream_impl.h"),
-		ifStr(hasAsyncStreamingRead, "google/cloud/internal/async_streaming_read_rpc_impl.h"),
-		ifStr(hasAsyncStreamingWrite, "google/cloud/internal/async_streaming_write_rpc_impl.h"),
-		ifStr(hasStreamingWrite, "google/cloud/internal/streaming_write_rpc_impl.h"),
-		"google/cloud/grpc_error_delegate.h",
-		"google/cloud/status_or.h",
-	})
-	stubCcLocal = append(stubCcLocal, sortedCcIncludes(protoGrpcHeaderPath, []string{
-		ifStr(hasLongrunning, "google/longrunning/operations.grpc.pb.h"),
-	})...)
-
-	stubFactoryProtoHeaders := mixinHeaderPathsLIFO(mixinMethods, true)
-	stubFactoryProtoHeaders = append(stubFactoryProtoHeaders, protoGrpcHeaderPath)
-	stubFactoryCcLocal := sortedCcIncludes(stubFactoryHeaderPath, []string{
-		authHeaderPath,
-		loggingHeaderPath,
-		metadataHeaderPath,
-		stubHeaderPath,
-		tracingStubHeaderPath,
-		"google/cloud/common_options.h",
-		"google/cloud/grpc_options.h",
-		"google/cloud/internal/algorithm.h",
-		"google/cloud/internal/opentelemetry.h",
-		"google/cloud/options.h",
-		"google/cloud/log.h",
-	})
-	if len(stubFactoryProtoHeaders) > 0 {
-		stubFactoryCcLocal = append(stubFactoryCcLocal, sortedCcIncludes(stubFactoryProtoHeaders[0], stubFactoryProtoHeaders[1:])...)
-	}
-
-	lroGrpcHeaderGroup := []string{ifStr(hasLongrunning, "google/longrunning/operations.grpc.pb.h")}
-	connectionHeaderSys := []string{"memory"}
-	if c.GenerateGrpcTransport && hasLocationParam {
-		connectionHeaderSys = []string{"memory", "string"}
-	}
-	tracingStubHeaderSys := []string{"memory"}
-	tracingStubCcSys := []string{"memory", "utility"}
-	if c.ExperimentalOperationContext {
-		tracingStubHeaderSys = []string{"functional", "memory"}
-		tracingStubCcSys = []string{"functional", "memory", "utility"}
 	}
 
 	iamInfo := detectIAMOptimisticConcurrency(methods)
@@ -472,81 +255,34 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		c.ClassCommentSubstitutions,
 		model,
 	)
-
-	clientConnHeader := restConnectionHeaderPath
-	if c.GenerateGrpcTransport {
-		clientConnHeader = connectionHeaderPath
-	}
-	clientHeaderIncludes := includeSet{
-		Local: sortedHeaderIncludes(
-			[]string{
-				clientConnHeader,
-				ifStr(hasLongrunning, "google/cloud/no_await_tag.h"),
-				ifStr(c.Experimental, "google/cloud/experimental_tag.h"),
-				"google/cloud/future.h",
-				"google/cloud/options.h",
-				"google/cloud/polling_policy.h",
-				ifStr(hasIAM, "google/cloud/internal/make_status.h"),
-				"google/cloud/status_or.h",
-				"google/cloud/version.h",
-			},
-			[]string{ifStr(hasIAM, "google/cloud/iam_updater.h")},
-			methodSignatureWKTIncludes(methods),
-			[]string{ifStr(hasGRPCLongrunning, "google/longrunning/operations.grpc.pb.h")},
-		),
-		System: sortedHeaderIncludes([]string{
-			ifStr(hasMessageWithMapField(methods), "map"),
-			"memory",
-			"string",
-		}),
-	}
-	samplesIncludes := includeSet{
-		Local: sortedHeaderIncludes([]string{
-			clientHeaderPath,
-			optionsHeaderPath,
-			idempotencyHeaderPath,
-			"google/cloud/common_options.h",
-			"google/cloud/credentials.h",
-			"google/cloud/universe_domain.h",
-			ifStr(hasLongrunning, "google/cloud/polling_policy.h"),
-			"google/cloud/internal/getenv.h",
-			"google/cloud/testing_util/example_driver.h",
-			ifStr(c.Experimental, "google/cloud/experimental_tag.h"),
-		}),
-		System: []string{"fstream", "iostream", "string", "vector"},
-	}
-	sourcesIncludes := buildSourcesIncludes(c, fullPath, prefix)
 	bespokeMethods := buildBespokeMethods(effectiveName+"Connection", c.BespokeMethods)
 
-	restConnectionHeaderSys := []string{"memory"}
-	if hasLocationParam {
-		restConnectionHeaderSys = []string{"memory", "string"}
-	}
-	mixinPbHeaders := mixinHeaderPaths(mixinMethods, false)
-	restStubLROHeader := ""
-	if hasLongrunning && lroIncludeHeader != "" && !slices.Contains(mixinPbHeaders, lroIncludeHeader) {
-		restStubLROHeader = lroIncludeHeader
-	}
-	restConnImplCcLROExtract := ""
-	restConnImplCcLROOp := ""
-	restConnImplCcLROHelper := ""
-	if hasLongrunning {
-		restConnImplCcLROExtract = "google/cloud/internal/extract_long_running_result.h"
-		if hasGRPCLongrunning {
-			restConnImplCcLROOp = "google/cloud/internal/async_rest_long_running_operation.h"
-		} else {
-			restConnImplCcLROOp = "google/cloud/internal/async_rest_long_running_operation_custom.h"
-			restConnImplCcLROHelper = "google/cloud/internal/rest_lro_helpers.h"
-		}
-	}
-	restStubCcLocal := sortedCcIncludes(restStubHeaderPath, []string{
-		"google/cloud/common_options.h",
-		"google/cloud/internal/rest_stub_helpers.h",
-		"google/cloud/status_or.h",
+	includes := buildServiceIncludes(serviceIncludeInput{
+		codec:                  c,
+		prefix:                 prefix,
+		protoFile:              protoFile,
+		methods:                methods,
+		mixinMethods:           mixinMethods,
+		asyncMethods:           asyncMethods,
+		lroIncludeHeader:       lroIncludeHeader,
+		hasLocationParam:       hasLocationParam,
+		hasLongrunning:         hasLongrunning,
+		hasGRPCLongrunning:     hasGRPCLongrunning,
+		hasPaginated:           hasPaginated,
+		hasRequestID:           hasRequestID,
+		hasAsync:               hasAsync,
+		hasStreamingRead:       hasStreamingRead,
+		hasStreamingWrite:      hasStreamingWrite,
+		hasBidirStreaming:      hasBidirStreaming,
+		hasAsyncStreamingRead:  hasAsyncStreamingRead,
+		hasAsyncStreamingWrite: hasAsyncStreamingWrite,
+		hasExplicitRouting:     hasExplicitRouting,
+		hasIAM:                 hasIAM,
 	})
-	restStubCcLocal = append(restStubCcLocal, sortedCcIncludes(protoHeaderPath, []string{
-		ifStr(hasLongrunning, lroIncludeHeader),
-	})...)
+
+	guard := func(relPath string) string {
+		return formatHeaderIncludeGuard(path.Join(c.ProductPath, relPath))
+	}
 
 	sAnn := &serviceAnnotations{
 		Model:        mAnn,
@@ -586,36 +322,12 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		RestStubClassName:                effectiveName + "RestStub",
 		RestLoggingClassName:             effectiveName + "RestLogging",
 		RestMetadataClassName:            effectiveName + "RestMetadata",
-		ClientHeaderPath:                 clientHeaderPath,
-		ConnectionHeaderPath:             connectionHeaderPath,
-		RestConnectionHeaderPath:         restConnectionHeaderPath,
-		ConnectionImplHeaderPath:         connectionImplHeaderPath,
-		RestConnectionImplHeaderPath:     restConnectionImplHeaderPath,
-		TracingConnectionHeaderPath:      tracingConnectionHeaderPath,
-		IdempotencyPolicyHeaderPath:      idempotencyHeaderPath,
-		OptionDefaultsHeaderPath:         optionDefaultsHeaderPath,
-		OptionsHeaderPath:                optionsHeaderPath,
-		RetryTraitsHeaderPath:            retryTraitsHeaderPath,
-		StubHeaderPath:                   stubHeaderPath,
-		StubFactoryHeaderPath:            stubFactoryHeaderPath,
-		AuthHeaderPath:                   authHeaderPath,
-		LoggingHeaderPath:                loggingHeaderPath,
-		MetadataHeaderPath:               metadataHeaderPath,
-		TracingStubHeaderPath:            tracingStubHeaderPath,
-		RoundRobinHeaderPath:             roundRobinHeaderPath,
-		RestStubHeaderPath:               restStubHeaderPath,
-		RestStubFactoryHeaderPath:        restStubFactoryHeaderPath,
-		RestLoggingHeaderPath:            restLoggingHeaderPath,
-		RestMetadataHeaderPath:           restMetadataHeaderPath,
-		ProtoHeaderPath:                  protoHeaderPath,
-		ProtoGrpcHeaderPath:              protoGrpcHeaderPath,
 		MergeOptionsFn:                   mergeOptionsFn,
 		PreserveProtoFieldNamesInJSON:    c.PreserveProtoFieldNamesInJSON,
 		LongrunningService:               lroSvcAnn,
 		ClassComments:                    classComment,
 		HasClassCommentReferences:        len(classComment.References) > 0,
 		IAMConcurrency:                   iamAnn,
-		HasIAMConcurrency:                hasIAM,
 		HasBespokeMethods:                len(bespokeMethods) > 0,
 		GrpcServiceName:                  protoFullName(s.ID()),
 		GrpcStubFQN:                      protoNameToCppName(s.ID()),
@@ -639,427 +351,13 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		RetryableStatusCodes:             retryableStatusCodesForService(c.RetryableStatusCodes, effectiveName),
 		HasLongrunningMethod:             hasLongrunning,
 		HasGRPCLongrunningMethod:         hasGRPCLongrunning,
-		HasPaginatedMethod:               hasPaginated,
 		HasRequestID:                     hasRequestID,
-		HasAsyncMethod:                   hasAsync,
-		HasStreamingReadMethod:           hasStreamingRead,
-		HasStreamingWriteMethod:          hasStreamingWrite,
-		HasBidirStreamingMethod:          hasBidirStreaming,
 		HasStreamingMethod:               hasStreaming,
-		HasAsyncStreamingReadMethod:      hasAsyncStreamingRead,
-		HasAsyncStreamingWriteMethod:     hasAsyncStreamingWrite,
-		HasExplicitRoutingMethod:         hasExplicitRouting,
 		NonLROMixinStubs:                 nonLROMixinStubs,
 		Methods:                          methods,
-		MixinMethods:                     mixinMethods,
 		AsyncMethods:                     asyncMethods,
 		BespokeMethods:                   bespokeMethods,
-		ClientHeaderIncludes:             clientHeaderIncludes,
-		SamplesIncludes:                  samplesIncludes,
-		SourcesIncludes:                  sourcesIncludes,
-		OptionsIncludes: includeSet{
-			Local: sortedHeaderIncludes([]string{
-				connectionHeaderPath,
-				idempotencyHeaderPath,
-				"google/cloud/backoff_policy.h",
-				"google/cloud/options.h",
-				"google/cloud/version.h",
-			}),
-			System: []string{"memory"},
-		},
-		OptionDefaultsHeaderIncludes: includeSet{
-			Local:  sortedHeaderIncludes([]string{"google/cloud/options.h", "google/cloud/version.h"}),
-			System: optionDefaultsHeaderSys,
-		},
-		OptionDefaultsCcIncludes: includeSet{
-			Local:  sortedCcIncludes(optionDefaultsHeaderPath, optionDefaultsCcGroups...),
-			System: sortedHeaderIncludes([]string{"memory", "utility"}),
-		},
-		RetryTraitsIncludes: includeSet{
-			Local: sortedHeaderIncludes([]string{"google/cloud/status.h", "google/cloud/version.h"}),
-		},
-		IdempotencyPolicyHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes(
-				[]string{"google/cloud/idempotency.h", "google/cloud/version.h"},
-				idempotencyProtoHeaders,
-			),
-			System: []string{"memory"},
-		},
-		IdempotencyPolicyCcIncludes: includeSet{
-			Local:  sortedCcIncludes(idempotencyHeaderPath),
-			System: []string{"memory"},
-		},
-		ConnectionHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes(
-				[]string{
-					idempotencyHeaderPath,
-					retryTraitsHeaderPath,
-					ifStr(hasLongrunning, "google/cloud/no_await_tag.h"),
-					ifStr(c.Experimental, "google/cloud/experimental_tag.h"),
-					"google/cloud/backoff_policy.h",
-					ifStr(hasAsync, "google/cloud/future.h"),
-					"google/cloud/internal/retry_policy_impl.h",
-					"google/cloud/options.h",
-					ifStr(hasLongrunning, "google/cloud/polling_policy.h"),
-					"google/cloud/status_or.h",
-					ifStr(hasStreamingRead || hasPaginated, "google/cloud/stream_range.h"),
-					ifStr(hasBidirStreaming, "google/cloud/internal/async_read_write_stream_impl.h"),
-					"google/cloud/version.h",
-				},
-				additionalPbHeaders,
-				[]string{protoHeaderPath},
-				[]string{ifStr(hasGRPCLongrunning, "google/longrunning/operations.grpc.pb.h")},
-			),
-			System: connectionHeaderSys,
-		},
-		ConnectionCcIncludes: includeSet{
-			Local: sortedCcIncludes(connectionHeaderPath, []string{
-				optionsHeaderPath,
-				ifStr(c.GenerateGrpcTransport, connectionImplHeaderPath),
-				optionDefaultsHeaderPath,
-				tracingConnectionHeaderPath,
-				ifStr(c.GenerateGrpcTransport, stubFactoryHeaderPath),
-				"google/cloud/background_threads.h",
-				"google/cloud/common_options.h",
-				"google/cloud/credentials.h",
-				"google/cloud/grpc_options.h",
-				"google/cloud/internal/unified_grpc_credentials.h",
-				ifStr(hasStreamingRead, "google/cloud/internal/make_stream_range.h"),
-				ifStr(hasPaginated, "google/cloud/internal/pagination_range.h"),
-			}),
-			System: []string{"memory", "utility"},
-		},
-		ConnectionImplHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes(
-				[]string{
-					idempotencyHeaderPath,
-					optionsHeaderPath,
-					stubHeaderPath,
-					connectionHeaderPath,
-					retryTraitsHeaderPath,
-					ifStr(hasBidirStreaming, "google/cloud/async_streaming_read_write_rpc.h"),
-					"google/cloud/background_threads.h",
-					"google/cloud/backoff_policy.h",
-					ifStr(hasLongrunning, "google/cloud/future.h"),
-					ifStr(hasRequestID, "google/cloud/internal/invocation_id_generator.h"),
-					"google/cloud/options.h",
-					ifStr(hasLongrunning, "google/cloud/polling_policy.h"),
-					"google/cloud/status_or.h",
-					ifStr(hasStreamingRead || hasPaginated, "google/cloud/stream_range.h"),
-					"google/cloud/version.h",
-				},
-				lroGrpcHeaderGroup,
-			),
-			System: []string{"memory"},
-		},
-		ConnectionImplCcIncludes: includeSet{
-			Local: sortedCcIncludes(connectionImplHeaderPath, []string{
-				optionDefaultsHeaderPath,
-				"google/cloud/background_threads.h",
-				"google/cloud/common_options.h",
-				"google/cloud/grpc_options.h",
-				ifStr(hasPaginated, "google/cloud/internal/pagination_range.h"),
-				ifStr(hasLongrunning, "google/cloud/internal/async_long_running_operation.h"),
-				ifStr(len(asyncMethods) > 0, "google/cloud/internal/async_retry_loop.h"),
-				ifStr(hasStreamingRead, "google/cloud/internal/resumable_streaming_read_rpc.h"),
-				"google/cloud/internal/retry_loop.h",
-				ifStr(hasStreamingRead, "google/cloud/internal/streaming_read_rpc_logging.h"),
-			}),
-			System: []string{"memory", "utility"},
-		},
-		TracingConnectionHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes([]string{
-				connectionHeaderPath,
-				"google/cloud/version.h",
-			}),
-			System: []string{"memory"},
-		},
-		TracingConnectionCcIncludes: includeSet{
-			Local: sortedCcIncludes(tracingConnectionHeaderPath, []string{
-				"google/cloud/internal/opentelemetry.h",
-				ifStr(hasPaginated || hasStreamingRead, "google/cloud/internal/traced_stream_range.h"),
-			}),
-			System: []string{"memory", "utility"},
-		},
-		MockConnectionHeaderIncludes: includeSet{
-			Local:  []string{connectionHeaderPath},
-			System: []string{"gmock/gmock.h"},
-		},
-		StubHeaderIncludes: includeSet{
-			Local:  stubHeaderLocal,
-			System: []string{"memory", "utility"},
-		},
-		StubCcIncludes: includeSet{
-			Local:  stubCcLocal,
-			System: []string{"memory", "utility"},
-		},
-		StubFactoryHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes([]string{
-				stubHeaderPath,
-				"google/cloud/internal/unified_grpc_credentials.h",
-				"google/cloud/options.h",
-				"google/cloud/version.h",
-			}),
-			System: []string{"memory"},
-		},
-		StubFactoryCcIncludes: includeSet{
-			Local:  stubFactoryCcLocal,
-			System: []string{"memory", "utility"},
-		},
-		AuthHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes(
-				[]string{
-					stubHeaderPath,
-					"google/cloud/internal/unified_grpc_credentials.h",
-					"google/cloud/version.h",
-				},
-				lroGrpcHeaderGroup,
-			),
-			System: []string{"memory", "set", "string"},
-		},
-		AuthCcIncludes: includeSet{
-			Local: sortedCcIncludes(authHeaderPath,
-				[]string{
-					ifStr(hasBidirStreaming, "google/cloud/internal/async_read_write_stream_auth.h"),
-					ifStr(hasAsyncStreamingRead, "google/cloud/internal/async_streaming_read_rpc_auth.h"),
-					ifStr(hasAsyncStreamingWrite, "google/cloud/internal/async_streaming_write_rpc_auth.h"),
-					ifStr(hasStreamingWrite, "google/cloud/internal/streaming_write_rpc_impl.h"),
-				},
-				[]string{protoGrpcHeaderPath},
-			),
-			System: []string{"memory", "utility"},
-		},
-		LoggingHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes(
-				[]string{
-					stubHeaderPath,
-					"google/cloud/tracing_options.h",
-					"google/cloud/version.h",
-				},
-				lroGrpcHeaderGroup,
-			),
-			System: []string{"memory", "set", "string"},
-		},
-		LoggingCcIncludes: includeSet{
-			Local: sortedCcIncludes(loggingHeaderPath,
-				[]string{
-					"google/cloud/internal/log_wrapper.h",
-					ifStr(hasStreamingRead, "google/cloud/internal/streaming_read_rpc_logging.h"),
-					ifStr(hasStreamingWrite, "google/cloud/internal/streaming_write_rpc_logging.h"),
-					ifStr(hasBidirStreaming, "google/cloud/internal/async_read_write_stream_logging.h"),
-					ifStr(hasAsyncStreamingRead, "google/cloud/internal/async_streaming_read_rpc_logging.h"),
-					ifStr(hasAsyncStreamingWrite, "google/cloud/internal/async_streaming_write_rpc_logging.h"),
-					"google/cloud/status_or.h",
-				},
-				[]string{protoGrpcHeaderPath},
-			),
-			System: []string{"memory", "set", "string", "utility"},
-		},
-		MetadataHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes(
-				[]string{
-					stubHeaderPath,
-					"google/cloud/options.h",
-					"google/cloud/version.h",
-				},
-				lroGrpcHeaderGroup,
-			),
-			System: []string{"map", "memory", "string"},
-		},
-		MetadataCcIncludes: includeSet{
-			Local: sortedCcIncludes(metadataHeaderPath,
-				[]string{
-					"absl/strings/str_cat.h",
-					"absl/strings/str_join.h",
-					"google/cloud/internal/api_client_header.h",
-					"google/cloud/grpc_options.h",
-					ifStr(hasExplicitRouting, "google/cloud/internal/routing_matcher.h"),
-					"google/cloud/status_or.h",
-					"google/cloud/internal/url_encode.h",
-				},
-				[]string{protoGrpcHeaderPath},
-			),
-			System: []string{"memory", "string", "utility", "vector"},
-		},
-		TracingStubHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes([]string{
-				stubHeaderPath,
-				ifStr(c.ExperimentalOperationContext, "google/cloud/internal/opentelemetry.h"),
-				"google/cloud/internal/trace_propagator.h",
-				"google/cloud/options.h",
-				"google/cloud/version.h",
-			}),
-			System: tracingStubHeaderSys,
-		},
-		TracingStubCcIncludes: includeSet{
-			Local: sortedCcIncludes(tracingStubHeaderPath, []string{
-				ifStr(hasAsyncStreamingRead, "google/cloud/internal/async_streaming_read_rpc_tracing.h"),
-				ifStr(hasAsyncStreamingWrite, "google/cloud/internal/async_streaming_write_rpc_tracing.h"),
-				ifStr(hasBidirStreaming, "google/cloud/internal/async_read_write_stream_tracing.h"),
-				ifStr(hasStreamingRead, "google/cloud/internal/streaming_read_rpc_tracing.h"),
-				ifStr(hasStreamingWrite, "google/cloud/internal/streaming_write_rpc_tracing.h"),
-				"google/cloud/internal/grpc_opentelemetry.h",
-			}),
-			System: tracingStubCcSys,
-		},
-		RoundRobinHeaderIncludes: includeSet{
-			Local:  sortedHeaderIncludes([]string{stubHeaderPath, "google/cloud/version.h"}),
-			System: []string{"memory", "mutex", "vector"},
-		},
-		RoundRobinCcIncludes: includeSet{
-			Local:  sortedCcIncludes(roundRobinHeaderPath),
-			System: []string{"memory", "mutex", "vector"},
-		},
-		RestConnectionHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes([]string{
-				connectionHeaderPath,
-				"google/cloud/options.h",
-				"google/cloud/version.h",
-			}),
-			System: restConnectionHeaderSys,
-		},
-		RestConnectionCcIncludes: includeSet{
-			Local: sortedCcIncludes(restConnectionHeaderPath, []string{
-				optionsHeaderPath,
-				restConnectionImplHeaderPath,
-				optionDefaultsHeaderPath,
-				restStubFactoryHeaderPath,
-				tracingConnectionHeaderPath,
-				"google/cloud/common_options.h",
-				"google/cloud/internal/rest_options.h",
-				"google/cloud/credentials.h",
-				"google/cloud/internal/rest_background_threads_impl.h",
-			}),
-			System: []string{"memory", "utility"},
-		},
-		RestConnectionImplHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes(
-				[]string{
-					idempotencyHeaderPath,
-					optionsHeaderPath,
-					restStubHeaderPath,
-					connectionHeaderPath,
-					retryTraitsHeaderPath,
-					"google/cloud/backoff_policy.h",
-					"google/cloud/background_threads.h",
-					"google/cloud/options.h",
-					"google/cloud/status_or.h",
-					ifStr(hasPaginated, "google/cloud/stream_range.h"),
-					"google/cloud/version.h",
-				},
-				[]string{ifStr(hasLongrunning, lroIncludeHeader)},
-			),
-			System: []string{"memory"},
-		},
-		RestConnectionImplCcIncludes: includeSet{
-			Local: sortedCcIncludes(restConnectionImplHeaderPath, []string{
-				restStubFactoryHeaderPath,
-				"google/cloud/common_options.h",
-				"google/cloud/credentials.h",
-				"google/cloud/rest_options.h",
-				ifStr(hasPaginated, "google/cloud/internal/pagination_range.h"),
-				restConnImplCcLROExtract,
-				restConnImplCcLROOp,
-				restConnImplCcLROHelper,
-				ifStr(len(asyncMethods) > 0, "google/cloud/internal/async_rest_retry_loop.h"),
-				"google/cloud/internal/rest_retry_loop.h",
-			}),
-			System: []string{"memory", "utility"},
-		},
-		RestLoggingHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes(
-				[]string{
-					restStubHeaderPath,
-					"google/cloud/internal/rest_context.h",
-					"google/cloud/future.h",
-					"google/cloud/tracing_options.h",
-					"google/cloud/version.h",
-				},
-				[]string{
-					protoHeaderPath,
-					ifStr(hasLongrunning, lroIncludeHeader),
-				},
-			),
-			System: []string{"memory", "set", "string"},
-		},
-		RestLoggingCcIncludes: includeSet{
-			Local: sortedCcIncludes(restLoggingHeaderPath, []string{
-				"google/cloud/internal/log_wrapper.h",
-				"google/cloud/status_or.h",
-			}),
-			System: []string{"memory", "utility"},
-		},
-		RestMetadataHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes(
-				[]string{
-					restStubHeaderPath,
-					"google/cloud/future.h",
-					"google/cloud/rest_options.h",
-					"google/cloud/version.h",
-				},
-				[]string{
-					protoHeaderPath,
-					ifStr(hasLongrunning, lroIncludeHeader),
-				},
-			),
-			System: []string{"memory", "string"},
-		},
-		RestMetadataCcIncludes: includeSet{
-			Local: sortedCcIncludes(restMetadataHeaderPath, []string{
-				"google/cloud/internal/api_client_header.h",
-				ifStr(hasExplicitRouting, "google/cloud/internal/routing_matcher.h"),
-				"google/cloud/status_or.h",
-				"absl/strings/str_cat.h",
-				"google/cloud/internal/rest_set_metadata.h",
-				"absl/strings/str_format.h",
-			}),
-			System: []string{"memory", "utility"},
-		},
-		RestStubFactoryHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes([]string{
-				restStubHeaderPath,
-				"google/cloud/options.h",
-				"google/cloud/version.h",
-			}),
-			System: []string{"memory"},
-		},
-		RestStubFactoryCcIncludes: includeSet{
-			Local: sortedCcIncludes(restStubFactoryHeaderPath, []string{
-				restLoggingHeaderPath,
-				restMetadataHeaderPath,
-				restStubHeaderPath,
-				"google/cloud/common_options.h",
-				"google/cloud/internal/populate_rest_options.h",
-				"google/cloud/rest_options.h",
-				"google/cloud/internal/algorithm.h",
-				"google/cloud/options.h",
-				"google/cloud/log.h",
-				"absl/strings/match.h",
-			}),
-			System: []string{"memory", "utility"},
-		},
-		RestStubHeaderIncludes: includeSet{
-			Local: sortedHeaderIncludes(
-				[]string{
-					"google/cloud/internal/rest_client.h",
-					"google/cloud/completion_queue.h",
-					"google/cloud/internal/rest_context.h",
-					"google/cloud/status_or.h",
-					"google/cloud/version.h",
-				},
-				additionalPbHeaders,
-				mixinPbHeaders,
-				[]string{
-					protoHeaderPath,
-					restStubLROHeader,
-				},
-			),
-			System: []string{"memory"},
-		},
-		RestStubCcIncludes: includeSet{
-			Local:  restStubCcLocal,
-			System: []string{"memory", "utility"},
-		},
+		serviceIncludes:                  includes,
 		ClientHeaderGuard:                guard(prefix + "_client.h"),
 		ConnectionHeaderGuard:            guard(prefix + "_connection.h"),
 		IdempotencyPolicyHeaderGuard:     guard(prefix + "_connection_idempotency_policy.h"),
@@ -1095,125 +393,12 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	}
 	sAnn.ClientCcIncludes = buildClientCcIncludes(
 		usesDeprecatedSigField,
-		clientHeaderPath,
+		path.Join(c.ProductPath, prefix+"_client.h"),
 		c.MergeOptionsHeader,
 		hasIAM,
-		optionsHeaderPath,
+		path.Join(c.ProductPath, prefix+"_options.h"),
 	)
 	return nil
-}
-
-func buildClientCcIncludes(
-	usesDeprecatedSigField bool,
-	clientHeaderPath string,
-	mergeOptionsHeader string,
-	hasIAM bool,
-	optionsHeaderPath string,
-) []includeEntry {
-	var out []includeEntry
-	if usesDeprecatedSigField {
-		out = append(out, includeEntry{Path: "google/cloud/internal/disable_deprecation_warnings.inc"})
-	}
-	for _, hdr := range sortedCcIncludes(clientHeaderPath, []string{mergeOptionsHeader}) {
-		out = append(out, includeEntry{Path: hdr})
-	}
-	out = append(out, includeEntry{Path: "memory", IsSystem: true})
-	if hasIAM {
-		out = append(out,
-			includeEntry{Path: optionsHeaderPath},
-			includeEntry{Path: "thread", IsSystem: true},
-		)
-	}
-	out = append(out, includeEntry{Path: "utility", IsSystem: true})
-	return out
-}
-
-func buildSourcesIncludes(c *codec, fullPath func(string) string, prefix string) []string {
-	sources := []string{
-		fullPath(prefix + "_client.cc"),
-		fullPath(prefix + "_connection.cc"),
-		fullPath(prefix + "_connection_idempotency_policy.cc"),
-		fullPath(path.Join("internal", prefix+"_option_defaults.cc")),
-		fullPath(path.Join("internal", prefix+"_tracing_connection.cc")),
-	}
-	if c.GenerateRoundRobinDecorator {
-		sources = append(sources, fullPath(path.Join("internal", prefix+"_round_robin_decorator.cc")))
-	}
-	if c.GenerateGrpcTransport {
-		sources = append(sources,
-			fullPath(path.Join("internal", prefix+"_connection_impl.cc")),
-			fullPath(path.Join("internal", prefix+"_stub_factory.cc")),
-			fullPath(path.Join("internal", prefix+"_auth_decorator.cc")),
-			fullPath(path.Join("internal", prefix+"_logging_decorator.cc")),
-			fullPath(path.Join("internal", prefix+"_metadata_decorator.cc")),
-			fullPath(path.Join("internal", prefix+"_stub.cc")),
-			fullPath(path.Join("internal", prefix+"_tracing_stub.cc")),
-		)
-		if c.OmitStreamingUpdater {
-			sources = append(sources, fullPath(path.Join("internal", prefix+"_streaming.cc")))
-		}
-	}
-	if c.GenerateRestTransport {
-		sources = append(sources,
-			fullPath(prefix+"_rest_connection.cc"),
-			fullPath(path.Join("internal", prefix+"_rest_connection_impl.cc")),
-			fullPath(path.Join("internal", prefix+"_rest_logging_decorator.cc")),
-			fullPath(path.Join("internal", prefix+"_rest_metadata_decorator.cc")),
-			fullPath(path.Join("internal", prefix+"_rest_stub_factory.cc")),
-			fullPath(path.Join("internal", prefix+"_rest_stub.cc")),
-		)
-	}
-	slices.Sort(sources)
-	return sources
-}
-
-func methodSignatureWKTIncludes(methods []*api.Method) []string {
-	var includes []string
-	for _, m := range methods {
-		if m == nil || m.InputType() == nil {
-			continue
-		}
-		for _, sig := range m.RawMethodSignatures() {
-			for rawParam := range strings.SplitSeq(sig, ",") {
-				paramName := strings.TrimSpace(rawParam)
-				if paramName == "" {
-					continue
-				}
-				field := findFieldByName(m.InputType(), paramName)
-				if field == nil || field.Typez() != api.TypezMessage || field.MessageType() == nil {
-					continue
-				}
-				if protoFullName(field.MessageType().ID()) == "google.protobuf.Duration" {
-					includes = append(includes, "google/protobuf/duration.pb.h")
-				}
-			}
-		}
-	}
-	return includes
-}
-
-func hasMessageWithMapField(methods []*api.Method) bool {
-	for _, m := range methods {
-		if m == nil {
-			continue
-		}
-		if messageHasMapField(m.InputType()) || messageHasMapField(m.OutputType()) {
-			return true
-		}
-	}
-	return false
-}
-
-func messageHasMapField(msg *api.Message) bool {
-	if msg == nil {
-		return false
-	}
-	for _, f := range msg.Fields() {
-		if f.Map() {
-			return true
-		}
-	}
-	return false
 }
 
 func buildLongrunningServiceAnnotation(info *longrunningServiceInfo) *longrunningServiceAnnotation {
@@ -1255,7 +440,6 @@ func buildLROPathContext(pieces []longrunningPathPiece, verb string) restPathCon
 			ann.IsAPIVersion = true
 			ann.Literal = p.Value
 		case lroPathRequestField:
-			ann.IsSingleSegment = true
 			ann.AccessorChain = []string{p.Value}
 		case lroPathMultiSegmentRequestField:
 			ann.IsMultiSegment = true
@@ -1269,13 +453,6 @@ func buildLROPathContext(pieces []longrunningPathPiece, verb string) restPathCon
 		HasVerb: verb != "",
 		IsAsync: true,
 	}
-}
-
-func ifStr(cond bool, val string) string {
-	if cond {
-		return val
-	}
-	return ""
 }
 
 func buildBespokeMethods(connectionClassName string, raw []*config.CppBespokeMethod) []bespokeMethodAnnotation {
@@ -1307,31 +484,6 @@ func buildBespokeMethods(connectionClassName string, raw []*config.CppBespokeMet
 	return out
 }
 
-// mixinHeaderPathsLIFO returns unique mixin protobuf headers in reverse
-// first-appearance order, matching libstdc++ std::unordered_set iteration in
-// google-cloud-cpp's FormatMixinPbHeaderPaths for raw (unformatted) stub
-// factory files.
-func mixinHeaderPathsLIFO(mixinMethods []*api.Method, grpc bool) []string {
-	seen := make(map[string]bool)
-	var headers []string
-	for _, m := range mixinMethods {
-		if m == nil {
-			continue
-		}
-		spec, ok := knownMixinServices[protoFullName(m.SourceServiceID())]
-		if !ok {
-			continue
-		}
-		hdr := protoFileToHeaderPath(spec.protoPath, grpc)
-		if !seen[hdr] {
-			seen[hdr] = true
-			headers = append(headers, hdr)
-		}
-	}
-	slices.Reverse(headers)
-	return headers
-}
-
 func (c *codec) effectiveServiceName(name string) string {
 	if mapped, ok := c.ServiceNameMapping[name]; ok && mapped != "" {
 		return mapped
@@ -1360,33 +512,4 @@ func activeAsyncMethods(svc *api.Service, genAsyncRPCs []string) []*api.Method {
 		}
 	}
 	return out
-}
-
-// sortedHeaderIncludes sorts each include group independently (removing empty
-// entries) and concatenates them in group order, matching C++'s separate
-// HeaderLocalIncludes / HeaderProtobufGenCodeIncludes calls.
-func sortedHeaderIncludes(groups ...[]string) []string {
-	var out []string
-	for _, group := range groups {
-		var cleaned []string
-		for _, inc := range group {
-			if inc != "" {
-				cleaned = append(cleaned, inc)
-			}
-		}
-		slices.Sort(cleaned)
-		out = append(out, cleaned...)
-	}
-	return out
-}
-
-// sortedCcIncludes keeps first pinned at index 0 (matching C++'s
-// CcLocalIncludes sorting from begin()+1) and sorts each remaining group
-// independently in order.
-func sortedCcIncludes(first string, groups ...[]string) []string {
-	var out []string
-	if first != "" {
-		out = append(out, first)
-	}
-	return append(out, sortedHeaderIncludes(groups...)...)
 }

@@ -50,30 +50,30 @@ std::unique_ptr<::google::cloud::AsyncStreamingReadWriteRpc<
 {{ .Method.Service.ClientClassName }}::{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
   internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
   {{ .Method.RequestCppType }} request;
-{{- if .HasParams }}
-{{- include "templates/partials/client_sig_setters" . }}
-{{- end }}
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
   return connection_->{{ .Method.Name }}(request);
 }
 {{- else if .Method.IsLongrunning }}
 
-{{ if .Method.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Method.Longrunning.DeducedResponseCppType }}>>{{ end }}
+future<StatusOr<{{ .Method.Longrunning.DeducedResponseCppType }}>>
 {{ .Method.Service.ClientClassName }}::{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
   internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
   {{ .Method.RequestCppType }} request;
-{{- if .HasParams }}
-{{- include "templates/partials/client_sig_setters" . }}
-{{- end }}
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
   return connection_->{{ .Method.Name }}(request);
 }
 
-{{ if .Method.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Method.Longrunning.OperationCppType }}>{{ end }}
+StatusOr<{{ .Method.Longrunning.OperationCppType }}>
 {{ .Method.Service.ClientClassName }}::{{ .Method.Name }}(NoAwaitTag, {{ template "templates/partials/client_sig_params" . }}Options opts) {
   internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
   {{ .Method.RequestCppType }} request;
-{{- if .HasParams }}
-{{- include "templates/partials/client_sig_setters" . }}
-{{- end }}
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
   return connection_->{{ .Method.Name }}(NoAwaitTag{}, request);
 }
 {{- else if .Method.IsPaginated }}
@@ -82,9 +82,9 @@ StreamRange<{{ .Method.Pagination.RangeOutputCppType }}>
 {{ .Method.Service.ClientClassName }}::{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
   internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
   {{ .Method.RequestCppType }} request;
-{{- if .HasParams }}
-{{- include "templates/partials/client_sig_setters" . }}
-{{- end }}
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
   return connection_->{{ .Method.Name }}(request);
 }
 {{- else if .Method.IsStreamingRead }}
@@ -93,9 +93,9 @@ StreamRange<{{ .Method.ResponseCppType }}>
 {{ .Method.Service.ClientClassName }}::{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
   internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
   {{ .Method.RequestCppType }} request;
-{{- if .HasParams }}
-{{- include "templates/partials/client_sig_setters" . }}
-{{- end }}
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
   return connection_->{{ .Method.Name }}(request);
 }
 {{- end }}
@@ -145,19 +145,19 @@ StatusOr<{{ .Method.Service.IAMConcurrency.ResponseCppType }}>
 }
 {{- else if .Codec.IsLongrunning }}
 
-{{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}
+future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
 {{ .Codec.Service.ClientClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request, Options opts) {
   internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
   return connection_->{{ .Codec.Name }}(request);
 }
 
-{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.Longrunning.OperationCppType }}>{{ end }}
+StatusOr<{{ .Codec.Longrunning.OperationCppType }}>
 {{ .Codec.Service.ClientClassName }}::{{ .Codec.Name }}(NoAwaitTag, {{ .Codec.RequestCppType }} const& request, Options opts) {
   internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
   return connection_->{{ .Codec.Name }}(NoAwaitTag{}, request);
 }
 
-{{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}
+future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
 {{ .Codec.Service.ClientClassName }}::{{ .Codec.Name }}({{ .Codec.Longrunning.OperationCppType }} const& operation, Options opts) {
   internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
   return connection_->{{ .Codec.Name }}(operation);
@@ -187,9 +187,9 @@ future<{{ if .Method.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Method.Respo
 {{ .Method.Service.ClientClassName }}::Async{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
   internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
   {{ .Method.RequestCppType }} request;
-{{- if .HasParams }}
-{{- include "templates/partials/client_sig_setters" . }}
-{{- end }}
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
   return connection_->Async{{ .Method.Name }}(request);
 }
 {{- end }}

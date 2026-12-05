@@ -25,82 +25,6 @@ import (
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
-func buildConnectionTestModel() *api.API {
-	emptyMsg := api.NewTestMessage("Empty").WithPackage("google.protobuf")
-	lroOpMsg := api.NewTestMessage("Operation").WithPackage("google.longrunning")
-	widgetMsg := api.NewTestMessage("Widget").WithPackage("google.cloud.widget.v1")
-	metaMsg := api.NewTestMessage("WidgetMetadata").WithPackage("google.cloud.widget.v1")
-
-	createReq := api.NewTestMessage("CreateWidgetRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithFields(
-			api.NewTestField("request_id").WithType(api.TypezString).WithFormatUUID4(true),
-		)
-	deleteReq := api.NewTestMessage("DeleteWidgetRequest").WithPackage("google.cloud.widget.v1")
-	listReq := api.NewTestMessage("ListWidgetsRequest").
-		WithPackage("google.cloud.widget.v1").
-		WithFields(
-			api.NewTestField("page_size").WithType(api.TypezInt32),
-			api.NewTestField("page_token").WithType(api.TypezString),
-		)
-	listResp := api.NewTestMessage("ListWidgetsResponse").
-		WithPackage("google.cloud.widget.v1").
-		WithFields(
-			api.NewTestField("widgets").WithType(api.TypezMessage).WithMessageType(widgetMsg).WithRepeated(),
-			api.NewTestField("next_page_token").WithType(api.TypezString),
-		)
-	streamReq := api.NewTestMessage("StreamRequest").WithPackage("google.cloud.widget.v1")
-	streamResp := api.NewTestMessage("StreamResponse").WithPackage("google.cloud.widget.v1")
-
-	createMethod := api.NewTestMethod("CreateWidget").
-		WithInput(createReq).
-		WithOutput(widgetMsg).
-		WithConfiguredAutoPopulatedFieldNames("request_id")
-	deleteMethod := api.NewTestMethod("DeleteWidget").
-		WithInput(deleteReq).
-		WithOutput(emptyMsg)
-	listMethod := api.NewTestMethod("ListWidgets").
-		WithInput(listReq).
-		WithOutput(listResp)
-	lroCreate := api.NewTestMethod("LongRunningCreate").
-		WithInput(createReq).
-		WithOutput(lroOpMsg).
-		WithOperationInfo(api.NewTestOperationInfo(
-			".google.cloud.widget.v1.Widget",
-			".google.cloud.widget.v1.WidgetMetadata",
-		)).
-		WithConfiguredAutoPopulatedFieldNames("request_id")
-	lroMeta := api.NewTestMethod("LongRunningDelete").
-		WithInput(deleteReq).
-		WithOutput(lroOpMsg).
-		WithOperationInfo(api.NewTestOperationInfo(
-			".google.protobuf.Empty",
-			".google.cloud.widget.v1.WidgetMetadata",
-		))
-	streamRead := api.NewTestMethod("WatchWidgets").
-		WithInput(streamReq).
-		WithOutput(streamResp).
-		WithServerSideStreaming()
-	streamWrite := api.NewTestMethod("UploadWidgets").
-		WithInput(streamReq).
-		WithOutput(streamResp).
-		WithClientSideStreaming()
-	bidiStream := api.NewTestMethod("SyncWidgets").
-		WithInput(streamReq).
-		WithOutput(streamResp).
-		WithBidiStreaming()
-
-	svc := api.NewTestService("WidgetService").
-		WithPackage("google.cloud.widget.v1").
-		WithDefaultHost("widget.googleapis.com").
-		WithMethods(createMethod, deleteMethod, listMethod, lroCreate, lroMeta, streamRead, streamWrite, bidiStream)
-	return api.NewTestAPI(
-		[]*api.Message{emptyMsg, lroOpMsg, widgetMsg, metaMsg, createReq, deleteReq, listReq, listResp, streamReq, streamResp},
-		nil,
-		[]*api.Service{svc},
-	)
-}
-
 func TestGenerate_ConnectionsAndMocks(t *testing.T) {
 	outDir := t.TempDir()
 	svcCfg := &config.CppService{
@@ -421,4 +345,80 @@ func TestBuildBespokeMethods(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
+}
+
+func buildConnectionTestModel() *api.API {
+	emptyMsg := api.NewTestMessage("Empty").WithPackage("google.protobuf")
+	lroOpMsg := api.NewTestMessage("Operation").WithPackage("google.longrunning")
+	widgetMsg := api.NewTestMessage("Widget").WithPackage("google.cloud.widget.v1")
+	metaMsg := api.NewTestMessage("WidgetMetadata").WithPackage("google.cloud.widget.v1")
+
+	createReq := api.NewTestMessage("CreateWidgetRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithFields(
+			api.NewTestField("request_id").WithType(api.TypezString).WithFormatUUID4(true),
+		)
+	deleteReq := api.NewTestMessage("DeleteWidgetRequest").WithPackage("google.cloud.widget.v1")
+	listReq := api.NewTestMessage("ListWidgetsRequest").
+		WithPackage("google.cloud.widget.v1").
+		WithFields(
+			api.NewTestField("page_size").WithType(api.TypezInt32),
+			api.NewTestField("page_token").WithType(api.TypezString),
+		)
+	listResp := api.NewTestMessage("ListWidgetsResponse").
+		WithPackage("google.cloud.widget.v1").
+		WithFields(
+			api.NewTestField("widgets").WithMessageType(widgetMsg).WithRepeated(),
+			api.NewTestField("next_page_token").WithType(api.TypezString),
+		)
+	streamReq := api.NewTestMessage("StreamRequest").WithPackage("google.cloud.widget.v1")
+	streamResp := api.NewTestMessage("StreamResponse").WithPackage("google.cloud.widget.v1")
+
+	createMethod := api.NewTestMethod("CreateWidget").
+		WithInput(createReq).
+		WithOutput(widgetMsg).
+		WithConfiguredAutoPopulatedFieldNames("request_id")
+	deleteMethod := api.NewTestMethod("DeleteWidget").
+		WithInput(deleteReq).
+		WithOutput(emptyMsg)
+	listMethod := api.NewTestMethod("ListWidgets").
+		WithInput(listReq).
+		WithOutput(listResp)
+	lroCreate := api.NewTestMethod("LongRunningCreate").
+		WithInput(createReq).
+		WithOutput(lroOpMsg).
+		WithOperationInfo(api.NewTestOperationInfo(
+			".google.cloud.widget.v1.Widget",
+			".google.cloud.widget.v1.WidgetMetadata",
+		)).
+		WithConfiguredAutoPopulatedFieldNames("request_id")
+	lroMeta := api.NewTestMethod("LongRunningDelete").
+		WithInput(deleteReq).
+		WithOutput(lroOpMsg).
+		WithOperationInfo(api.NewTestOperationInfo(
+			".google.protobuf.Empty",
+			".google.cloud.widget.v1.WidgetMetadata",
+		))
+	streamRead := api.NewTestMethod("WatchWidgets").
+		WithInput(streamReq).
+		WithOutput(streamResp).
+		WithServerSideStreaming()
+	streamWrite := api.NewTestMethod("UploadWidgets").
+		WithInput(streamReq).
+		WithOutput(streamResp).
+		WithClientSideStreaming()
+	bidiStream := api.NewTestMethod("SyncWidgets").
+		WithInput(streamReq).
+		WithOutput(streamResp).
+		WithBidiStreaming()
+
+	svc := api.NewTestService("WidgetService").
+		WithPackage("google.cloud.widget.v1").
+		WithDefaultHost("widget.googleapis.com").
+		WithMethods(createMethod, deleteMethod, listMethod, lroCreate, lroMeta, streamRead, streamWrite, bidiStream)
+	return api.NewTestAPI(
+		[]*api.Message{emptyMsg, lroOpMsg, widgetMsg, metaMsg, createReq, deleteReq, listReq, listResp, streamReq, streamResp},
+		nil,
+		[]*api.Service{svc},
+	)
 }

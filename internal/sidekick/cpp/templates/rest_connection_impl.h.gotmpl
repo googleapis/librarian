@@ -32,14 +32,14 @@ class {{ .Codec.RestConnectionImplClassName }}
     Options options);
 
   Options options() override { return options_; }
-{{- range .Codec.Methods }}
-{{- if .Codec.IsRestMethod }}
-{{- if .Codec.IsPaginated }}
+  {{- range .Codec.Methods }}
+  {{- if .Codec.IsRestMethod }}
+  {{- if .Codec.IsPaginated }}
 
   StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} request) override;
-{{- else if .Codec.IsLongrunning }}
-{{- if .Codec.IsResponseEmpty }}
+  {{- else if .Codec.IsLongrunning }}
+  {{- if .Codec.IsResponseEmpty }}
 
   future<Status>
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) override;
@@ -51,8 +51,8 @@ class {{ .Codec.RestConnectionImplClassName }}
   future<Status>
   {{ .Codec.Name }}(
       {{ .Codec.Longrunning.OperationCppType }} const& operation) override;
-{{- "\n" }}
-{{- else }}
+  {{- "\n" }}
+  {{- else }}
 
   future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) override;
@@ -64,21 +64,21 @@ class {{ .Codec.RestConnectionImplClassName }}
   future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
   {{ .Codec.Name }}(
       {{ .Codec.Longrunning.OperationCppType }} const& operation) override;
-{{- end }}
-{{- else }}
+  {{- end }}
+  {{- else }}
 
   {{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) override;
-{{- end }}
-{{- end }}
-{{- end }}
-{{- range .Codec.AsyncMethods }}
-{{- if .Codec.IsRestAsyncMethod }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- range .Codec.AsyncMethods }}
+  {{- if .Codec.IsRestAsyncMethod }}
 
   future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}>
   Async{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) override;
-{{- end }}
-{{- end }}
+  {{- end }}
+  {{- end }}
 
  private:
   static std::unique_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}>
@@ -94,12 +94,12 @@ class {{ .Codec.RestConnectionImplClassName }}
   idempotency_policy(Options const& options) {
     return options.get<{{ .Codec.Namespaces.Public }}::{{ .Codec.IdempotencyClassName }}Option>()->clone();
   }
-{{- if .Codec.HasLongrunningMethod }}
+  {{- if .Codec.HasLongrunningMethod }}
 
   static std::unique_ptr<PollingPolicy> polling_policy(Options const& options) {
     return options.get<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}PollingPolicyOption>()->clone();
   }
-{{- end }}
+  {{- end }}
 
   std::unique_ptr<google::cloud::BackgroundThreads> background_;
   std::shared_ptr<{{ .Codec.Namespaces.Internal }}::{{ .Codec.RestStubClassName }}> stub_;

@@ -147,8 +147,8 @@ class Default{{ .Codec.StubClassName }} : public {{ .Codec.StubClassName }} {
   {{- else }}
   explicit Default{{ .Codec.StubClassName }}(
       std::unique_ptr<{{ .Codec.GrpcStubFQN }}::StubInterface> grpc_stub{{- range .Codec.NonLROMixinStubs }},
-      std::unique_ptr<{{ .StubFQN }}::StubInterface> {{ .StubName }}
-{{ end }})
+      std::unique_ptr<{{ .StubFQN }}::StubInterface> {{ .StubName }}{{ "\n" }}
+      {{- end }})
       : grpc_stub_(std::move(grpc_stub)){{- range .Codec.NonLROMixinStubs }},
         {{ .StubName }}_(std::move({{ .StubName }})){{- end }} {}
   {{- end }}

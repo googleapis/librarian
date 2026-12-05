@@ -70,7 +70,7 @@ func TestActiveServiceMethodsAndMixinStubs(t *testing.T) {
 	}
 	wantMixinNames := []string{"GetLocation", "SetIamPolicy", "ListOperations"}
 	if diff := cmp.Diff(wantMixinNames, gotMixinNames); diff != "" {
-		t.Errorf("mixin names mismatch (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
 	stub, ok := mixinStubForMethod(svc, locMixin)
@@ -78,15 +78,11 @@ func TestActiveServiceMethodsAndMixinStubs(t *testing.T) {
 		t.Fatal("expected locMixin to resolve to a mixin stub")
 	}
 	wantLocStub := mixinStubInfo{
-		ServiceFullName: "google.cloud.location.Locations",
-		ProtoPath:       "google/cloud/location/locations.proto",
-		PbHeaderPath:    "google/cloud/location/locations.pb.h",
-		GrpcHeaderPath:  "google/cloud/location/locations.grpc.pb.h",
-		StubName:        "locations_stub",
-		StubFQN:         "google::cloud::location::Locations",
+		StubName: "locations_stub",
+		StubFQN:  "google::cloud::location::Locations",
 	}
 	if diff := cmp.Diff(wantLocStub, stub); diff != "" {
-		t.Errorf("mixinStubForMethod mismatch (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if _, ok := mixinStubForMethod(svc, unconfiguredMixin); ok {
 		t.Error("expected unconfigured mixin without HTTP rules to be ignored")
@@ -102,7 +98,7 @@ func TestActiveServiceMethodsAndMixinStubs(t *testing.T) {
 		"google/longrunning/operations.pb.h",
 	}
 	if diff := cmp.Diff(wantPbHeaders, gotPbHeaders); diff != "" {
-		t.Errorf("mixinHeaderPaths pb mismatch (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	gotGrpcHeaders := mixinHeaderPaths(mixins, true)
 	wantGrpcHeaders := []string{
@@ -111,7 +107,7 @@ func TestActiveServiceMethodsAndMixinStubs(t *testing.T) {
 		"google/longrunning/operations.grpc.pb.h",
 	}
 	if diff := cmp.Diff(wantGrpcHeaders, gotGrpcHeaders); diff != "" {
-		t.Errorf("mixinHeaderPaths grpc mismatch (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -130,54 +126,53 @@ func TestOrderedMixinStubs(t *testing.T) {
 		WithMixinInServiceConfigAPIs(true)
 
 	for _, test := range []struct {
-		name     string
-		mixins   []*api.Method
-		hasLRO   bool
-		wantStub []string
-		wantLRO  []bool
+		name   string
+		mixins []*api.Method
+		hasLRO bool
+		want   []mixinStubInfo
 	}{
 		{
-			name:     "all three mixins without LRO puts operations first",
-			mixins:   []*api.Method{locMixin, iamMixin, opsMixin},
-			hasLRO:   false,
-			wantStub: []string{"operations_stub", "iampolicy_stub", "locations_stub"},
-			wantLRO:  []bool{false, false, false},
+			name:   "all three mixins without LRO puts operations first",
+			mixins: []*api.Method{locMixin, iamMixin, opsMixin},
+			hasLRO: false,
+			want: []mixinStubInfo{
+				{StubName: "operations_stub", StubFQN: "google::longrunning::Operations"},
+				{StubName: "iampolicy_stub", StubFQN: "google::iam::v1::IAMPolicy"},
+				{StubName: "locations_stub", StubFQN: "google::cloud::location::Locations"},
+			},
 		},
 		{
-			name:     "all three mixins with LRO puts operations last",
-			mixins:   []*api.Method{locMixin, iamMixin, opsMixin},
-			hasLRO:   true,
-			wantStub: []string{"iampolicy_stub", "locations_stub", "operations_stub"},
-			wantLRO:  []bool{false, false, true},
+			name:   "all three mixins with LRO puts operations last",
+			mixins: []*api.Method{locMixin, iamMixin, opsMixin},
+			hasLRO: true,
+			want: []mixinStubInfo{
+				{StubName: "iampolicy_stub", StubFQN: "google::iam::v1::IAMPolicy"},
+				{StubName: "locations_stub", StubFQN: "google::cloud::location::Locations"},
+				{StubName: "operations_stub", StubFQN: "google::longrunning::Operations", IsLROOperations: true},
+			},
 		},
 		{
-			name:     "no mixins with LRO still appends operations_stub",
-			mixins:   nil,
-			hasLRO:   true,
-			wantStub: []string{"operations_stub"},
-			wantLRO:  []bool{true},
+			name:   "no mixins with LRO still appends operations_stub",
+			mixins: nil,
+			hasLRO: true,
+			want: []mixinStubInfo{
+				{StubName: "operations_stub", StubFQN: "google::longrunning::Operations", IsLROOperations: true},
+			},
 		},
 		{
-			name:     "iam and locations only without LRO",
-			mixins:   []*api.Method{locMixin, iamMixin},
-			hasLRO:   false,
-			wantStub: []string{"iampolicy_stub", "locations_stub"},
-			wantLRO:  []bool{false, false},
+			name:   "iam and locations only without LRO",
+			mixins: []*api.Method{locMixin, iamMixin},
+			hasLRO: false,
+			want: []mixinStubInfo{
+				{StubName: "iampolicy_stub", StubFQN: "google::iam::v1::IAMPolicy"},
+				{StubName: "locations_stub", StubFQN: "google::cloud::location::Locations"},
+			},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			stubs := orderedMixinStubs(test.mixins, test.hasLRO)
-			var gotNames []string
-			var gotLRO []bool
-			for _, s := range stubs {
-				gotNames = append(gotNames, s.StubName)
-				gotLRO = append(gotLRO, s.IsLROOperations)
-			}
-			if diff := cmp.Diff(test.wantStub, gotNames); diff != "" {
-				t.Errorf("stub names mismatch (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(test.wantLRO, gotLRO); diff != "" {
-				t.Errorf("IsLROOperations mismatch (-want +got):\n%s", diff)
+			got := orderedMixinStubs(test.mixins, test.hasLRO)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -235,10 +230,10 @@ func TestDetectIAMOptimisticConcurrency(t *testing.T) {
 				t.Fatal("expected non-nil iamConcurrencyInfo")
 			}
 			if diff := cmp.Diff(test.wantGet, got.GetMethod.Name()); diff != "" {
-				t.Errorf("GetMethod mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 			if diff := cmp.Diff(test.wantSet, got.SetMethod.Name()); diff != "" {
-				t.Errorf("SetMethod mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

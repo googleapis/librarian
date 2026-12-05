@@ -24,11 +24,11 @@ Default{{ .Codec.RestStubClassName }}::Default{{ .Codec.RestStubClassName }}(Opt
     : service_(rest_internal::MakePooledRestClient(
           options.get<EndpointOption>(), options)),
       operations_(rest_internal::MakePooledRestClient(
-{{- if .Codec.HasGRPCLongrunningMethod }}
+          {{- if .Codec.HasGRPCLongrunningMethod }}
           options.get<rest_internal::LongrunningEndpointOption>(), options)),
-{{- else }}
+          {{- else }}
           options.get<EndpointOption>(), options)),
-{{- end }}
+          {{- end }}
       options_(std::move(options)) {}
 
 Default{{ .Codec.RestStubClassName }}::Default{{ .Codec.RestStubClassName }}(
@@ -71,9 +71,9 @@ Default{{ .Codec.Service.RestStubClassName }}::Async{{ .Codec.Name }}(
         return;
       }
       std::vector<std::pair<std::string, std::string>> query_params;
-{{- if .Codec.HasRestQueryParams }}
-{{- include "templates/partials/rest_query_params" .Codec }}
-{{- end }}
+      {{- if .Codec.HasRestQueryParams }}
+      {{- include "templates/partials/rest_query_params" .Codec }}
+      {{- end }}
       p.set_value(rest_internal::{{ .Codec.RestHTTPVerb }}<{{ .Codec.ResponseCppType }}>(
           *service, *rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }},
           {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
@@ -97,9 +97,9 @@ Default{{ .Codec.Service.RestStubClassName }}::{{ .Codec.Name }}(
   StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.RestPathSync }};
   if (!path) return std::move(path).status();
   std::vector<std::pair<std::string, std::string>> query_params;
-{{- if .Codec.HasRestQueryParams }}
-{{- include "templates/partials/rest_query_params" .Codec }}
-{{- end }}
+  {{- if .Codec.HasRestQueryParams }}
+  {{- include "templates/partials/rest_query_params" .Codec }}
+  {{- end }}
   return rest_internal::{{ .Codec.RestHTTPVerb }}<{{ .Codec.ResponseCppType }}>(
       *service_, rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }}, {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
       *std::move(path), std::move(query_params));
@@ -113,9 +113,9 @@ Status Default{{ .Codec.Service.RestStubClassName }}::{{ .Codec.Name }}(
   StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.RestPathSync }};
   if (!path) return std::move(path).status();
   std::vector<std::pair<std::string, std::string>> query_params;
-{{- if .Codec.HasRestQueryParams }}
-{{- include "templates/partials/rest_query_params" .Codec }}
-{{- end }}
+  {{- if .Codec.HasRestQueryParams }}
+  {{- include "templates/partials/rest_query_params" .Codec }}
+  {{- end }}
   return rest_internal::{{ .Codec.RestHTTPVerb }}<google::cloud::rest_internal::EmptyResponseType>(
       *service_, rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }}, {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
       *std::move(path), std::move(query_params));
@@ -130,9 +130,9 @@ Default{{ .Codec.Service.RestStubClassName }}::{{ .Codec.Name }}(
   StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.RestPathSync }};
   if (!path) return std::move(path).status();
   std::vector<std::pair<std::string, std::string>> query_params;
-{{- if .Codec.HasRestQueryParams }}
-{{- include "templates/partials/rest_query_params" .Codec }}
-{{- end }}
+  {{- if .Codec.HasRestQueryParams }}
+  {{- include "templates/partials/rest_query_params" .Codec }}
+  {{- end }}
   return rest_internal::{{ .Codec.RestHTTPVerb }}<{{ .Codec.ResponseCppType }}>(
       *service_, rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }}, {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
       *std::move(path), std::move(query_params));
@@ -160,9 +160,9 @@ Default{{ .Codec.Service.RestStubClassName }}::Async{{ .Codec.Name }}(
         return;
       }
       std::vector<std::pair<std::string, std::string>> query_params;
-{{- if .Codec.HasRestQueryParams }}
-{{- include "templates/partials/rest_query_params" .Codec }}
-{{- end }}
+      {{- if .Codec.HasRestQueryParams }}
+      {{- include "templates/partials/rest_query_params" .Codec }}
+      {{- end }}
       p.set_value(rest_internal::{{ .Codec.RestHTTPVerb }}<google::protobuf::Empty>(
           *service, *rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }}, {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
           *std::move(path), std::move(query_params)));
@@ -194,9 +194,9 @@ Default{{ .Codec.Service.RestStubClassName }}::Async{{ .Codec.Name }}(
         return;
       }
       std::vector<std::pair<std::string, std::string>> query_params;
-{{- if .Codec.HasRestQueryParams }}
-{{- include "templates/partials/rest_query_params" .Codec }}
-{{- end }}
+      {{- if .Codec.HasRestQueryParams }}
+      {{- include "templates/partials/rest_query_params" .Codec }}
+      {{- end }}
       p.set_value(rest_internal::{{ .Codec.RestHTTPVerb }}<{{ .Codec.ResponseCppType }}>(
           *service, *rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }}, {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
           *std::move(path), std::move(query_params)));

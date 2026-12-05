@@ -42,7 +42,7 @@ std::unique_ptr<::google::cloud::AsyncStreamingReadWriteRpc<
 }
 {{- else if .Codec.IsLongrunning }}
 {{- "\n" }}
-{{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}
+future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
 {{ .Codec.Service.ConnectionClassName }}::{{ .Codec.Name }}(
     {{ .Codec.RequestCppType }} const&) {
   return google::cloud::make_ready_future<
@@ -50,7 +50,7 @@ std::unique_ptr<::google::cloud::AsyncStreamingReadWriteRpc<
     Status(StatusCode::kUnimplemented, "not implemented"));
 }
 
-{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.Longrunning.OperationCppType }}>{{ end }}
+StatusOr<{{ .Codec.Longrunning.OperationCppType }}>
 {{ .Codec.Service.ConnectionClassName }}::{{ .Codec.Name }}(
     NoAwaitTag,
     {{ .Codec.RequestCppType }} const&) {
@@ -58,7 +58,7 @@ std::unique_ptr<::google::cloud::AsyncStreamingReadWriteRpc<
     Status(StatusCode::kUnimplemented, "not implemented"));
 }
 
-{{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}
+future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
 {{ .Codec.Service.ConnectionClassName }}::{{ .Codec.Name }}(
     {{ .Codec.Longrunning.OperationCppType }} const&) {
   return google::cloud::make_ready_future<

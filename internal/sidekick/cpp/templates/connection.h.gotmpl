@@ -173,13 +173,13 @@ class {{ .Codec.ConnectionClassName }} {
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request);
   {{- else if .Codec.IsLongrunning }}
   {{- "\n" }}
-  virtual {{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}
+  virtual future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request);
 
-  virtual {{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.Longrunning.OperationCppType }}>{{ end }}
+  virtual StatusOr<{{ .Codec.Longrunning.OperationCppType }}>
   {{ .Codec.Name }}(NoAwaitTag, {{ .Codec.RequestCppType }} const& request);
 
-  virtual {{ if .Codec.IsResponseEmpty }}future<Status>{{ else }}future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>{{ end }}
+  virtual future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
   {{ .Codec.Name }}( {{ .Codec.Longrunning.OperationCppType }} const& operation);
   {{- else if .Codec.IsPaginated }}
   {{- "\n" }}

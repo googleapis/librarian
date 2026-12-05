@@ -206,9 +206,9 @@ func TestParseExplicitRouting_Error(t *testing.T) {
 	method := api.NewTestMethod("Method0").WithInput(reqMsg).WithRawRoutingParameters(
 		&api.RawRoutingParameter{Field: "foo", PathTemplate: "projects/*/no-braces"},
 	)
-	_, err := parseExplicitRouting(method)
-	if !errors.Is(err, errInvalidRoutingTemplate) {
-		t.Errorf("got error %v, want %v", err, errInvalidRoutingTemplate)
+	_, gotErr := parseExplicitRouting(method)
+	if !errors.Is(gotErr, errInvalidRoutingTemplate) {
+		t.Errorf("parseExplicitRouting() error = %v, wantErr %v", gotErr, errInvalidRoutingTemplate)
 	}
 }
 
