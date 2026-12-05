@@ -27,13 +27,14 @@ import (
 func TestNewCodec(t *testing.T) {
 	currentYear := strconv.Itoa(time.Now().UTC().Year())
 	for _, test := range []struct {
-		name  string
-		input *config.CppService
-		want  *codec
+		name   string
+		libCfg *config.CppLibrary
+		svcCfg *config.CppService
+		want   *codec
 	}{
 		{
 			name: "defaults grpc transport to true and fills current year",
-			input: &config.CppService{
+			svcCfg: &config.CppService{
 				ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
 				ProductPath:      "google/cloud/secretmanager/v1/",
 			},
@@ -46,8 +47,45 @@ func TestNewCodec(t *testing.T) {
 			},
 		},
 		{
+			name: "normalizes namespace_root from library config",
+			libCfg: &config.CppLibrary{
+				NamespaceRoot: "generator/integration_tests/",
+			},
+			svcCfg: &config.CppService{
+				ServiceProtoPath: "generator/integration_tests/test.proto",
+				ProductPath:      "generator/integration_tests/golden/v1",
+				CopyrightYear:    "2022",
+			},
+			want: &codec{
+				ServiceProtoPath:      "generator/integration_tests/test.proto",
+				ProductPath:           "generator/integration_tests/golden/v1",
+				NamespaceRoot:         "generator/integration_tests",
+				CopyrightYear:         "2022",
+				OmittedServices:       map[string]bool{},
+				GenerateGrpcTransport: true,
+			},
+		},
+		{
+			name: "dot namespace_root normalizes to empty",
+			libCfg: &config.CppLibrary{
+				NamespaceRoot: ".",
+			},
+			svcCfg: &config.CppService{
+				ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
+				ProductPath:      "google/cloud/secretmanager/v1",
+				CopyrightYear:    "2024",
+			},
+			want: &codec{
+				ServiceProtoPath:      "google/cloud/secretmanager/v1/service.proto",
+				ProductPath:           "google/cloud/secretmanager/v1",
+				CopyrightYear:         "2024",
+				OmittedServices:       map[string]bool{},
+				GenerateGrpcTransport: true,
+			},
+		},
+		{
 			name: "explicit flags and mappings",
-			input: &config.CppService{
+			svcCfg: &config.CppService{
 				ServiceProtoPath:            "google/cloud/compute/disks/v1/disks.proto",
 				ProductPath:                 "google/cloud/compute/disks/v1",
 				CopyrightYear:               "2023",
@@ -84,7 +122,7 @@ func TestNewCodec(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := newCodec(test.input)
+			got, err := newCodec(test.libCfg, test.svcCfg)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -126,9 +164,69 @@ func TestNewCodec_Error(t *testing.T) {
 			input:   &config.CppService{ProductPath: "."},
 			wantErr: ErrInvalidProductPath,
 		},
+		{
+			name: "service name mapping with path traversal",
+			input: &config.CppService{
+				ProductPath:        "google/cloud/test/v1",
+				ServiceNameMapping: map[string]string{"Echo": "foo/../../evil"},
+			},
+			wantErr: ErrInvalidServiceName,
+		},
+		{
+			name: "service name mapping with empty value",
+			input: &config.CppService{
+				ProductPath:        "google/cloud/test/v1",
+				ServiceNameMapping: map[string]string{"Echo": ""},
+			},
+			wantErr: ErrInvalidServiceName,
+		},
+		{
+			name: "service name mapping starting with digit",
+			input: &config.CppService{
+				ProductPath:        "google/cloud/test/v1",
+				ServiceNameMapping: map[string]string{"Echo": "123Service"},
+			},
+			wantErr: ErrInvalidServiceName,
+		},
+		{
+			name: "service name mapping with backslash",
+			input: &config.CppService{
+				ProductPath:        "google/cloud/test/v1",
+				ServiceNameMapping: map[string]string{"Echo": `Foo\Bar`},
+			},
+			wantErr: ErrInvalidServiceName,
+		},
+		{
+			name: "service name mapping with dot",
+			input: &config.CppService{
+				ProductPath:        "google/cloud/test/v1",
+				ServiceNameMapping: map[string]string{"Echo": "Foo.Bar"},
+			},
+			wantErr: ErrInvalidServiceName,
+		},
+		{
+			name: "invalid idempotency override value",
+			input: &config.CppService{
+				ProductPath: "google/cloud/test/v1",
+				IdempotencyOverrides: []*config.CppIdempotencyOverride{
+					{RPCName: "Echo.Ping", Idempotency: "MAYBE"},
+				},
+			},
+			wantErr: ErrInvalidIdempotency,
+		},
+		{
+			name: "empty idempotency override value",
+			input: &config.CppService{
+				ProductPath: "google/cloud/test/v1",
+				IdempotencyOverrides: []*config.CppIdempotencyOverride{
+					{RPCName: "Echo.Ping", Idempotency: ""},
+				},
+			},
+			wantErr: ErrInvalidIdempotency,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, gotErr := newCodec(test.input)
+			_, gotErr := newCodec(nil, test.input)
 			if !errors.Is(gotErr, test.wantErr) {
 				t.Errorf("newCodec() error = %v, wantErr %v", gotErr, test.wantErr)
 			}

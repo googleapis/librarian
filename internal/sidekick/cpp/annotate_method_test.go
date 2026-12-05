@@ -210,6 +210,50 @@ func TestAnnotateMethod(t *testing.T) {
 				ExplicitRoutingCount: 2,
 			},
 		},
+		{
+			name: "ProtoRawHTTP fallback when RawHTTP is nil",
+			build: func() ([]*api.Message, *api.Method) {
+				reqMsg := api.NewTestMessage("GetCaseRequest").
+					WithPackage("google.cloud.secretmanager.v1").
+					WithFields(
+						api.NewTestField("case").WithType(api.TypezString),
+					)
+				respMsg := api.NewTestMessage("Secret").
+					WithPackage("google.cloud.secretmanager.v1")
+				m := api.NewTestMethod("GetCase").
+					WithInput(reqMsg).
+					WithOutput(respMsg).
+					WithProtoRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{case=*}"})
+				return []*api.Message{reqMsg, respMsg}, m
+			},
+			want: &methodAnnotations{
+				Name:                  "GetCase",
+				GrpcStubMember:        "grpc_stub_",
+				RequestCppType:        "google::cloud::secretmanager::v1::GetCaseRequest",
+				ResponseCppType:       "google::cloud::secretmanager::v1::Secret",
+				RequestProtoFullName:  "google.cloud.secretmanager.v1.GetCaseRequest",
+				ResponseProtoFullName: "google.cloud.secretmanager.v1.Secret",
+				IsNonStreaming:        true,
+				IsPlainUnary:          true,
+				IsAsyncImplMethod:     true,
+				Idempotency:           "kIdempotent",
+				ImplicitRouting: []implicitRoutingParam{
+					{IsFirst: true, EncodedFieldPath: "case", AccessorChain: []string{"case_"}},
+				},
+				HasImplicitRouting: true,
+				IsRestMethod:       true,
+				IsRestAsyncMethod:  true,
+				RestHTTPVerb:       "Get",
+				RestPathPieces: []restPathPieceAnnotation{
+					{IsFirst: true, IsAPIVersion: true, Literal: "v1"},
+					{AccessorChain: []string{"case_"}},
+				},
+				RestQueryParams: []restQueryParamAnnotation{
+					{Name: "case", IsString: true},
+				},
+				HasRestQueryParams: true,
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			msgs, method := test.build()

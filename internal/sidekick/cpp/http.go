@@ -551,12 +551,22 @@ func isKnownIdempotentMethod(method *api.Method) bool {
 		outName == "google.iam.v1.TestIamPermissionsResponse"
 }
 
+func effectiveHTTPRule(method *api.Method) *api.RawHTTPRule {
+	if method == nil {
+		return nil
+	}
+	if rule := method.RawHTTP(); rule != nil {
+		return rule
+	}
+	return method.ProtoRawHTTP()
+}
+
 func defaultIdempotency(method *api.Method) string {
 	if isKnownIdempotentMethod(method) {
 		return "kIdempotent"
 	}
-	if method != nil && method.RawHTTP() != nil {
-		switch strings.ToLower(method.RawHTTP().Verb) {
+	if rule := effectiveHTTPRule(method); rule != nil {
+		switch strings.ToLower(rule.Verb) {
 		case "get", "put":
 			return "kIdempotent"
 		}

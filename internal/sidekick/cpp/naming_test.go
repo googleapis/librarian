@@ -121,9 +121,10 @@ func TestFormatHeaderIncludeGuard(t *testing.T) {
 
 func TestBuildNamespaces(t *testing.T) {
 	for _, test := range []struct {
-		name        string
-		productPath string
-		want        cppNamespaces
+		name          string
+		productPath   string
+		namespaceRoot string
+		want          cppNamespaces
 	}{
 		{
 			name:        "top-level google/cloud library",
@@ -166,8 +167,9 @@ func TestBuildNamespaces(t *testing.T) {
 			},
 		},
 		{
-			name:        "golden top-level",
-			productPath: "blah/golden",
+			name:          "custom namespace root top-level",
+			productPath:   "blah/golden",
+			namespaceRoot: "blah",
 			want: cppNamespaces{
 				Public:       "golden",
 				Internal:     "golden_internal",
@@ -176,13 +178,46 @@ func TestBuildNamespaces(t *testing.T) {
 			},
 		},
 		{
-			name:        "golden versioned",
-			productPath: "generator/integration_tests/golden/v1",
+			name:          "custom namespace root versioned",
+			productPath:   "generator/integration_tests/golden/v1",
+			namespaceRoot: "generator/integration_tests",
 			want: cppNamespaces{
 				Public:       "golden_v1",
 				Internal:     "golden_v1_internal",
 				Mocks:        "golden_v1_mocks",
 				OptionsGroup: "generator-integration_tests-golden-options",
+			},
+		},
+		{
+			name:          "custom namespace root with trailing slash",
+			productPath:   "custom/tests/demo/v2",
+			namespaceRoot: "custom/tests/",
+			want: cppNamespaces{
+				Public:       "demo_v2",
+				Internal:     "demo_v2_internal",
+				Mocks:        "demo_v2_mocks",
+				OptionsGroup: "custom-tests-demo-options",
+			},
+		},
+		{
+			name:        "golden path without namespace root uses last segment fallback",
+			productPath: "generator/integration_tests/golden/v1",
+			want: cppNamespaces{
+				Public:       "v1",
+				Internal:     "v1_internal",
+				Mocks:        "v1_mocks",
+				OptionsGroup: "generator-integration_tests-golden-v1-options",
+			},
+		},
+		{
+			name:          "non-matching namespace root falls back to google/cloud rule",
+			productPath:   "google/cloud/test/v1",
+			namespaceRoot: "other/root",
+			want: cppNamespaces{
+				Public:       "test_v1",
+				Internal:     "test_v1_internal",
+				Mocks:        "test_v1_mocks",
+				OptionsGroup: "google-cloud-test-options",
 			},
 		},
 		{
@@ -202,7 +237,7 @@ func TestBuildNamespaces(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := buildNamespaces(test.productPath)
+			got := buildNamespaces(test.productPath, test.namespaceRoot)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

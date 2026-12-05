@@ -212,58 +212,140 @@ func TestParseExplicitRouting_Error(t *testing.T) {
 	}
 }
 
-func TestExtractImplicitRouting(t *testing.T) {
+func TestResolveImplicitRouting(t *testing.T) {
 	reqMsg := api.NewTestMessage("Request").WithPackage("test.v1").WithFields(
 		api.NewTestField("parent").WithType(api.TypezString),
+		api.NewTestField("name").WithType(api.TypezString),
+		api.NewTestField("case").WithType(api.TypezString),
 	)
+	svc := api.NewTestService("WidgetService").WithPackage("test.v1")
+
+	type implicitResult struct {
+		Params []httpFieldSubstitution
+		Has    bool
+	}
 
 	for _, test := range []struct {
 		name   string
 		method *api.Method
-		want   []httpFieldSubstitution
+		want   implicitResult
 	}{
+		{
+			name:   "nil method",
+			method: nil,
+			want:   implicitResult{},
+		},
 		{
 			name: "extracts HTTP field substitutions when no explicit routing",
 			method: api.NewTestMethod("Create").
 				WithInput(reqMsg).
+				WithSourceServiceID(".test.v1.WidgetService").
 				WithRawHTTP(&api.RawHTTPRule{
 					Verb: "post",
 					Path: "/v1/{parent=projects/*/locations/*}/widgets",
 					Body: "*",
 				}),
-			want: []httpFieldSubstitution{
-				{
-					FieldPath:        "parent",
-					EncodedFieldPath: "parent",
-					Pattern:          "projects/*/locations/*",
-					AccessorChain:    []string{"parent"},
+			want: implicitResult{
+				Params: []httpFieldSubstitution{
+					{
+						FieldPath:        "parent",
+						EncodedFieldPath: "parent",
+						Pattern:          "projects/*/locations/*",
+						AccessorChain:    []string{"parent"},
+					},
 				},
+				Has: true,
+			},
+		},
+		{
+			name: "falls back to ProtoRawHTTP when RawHTTP is nil",
+			method: api.NewTestMethod("GetCase").
+				WithInput(reqMsg).
+				WithSourceServiceID(".test.v1.WidgetService").
+				WithProtoRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{case=*}"}),
+			want: implicitResult{
+				Params: []httpFieldSubstitution{
+					{
+						FieldPath:        "case",
+						EncodedFieldPath: "case",
+						Pattern:          "*",
+						AccessorChain:    []string{"case_"},
+					},
+				},
+				Has: true,
 			},
 		},
 		{
 			name: "suppressed when explicit routing parameters exist",
 			method: api.NewTestMethod("Create").
 				WithInput(reqMsg).
+				WithSourceServiceID(".test.v1.WidgetService").
 				WithRawHTTP(&api.RawHTTPRule{
 					Verb: "post",
 					Path: "/v1/{parent=projects/*/locations/*}/widgets",
 				}).
 				WithRawRoutingParameters(&api.RawRoutingParameter{Field: "parent"}),
-			want: nil,
+			want: implicitResult{},
 		},
 		{
 			name: "nil when HTTP path has no substitutions",
 			method: api.NewTestMethod("Ping").
 				WithInput(reqMsg).
+				WithSourceServiceID(".test.v1.WidgetService").
 				WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/ping"}),
-			want: nil,
+			want: implicitResult{},
+		},
+		{
+			name: "mixin without proto google.api.http sets Has false despite YAML override",
+			method: api.NewTestMethod("WaitOperation").
+				WithInput(reqMsg).
+				WithSourceServiceID(".google.longrunning.Operations").
+				WithMixinFromHTTPRules(true).
+				WithMixinInServiceConfigAPIs(true).
+				WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{name=projects/*/operations/*}:wait", Body: "*"}).
+				WithProtoRawHTTP(nil),
+			want: implicitResult{
+				Params: []httpFieldSubstitution{
+					{
+						FieldPath:        "name",
+						EncodedFieldPath: "name",
+						Pattern:          "projects/*/operations/*",
+						AccessorChain:    []string{"name"},
+					},
+				},
+				Has: false,
+			},
+		},
+		{
+			name: "mixin with proto field substitution sets Has true despite parameterless YAML override",
+			method: api.NewTestMethod("ListOperations").
+				WithInput(reqMsg).
+				WithSourceServiceID(".google.longrunning.Operations").
+				WithMixinFromHTTPRules(true).
+				WithMixinInServiceConfigAPIs(true).
+				WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/operations"}).
+				WithProtoRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=operations}"}),
+			want: implicitResult{
+				Params: nil,
+				Has:    true,
+			},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := extractImplicitRouting(test.method)
+			effectiveRule := effectiveHTTPRule(test.method)
+			var inputType *api.Message
+			if test.method != nil {
+				inputType = test.method.InputType()
+			}
+			effectiveInfo, err := parseHTTPExtension(effectiveRule, inputType)
 			if err != nil {
 				t.Fatal(err)
 			}
+			gotParams, gotHas, err := resolveImplicitRouting(svc, test.method, effectiveRule, effectiveInfo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := implicitResult{Params: gotParams, Has: gotHas}
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -285,73 +367,5 @@ func TestLibstdcxxUnorderedKeyOrderRehash(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-}
-
-func TestHasProtoHTTPRoutingHeader(t *testing.T) {
-	reqMsg := api.NewTestMessage("OpRequest").WithPackage("google.longrunning").WithFields(
-		api.NewTestField("name").WithType(api.TypezString),
-	)
-	svc := api.NewTestService("WidgetService").WithPackage("test.v1")
-
-	for _, test := range []struct {
-		name   string
-		method *api.Method
-		want   bool
-	}{
-		{
-			name:   "nil method",
-			method: nil,
-			want:   false,
-		},
-		{
-			name: "mixin without proto google.api.http returns false despite YAML override",
-			method: api.NewTestMethod("WaitOperation").
-				WithInput(reqMsg).
-				WithSourceServiceID(".google.longrunning.Operations").
-				WithMixinFromHTTPRules(true).
-				WithMixinInServiceConfigAPIs(true).
-				WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{name=projects/*/operations/*}:wait", Body: "*"}).
-				WithProtoRawHTTP(nil),
-			want: false,
-		},
-		{
-			name: "mixin with proto field substitution returns true despite parameterless YAML override",
-			method: api.NewTestMethod("ListOperations").
-				WithInput(reqMsg).
-				WithSourceServiceID(".google.longrunning.Operations").
-				WithMixinFromHTTPRules(true).
-				WithMixinInServiceConfigAPIs(true).
-				WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/operations"}).
-				WithProtoRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=operations}"}),
-			want: true,
-		},
-		{
-			name: "native method with RawHTTP fallback and substitution returns true",
-			method: api.NewTestMethod("GetWidget").
-				WithInput(reqMsg).
-				WithSourceServiceID(".test.v1.WidgetService").
-				WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/widgets/*}"}),
-			want: true,
-		},
-		{
-			name: "suppressed when explicit routing exists",
-			method: api.NewTestMethod("GetWidget").
-				WithInput(reqMsg).
-				WithSourceServiceID(".test.v1.WidgetService").
-				WithProtoRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/widgets/*}"}).
-				WithRawRoutingParameters(&api.RawRoutingParameter{Field: "name"}),
-			want: false,
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			got, err := hasProtoHTTPRoutingHeader(svc, test.method)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got != test.want {
-				t.Errorf("hasProtoHTTPRoutingHeader() = %v, want %v", got, test.want)
-			}
-		})
 	}
 }

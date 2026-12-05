@@ -225,31 +225,29 @@ func methodProtoRawHTTP(svc *api.Service, method *api.Method) *api.RawHTTPRule {
 	return method.RawHTTP()
 }
 
-func hasProtoHTTPRoutingHeader(svc *api.Service, method *api.Method) (bool, error) {
+func resolveImplicitRouting(
+	svc *api.Service,
+	method *api.Method,
+	effectiveRule *api.RawHTTPRule,
+	effectiveInfo *httpExtensionInfo,
+) ([]httpFieldSubstitution, bool, error) {
 	if method == nil || len(method.RawRoutingParameters()) > 0 {
-		return false, nil
+		return nil, false, nil
+	}
+	var implicit []httpFieldSubstitution
+	if effectiveInfo != nil && len(effectiveInfo.FieldSubstitutions) > 0 {
+		implicit = effectiveInfo.FieldSubstitutions
 	}
 	protoRule := methodProtoRawHTTP(svc, method)
 	if protoRule == nil {
-		return false, nil
+		return implicit, false, nil
 	}
-	info, err := parseHTTPExtension(protoRule, method.InputType())
+	if protoRule == effectiveRule {
+		return implicit, len(implicit) > 0, nil
+	}
+	protoInfo, err := parseHTTPExtension(protoRule, method.InputType())
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
-	return info != nil && len(info.FieldSubstitutions) > 0, nil
-}
-
-func extractImplicitRouting(method *api.Method) ([]httpFieldSubstitution, error) {
-	if method == nil || len(method.RawRoutingParameters()) > 0 || method.RawHTTP() == nil {
-		return nil, nil
-	}
-	info, err := parseHTTPExtension(method.RawHTTP(), method.InputType())
-	if err != nil {
-		return nil, err
-	}
-	if info == nil || len(info.FieldSubstitutions) == 0 {
-		return nil, nil
-	}
-	return info.FieldSubstitutions, nil
+	return implicit, protoInfo != nil && len(protoInfo.FieldSubstitutions) > 0, nil
 }

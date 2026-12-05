@@ -147,7 +147,7 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 			if err != nil {
 				return fmt.Errorf("parsing service %q: %w", job.protoPath, err)
 			}
-			if err := sidekickcpp.Generate(gctx, model, job.outDir, job.effectiveSvc); err != nil {
+			if err := sidekickcpp.Generate(gctx, model, job.outDir, library.Cpp, job.effectiveSvc); err != nil {
 				return fmt.Errorf("generating service %q: %w", job.protoPath, err)
 			}
 			return nil

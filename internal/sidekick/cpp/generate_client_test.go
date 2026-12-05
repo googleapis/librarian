@@ -47,7 +47,7 @@ func TestGenerate_ClientSamplesAndSources(t *testing.T) {
 			},
 		},
 	}
-	if err := Generate(t.Context(), buildClientTestModel(), outDir, svcCfg); err != nil {
+	if err := Generate(t.Context(), buildClientTestModel(), outDir, nil, svcCfg); err != nil {
 		t.Fatal(err)
 	}
 
@@ -265,7 +265,7 @@ func TestGenerate_ClientAndSamplesVariants(t *testing.T) {
 			model.WithSourceLocation("google.cloud.cpp.compute.v1.Operation", "google/cloud/compute/v1/operation.proto", 20)
 
 			outDir := t.TempDir()
-			if err := Generate(t.Context(), model, outDir, test.cfg); err != nil {
+			if err := Generate(t.Context(), model, outDir, nil, test.cfg); err != nil {
 				t.Fatal(err)
 			}
 			b, err := os.ReadFile(filepath.Join(outDir, filepath.FromSlash(test.file)))

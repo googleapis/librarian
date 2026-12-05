@@ -181,14 +181,19 @@ func formatHeaderIncludeGuard(headerPath string) string {
 	return strings.ToUpper(headerGuardReplacer.Replace("GOOGLE_CLOUD_CPP_" + headerPath))
 }
 
-func parseProductPath(productPath string) productPathParts {
-	rawParts := strings.Split(productPath, "/")
+func splitPathParts(p string) []string {
+	rawParts := strings.Split(p, "/")
 	parts := make([]string, 0, len(rawParts))
-	for _, p := range rawParts {
-		if p != "" {
-			parts = append(parts, p)
+	for _, part := range rawParts {
+		if part != "" {
+			parts = append(parts, part)
 		}
 	}
+	return parts
+}
+
+func parseProductPath(productPath, namespaceRoot string) productPathParts {
+	parts := splitPathParts(productPath)
 	if len(parts) == 0 {
 		return productPathParts{}
 	}
@@ -199,17 +204,19 @@ func parseProductPath(productPath string) productPathParts {
 			ServiceSubdirectory: strings.Join(parts[idx+1:], "/"),
 		}
 	}
+	if rootParts := splitPathParts(namespaceRoot); len(rootParts) > 0 &&
+		len(parts) > len(rootParts) &&
+		slices.Equal(parts[:len(rootParts)], rootParts) {
+		return makeResult(len(rootParts))
+	}
 	if len(parts) > 2 && parts[0] == "google" && parts[1] == "cloud" {
 		return makeResult(2)
-	}
-	if idx := slices.Index(parts, "golden"); idx != -1 {
-		return makeResult(idx)
 	}
 	return makeResult(len(parts) - 1)
 }
 
-func buildNamespaces(productPath string) cppNamespaces {
-	parsed := parseProductPath(productPath)
+func buildNamespaces(productPath, namespaceRoot string) cppNamespaces {
+	parsed := parseProductPath(productPath, namespaceRoot)
 	if parsed.LibraryName == "" {
 		return cppNamespaces{}
 	}

@@ -185,7 +185,7 @@ func TestGenerate_Gating(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			outDir := t.TempDir()
 			model := api.NewTestAPI(nil, nil, test.services)
-			if err := Generate(t.Context(), model, outDir, test.svcCfg); err != nil {
+			if err := Generate(t.Context(), model, outDir, nil, test.svcCfg); err != nil {
 				t.Fatal(err)
 			}
 			gotFiles := collectFiles(t, outDir)
@@ -205,7 +205,7 @@ func TestGenerate_Content(t *testing.T) {
 		ProductPath:      "google/cloud/secretmanager/v1",
 		CopyrightYear:    "2021",
 	}
-	if err := Generate(t.Context(), model, outDir, svcCfg); err != nil {
+	if err := Generate(t.Context(), model, outDir, nil, svcCfg); err != nil {
 		t.Fatal(err)
 	}
 
@@ -548,7 +548,7 @@ func TestGenerate_OptionsAndPolicies(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			outDir := t.TempDir()
 			model := newFixture(test.includeLRO)
-			if err := Generate(t.Context(), model, outDir, test.svcCfg); err != nil {
+			if err := Generate(t.Context(), model, outDir, nil, test.svcCfg); err != nil {
 				t.Fatal(err)
 			}
 			gotBytes, err := os.ReadFile(filepath.Join(outDir, filepath.FromSlash(test.relPath)))
@@ -667,7 +667,7 @@ func TestGenerate_GrpcStubs(t *testing.T) {
 		GenerateRoundRobinDecorator:  true,
 		ExperimentalOperationContext: true,
 	}
-	if err := Generate(t.Context(), newStubFixture(), outDir, svcCfg); err != nil {
+	if err := Generate(t.Context(), newStubFixture(), outDir, nil, svcCfg); err != nil {
 		t.Fatal(err)
 	}
 
@@ -774,6 +774,233 @@ func TestGenerate_GrpcStubs(t *testing.T) {
 	}
 }
 
+func TestGenerate_NamespaceRootAndEdgeCases(t *testing.T) {
+	t.Run("custom namespace_root sets C++ namespaces", func(t *testing.T) {
+		outDir := t.TempDir()
+		svc := api.NewTestService("DemoService").WithPackage("custom.tests.demo.v1")
+		model := api.NewTestAPI(nil, nil, []*api.Service{svc})
+		libCfg := &config.CppLibrary{NamespaceRoot: "custom/tests"}
+		svcCfg := &config.CppService{
+			ServiceProtoPath: "custom/tests/demo/v1/demo.proto",
+			ProductPath:      "custom/tests/demo/v1",
+			CopyrightYear:    "2026",
+		}
+		if err := Generate(t.Context(), model, outDir, libCfg, svcCfg); err != nil {
+			t.Fatal(err)
+		}
+		gotBytes, err := os.ReadFile(filepath.Join(outDir, "demo_client.h"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := string(gotBytes)
+		if !strings.Contains(got, "namespace demo_v1 {") {
+			t.Errorf("demo_client.h missing expected namespace demo_v1:\n%s", got)
+		}
+	})
+
+	t.Run("omitted service, omitted RPC, and inactive mixin do not fail or leak includes", func(t *testing.T) {
+		outDir := t.TempDir()
+		reqMsg := api.NewTestMessage("WidgetRequest").
+			WithPackage("google.cloud.widget.v1").
+			WithFields(
+				api.NewTestField("name").WithType(api.TypezString),
+				api.NewTestField("request_id").WithType(api.TypezString).WithFormatUUID4(true),
+				api.NewTestField("old_field").WithType(api.TypezString).WithDeprecated(true),
+			)
+		respMsg := api.NewTestMessage("Widget").WithPackage("google.cloud.widget.v1")
+		opMsg := api.NewTestMessage("Operation").WithPackage("google.cloud.widget.v1")
+
+		omittedSvc := api.NewTestService("OmittedService").
+			WithPackage("google.cloud.widget.v1").
+			WithMethods(
+				api.NewTestMethod("UnsupportedRPC").
+					WithInput(reqMsg).
+					WithOutput(opMsg).
+					WithOperationService("UnsupportedOpSvc").
+					WithRawHTTP(&api.RawHTTPRule{Verb: "custom", Path: "/v1/omitted"}),
+			)
+		activeSvc := api.NewTestService("WidgetService").
+			WithPackage("google.cloud.widget.v1").
+			WithMethods(
+				api.NewTestMethod("GetWidget").
+					WithInput(reqMsg).
+					WithOutput(respMsg).
+					WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=widgets/*}"}),
+				api.NewTestMethod("OmittedRPC").
+					WithInput(reqMsg).
+					WithOutput(opMsg).
+					WithOperationService("UnsupportedOpSvc").
+					WithRawHTTP(&api.RawHTTPRule{Verb: "custom", Path: "/v1/bad"}).
+					WithRawMethodSignatures("old_field").
+					WithConfiguredAutoPopulatedFieldNames("request_id"),
+				api.NewTestMethod("CancelOperation").
+					WithInput(reqMsg).
+					WithOutput(opMsg).
+					WithSourceServiceID(".google.longrunning.Operations").
+					WithMixinFromHTTPRules(true).
+					WithMixinInServiceConfigAPIs(false).
+					WithOperationService("UnsupportedOpSvc").
+					WithRawHTTP(&api.RawHTTPRule{Verb: "custom", Path: "/v1/inactive"}).
+					WithRawMethodSignatures("old_field").
+					WithConfiguredAutoPopulatedFieldNames("request_id"),
+			)
+
+		model := api.NewTestAPI([]*api.Message{reqMsg, respMsg, opMsg}, nil, []*api.Service{omittedSvc, activeSvc})
+		svcCfg := &config.CppService{
+			ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
+			ProductPath:      "google/cloud/widget/v1",
+			CopyrightYear:    "2026",
+			OmittedServices:  []string{"OmittedService"},
+			OmittedRPCs:      []string{"OmittedRPC"},
+		}
+		if err := Generate(t.Context(), model, outDir, nil, svcCfg); err != nil {
+			t.Fatal(err)
+		}
+		clientCc, err := os.ReadFile(filepath.Join(outDir, "widget_client.cc"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(clientCc), "disable_deprecation_warnings.inc") {
+			t.Errorf("widget_client.cc unexpectedly includes disable_deprecation_warnings.inc:\n%s", clientCc)
+		}
+		connImplH, err := os.ReadFile(filepath.Join(outDir, "internal/widget_connection_impl.h"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(connImplH), "invocation_id_generator.h") {
+			t.Errorf("widget_connection_impl.h unexpectedly includes invocation_id_generator.h:\n%s", connImplH)
+		}
+	})
+
+	t.Run("ProtoRawHTTP fallback emits implicit routing params when RawHTTP is nil", func(t *testing.T) {
+		outDir := t.TempDir()
+		reqMsg := api.NewTestMessage("GetCaseRequest").
+			WithPackage("google.cloud.widget.v1").
+			WithFields(api.NewTestField("case").WithType(api.TypezString))
+		respMsg := api.NewTestMessage("Widget").WithPackage("google.cloud.widget.v1")
+		svc := api.NewTestService("WidgetService").
+			WithPackage("google.cloud.widget.v1").
+			WithMethods(
+				api.NewTestMethod("GetCase").
+					WithInput(reqMsg).
+					WithOutput(respMsg).
+					WithProtoRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{case=*}"}),
+			)
+		model := api.NewTestAPI([]*api.Message{reqMsg, respMsg}, nil, []*api.Service{svc})
+		svcCfg := &config.CppService{
+			ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
+			ProductPath:      "google/cloud/widget/v1",
+			CopyrightYear:    "2026",
+		}
+		if err := Generate(t.Context(), model, outDir, nil, svcCfg); err != nil {
+			t.Fatal(err)
+		}
+		metaCc, err := os.ReadFile(filepath.Join(outDir, "internal/widget_metadata_decorator.cc"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := string(metaCc)
+		want := `absl::StrCat("case=", internal::UrlEncode(request.case_()))`
+		if !strings.Contains(got, want) {
+			t.Errorf("widget_metadata_decorator.cc missing %q:\n%s", want, got)
+		}
+		if strings.Contains(got, "absl::StrCat()") {
+			t.Errorf("widget_metadata_decorator.cc unexpectedly emitted empty absl::StrCat():\n%s", got)
+		}
+	})
+}
+
+func TestGenerate_SymlinkContainment_Error(t *testing.T) {
+	newModel := func() *api.API {
+		return api.NewTestAPI(nil, nil, []*api.Service{
+			api.NewTestService("Echo").WithPackage("google.cloud.echo.v1"),
+		})
+	}
+	svcCfg := &config.CppService{
+		ServiceProtoPath: "google/cloud/echo/v1/echo.proto",
+		ProductPath:      "google/cloud/echo/v1",
+		CopyrightYear:    "2026",
+	}
+
+	t.Run("symlinked intermediate subdirectory rejected before writing", func(t *testing.T) {
+		outside := t.TempDir()
+		outDir := t.TempDir()
+		if err := os.Symlink(outside, filepath.Join(outDir, "internal")); err != nil {
+			t.Fatal(err)
+		}
+		gotErr := Generate(t.Context(), newModel(), outDir, nil, svcCfg)
+		if !errors.Is(gotErr, ErrOutputPathEscape) {
+			t.Fatalf("Generate() error = %v, wantErr %v", gotErr, ErrOutputPathEscape)
+		}
+		if gotOutside := collectFiles(t, outside); len(gotOutside) != 0 {
+			t.Errorf("outside dir unexpectedly modified: %v", gotOutside)
+		}
+		entries, err := os.ReadDir(outDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 || entries[0].Name() != "internal" {
+			t.Errorf("outDir unexpectedly modified before symlink check: %v", entries)
+		}
+	})
+
+	t.Run("symlinked output file rejected without overwriting target", func(t *testing.T) {
+		outside := t.TempDir()
+		victim := filepath.Join(outside, "victim.h")
+		const sentinel = "DO_NOT_OVERWRITE"
+		if err := os.WriteFile(victim, []byte(sentinel), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		outDir := t.TempDir()
+		if err := os.Symlink(victim, filepath.Join(outDir, "echo_client.h")); err != nil {
+			t.Fatal(err)
+		}
+		gotErr := Generate(t.Context(), newModel(), outDir, nil, svcCfg)
+		if !errors.Is(gotErr, ErrOutputPathEscape) {
+			t.Fatalf("Generate() error = %v, wantErr %v", gotErr, ErrOutputPathEscape)
+		}
+		gotBytes, err := os.ReadFile(victim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff(sentinel, string(gotBytes)); diff != "" {
+			t.Errorf("mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("dangling symlink output file rejected without creating target", func(t *testing.T) {
+		outside := t.TempDir()
+		victim := filepath.Join(outside, "new_victim.h")
+		outDir := t.TempDir()
+		if err := os.Symlink(victim, filepath.Join(outDir, "echo_client.h")); err != nil {
+			t.Fatal(err)
+		}
+		gotErr := Generate(t.Context(), newModel(), outDir, nil, svcCfg)
+		if !errors.Is(gotErr, ErrOutputPathEscape) {
+			t.Fatalf("Generate() error = %v, wantErr %v", gotErr, ErrOutputPathEscape)
+		}
+		if _, err := os.Lstat(victim); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("dangling symlink target unexpectedly created: err = %v", err)
+		}
+	})
+
+	t.Run("symlinked output root rejected", func(t *testing.T) {
+		outside := t.TempDir()
+		parent := t.TempDir()
+		linkOut := filepath.Join(parent, "link_out")
+		if err := os.Symlink(outside, linkOut); err != nil {
+			t.Fatal(err)
+		}
+		gotErr := Generate(t.Context(), newModel(), linkOut, nil, svcCfg)
+		if !errors.Is(gotErr, ErrOutputPathEscape) {
+			t.Fatalf("Generate() error = %v, wantErr %v", gotErr, ErrOutputPathEscape)
+		}
+		if gotOutside := collectFiles(t, outside); len(gotOutside) != 0 {
+			t.Errorf("outside dir unexpectedly modified: %v", gotOutside)
+		}
+	})
+}
+
 func TestGenerate_Error(t *testing.T) {
 	for _, test := range []struct {
 		name    string
@@ -820,7 +1047,19 @@ func TestGenerate_Error(t *testing.T) {
 				ProductPath:        "google/cloud/test/v1",
 				ServiceNameMapping: map[string]string{"Evil": "../../outside"},
 			},
-			wantErr: ErrOutputPathEscape,
+			wantErr: ErrInvalidServiceName,
+		},
+		{
+			name: "mapped service name with nested traversal",
+			model: api.NewTestAPI(nil, nil, []*api.Service{
+				api.NewTestService("Evil").WithPackage("google.cloud.test.v1"),
+			}),
+			outdir: t.TempDir(),
+			svcCfg: &config.CppService{
+				ProductPath:        "google/cloud/test/v1",
+				ServiceNameMapping: map[string]string{"Evil": "foo/../../evil"},
+			},
+			wantErr: ErrInvalidServiceName,
 		},
 		{
 			name: "empty outdir",
@@ -833,7 +1072,7 @@ func TestGenerate_Error(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			gotErr := Generate(t.Context(), test.model, test.outdir, test.svcCfg)
+			gotErr := Generate(t.Context(), test.model, test.outdir, nil, test.svcCfg)
 			if !errors.Is(gotErr, test.wantErr) {
 				t.Errorf("Generate() error = %v, wantErr %v", gotErr, test.wantErr)
 			}

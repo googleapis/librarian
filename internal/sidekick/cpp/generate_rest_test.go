@@ -39,7 +39,7 @@ func TestGenerateRestTransport_StandardService(t *testing.T) {
 		RetryableStatusCodes:          []string{"kUnavailable"},
 	}
 
-	if err := Generate(t.Context(), model, outDir, svcCfg); err != nil {
+	if err := Generate(t.Context(), model, outDir, nil, svcCfg); err != nil {
 		t.Fatal(err)
 	}
 
@@ -334,7 +334,7 @@ func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 				RetryableStatusCodes:  []string{"kUnavailable"},
 			}
 
-			if err := Generate(t.Context(), model, outDir, svcCfg); err != nil {
+			if err := Generate(t.Context(), model, outDir, nil, svcCfg); err != nil {
 				t.Fatal(err)
 			}
 
@@ -478,7 +478,7 @@ func TestGenerateRestTransport_EndpointLocationStyles(t *testing.T) {
 				Experimental:          test.experimental,
 				RetryableStatusCodes:  []string{"kUnavailable"},
 			}
-			if err := Generate(t.Context(), model, outDir, svcCfg); err != nil {
+			if err := Generate(t.Context(), model, outDir, nil, svcCfg); err != nil {
 				t.Fatal(err)
 			}
 			hdrBytes, err := os.ReadFile(filepath.Join(outDir, "widget_rest_connection.h"))

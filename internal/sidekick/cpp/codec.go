@@ -17,8 +17,10 @@ package cpp
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,11 +41,16 @@ var (
 	ErrOutputPathEscape = errors.New("generated output path escapes output directory")
 	// ErrInvalidEndpointEnvVar indicates that service_endpoint_env_var does not end with _ENDPOINT.
 	ErrInvalidEndpointEnvVar = errors.New("cpp service endpoint env var must end with _ENDPOINT")
+	// ErrInvalidServiceName indicates that a service name or mapping is not a valid C++ identifier.
+	ErrInvalidServiceName = errors.New("cpp service name must be a valid C++ identifier")
+	// ErrInvalidIdempotency indicates that an idempotency override value is unrecognized.
+	ErrInvalidIdempotency = errors.New("cpp idempotency override must be IDEMPOTENT or NON_IDEMPOTENT")
 )
 
 type codec struct {
 	ServiceProtoPath              string
 	ProductPath                   string
+	NamespaceRoot                 string
 	CopyrightYear                 string
 	AdditionalProtoFiles          []string
 	OmittedServices               map[string]bool
@@ -77,13 +84,23 @@ type codec struct {
 	ParameterCommentSubstitutions []*config.CppCommentSubstitution
 }
 
-func newCodec(svcCfg *config.CppService) (*codec, error) {
+func newCodec(libCfg *config.CppLibrary, svcCfg *config.CppService) (*codec, error) {
 	if svcCfg == nil {
 		return nil, ErrMissingServiceConfig
 	}
 	productPath, err := normalizeProductPath(svcCfg.ProductPath)
 	if err != nil {
 		return nil, err
+	}
+	var namespaceRoot string
+	if libCfg != nil {
+		namespaceRoot = normalizeNamespaceRoot(libCfg.NamespaceRoot)
+	}
+	for _, orig := range slices.Sorted(maps.Keys(svcCfg.ServiceNameMapping)) {
+		mapped := svcCfg.ServiceNameMapping[orig]
+		if !isValidCppIdentifier(mapped) {
+			return nil, fmt.Errorf("%w: %q mapped to %q", ErrInvalidServiceName, orig, mapped)
+		}
 	}
 	copyrightYear := svcCfg.CopyrightYear
 	if copyrightYear == "" {
@@ -104,16 +121,20 @@ func newCodec(svcCfg *config.CppService) (*codec, error) {
 			if o == nil || o.RPCName == "" {
 				continue
 			}
-			if o.Idempotency == "IDEMPOTENT" {
+			switch o.Idempotency {
+			case "IDEMPOTENT":
 				idempotencyOverrides[o.RPCName] = "kIdempotent"
-			} else {
+			case "NON_IDEMPOTENT":
 				idempotencyOverrides[o.RPCName] = "kNonIdempotent"
+			default:
+				return nil, fmt.Errorf("%w: %q for RPC %q", ErrInvalidIdempotency, o.Idempotency, o.RPCName)
 			}
 		}
 	}
 	return &codec{
 		ServiceProtoPath:              svcCfg.ServiceProtoPath,
 		ProductPath:                   productPath,
+		NamespaceRoot:                 namespaceRoot,
 		CopyrightYear:                 copyrightYear,
 		AdditionalProtoFiles:          svcCfg.AdditionalProtoFiles,
 		OmittedServices:               omittedServices,
@@ -160,4 +181,33 @@ func normalizeProductPath(raw string) (string, error) {
 		return "", fmt.Errorf("%w: %q", ErrInvalidProductPath, raw)
 	}
 	return strings.TrimSuffix(cleaned, "/"), nil
+}
+
+func normalizeNamespaceRoot(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	cleaned := strings.Trim(path.Clean(filepath.ToSlash(trimmed)), "/")
+	if cleaned == "." {
+		return ""
+	}
+	return cleaned
+}
+
+func isValidCppIdentifier(name string) bool {
+	if name == "" {
+		return false
+	}
+	first := name[0]
+	if !isUpperASCII(first) && !isLowerASCII(first) && first != '_' {
+		return false
+	}
+	for i := 1; i < len(name); i++ {
+		ch := name[i]
+		if !isUpperASCII(ch) && !isLowerASCII(ch) && !isDigitASCII(ch) && ch != '_' {
+			return false
+		}
+	}
+	return true
 }

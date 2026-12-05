@@ -167,9 +167,16 @@ type serviceAnnotations struct {
 }
 
 func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnotations) error {
+	if c.isOmittedService(s) {
+		s.SetAnnotations(&serviceAnnotations{Omitted: true})
+		return nil
+	}
 	effectiveName := c.effectiveServiceName(s.Name())
+	if !isValidCppIdentifier(effectiveName) {
+		return fmt.Errorf("%w: %q", ErrInvalidServiceName, effectiveName)
+	}
 	prefix := serviceNameToFilePath(effectiveName)
-	namespaces := buildNamespaces(c.ProductPath)
+	namespaces := buildNamespaces(c.ProductPath, c.NamespaceRoot)
 	protoFile := s.SourceFile()
 	if protoFile == "" {
 		protoFile = mAnn.ProtoFileName
@@ -197,10 +204,11 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	nativeMethods, mixinMethods := activeServiceMethods(s, c.OmittedRPCs)
 	methods := slices.Concat(nativeMethods, mixinMethods)
 	asyncMethods := activeAsyncMethods(s, c.GenAsyncRPCs)
+	allActiveMethods := uniqueActiveMethods(methods, asyncMethods)
 	hasLongrunning := slices.ContainsFunc(methods, isLongrunningOperation)
 	hasGRPCLongrunning := slices.ContainsFunc(methods, isGRPCLongrunningOperation)
 	hasPaginated := slices.ContainsFunc(methods, isPaginated)
-	hasRequestID := slices.ContainsFunc(s.Methods(), func(m *api.Method) bool {
+	hasRequestID := slices.ContainsFunc(allActiveMethods, func(m *api.Method) bool {
 		return requestIDFieldName(m) != ""
 	})
 	hasAsync := len(asyncMethods) > 0 || hasLongrunning
@@ -289,7 +297,6 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		Name:         effectiveName,
 		OriginalName: s.Name(),
 		FilePrefix:   prefix,
-		Omitted:      c.isOmittedService(s),
 		Deprecated:   s.Deprecated(),
 		IsDiscovery:  c.ProtoFileSource == "discovery_document",
 		Namespaces:   namespaces,
@@ -383,7 +390,7 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	}
 	s.SetAnnotations(sAnn)
 	usesDeprecatedSigField := false
-	for _, m := range s.Methods() {
+	for _, m := range allActiveMethods {
 		if err := c.annotateMethod(model, s, m, sAnn, iamInfo); err != nil {
 			return err
 		}
@@ -508,6 +515,24 @@ func activeAsyncMethods(svc *api.Service, genAsyncRPCs []string) []*api.Method {
 			continue
 		}
 		if isOmittedRPC(genAsyncRPCs, svc.Name(), m.Name()) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func uniqueActiveMethods(methods, asyncMethods []*api.Method) []*api.Method {
+	out := make([]*api.Method, 0, len(methods)+len(asyncMethods))
+	seen := make(map[*api.Method]bool, len(methods)+len(asyncMethods))
+	for _, m := range methods {
+		if !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+		}
+	}
+	for _, m := range asyncMethods {
+		if !seen[m] {
+			seen[m] = true
 			out = append(out, m)
 		}
 	}

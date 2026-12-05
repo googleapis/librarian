@@ -18,7 +18,10 @@ package cpp
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -34,18 +37,24 @@ var (
 	parsedTemplates = language.MustParseTemplates(templates)
 )
 
+type plannedFile struct {
+	service *api.Service
+	gen     language.GeneratedFile
+}
+
 // Generate renders C++ GAPIC source and header files for model into outdir.
-func Generate(_ context.Context, model *api.API, outdir string, svcCfg *config.CppService) error {
+func Generate(_ context.Context, model *api.API, outdir string, libCfg *config.CppLibrary, svcCfg *config.CppService) error {
 	if model == nil {
 		return ErrMissingModel
 	}
-	c, err := newCodec(svcCfg)
+	c, err := newCodec(libCfg, svcCfg)
 	if err != nil {
 		return err
 	}
 	if err := c.annotateModel(model); err != nil {
 		return err
 	}
+	var planned []plannedFile
 	for _, s := range model.Services() {
 		sAnn := s.Codec().(*serviceAnnotations)
 		if sAnn.Omitted {
@@ -55,9 +64,12 @@ func Generate(_ context.Context, model *api.API, outdir string, svcCfg *config.C
 			if err := validateOutputPath(outdir, gen.OutputPath); err != nil {
 				return err
 			}
-			if err := parsedTemplates.GenerateService(outdir, s, gen); err != nil {
-				return err
-			}
+			planned = append(planned, plannedFile{service: s, gen: gen})
+		}
+	}
+	for _, item := range planned {
+		if err := parsedTemplates.GenerateService(outdir, item.service, item.gen); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -163,8 +175,51 @@ func validateOutputPath(outdir, relPath string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %q escapes %q: %w", ErrOutputPathEscape, relPath, outdir, err)
 	}
-	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return fmt.Errorf("%w: %q escapes %q", ErrOutputPathEscape, relPath, outdir)
+	}
+	return validateOutputSymlinks(outdir, absOut, relPath, rel)
+}
+
+func validateOutputSymlinks(outdir, absOut, relPath, rel string) error {
+	outInfo, err := os.Lstat(absOut)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspecting output directory %q: %w", outdir, err)
+	}
+	if outInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%w: output directory %q is a symlink", ErrOutputPathEscape, outdir)
+	}
+	if !outInfo.IsDir() {
+		return fmt.Errorf("%w: output directory %q is not a directory", ErrOutputPathEscape, outdir)
+	}
+	realOut, err := filepath.EvalSymlinks(absOut)
+	if err != nil {
+		return fmt.Errorf("resolving output directory %q: %w", outdir, err)
+	}
+	cur := absOut
+	for comp := range strings.SplitSeq(filepath.ToSlash(rel), "/") {
+		cur = filepath.Join(cur, comp)
+		info, err := os.Lstat(cur)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("inspecting output path %q: %w", relPath, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: %q traverses symlink %q", ErrOutputPathEscape, relPath, cur)
+		}
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err != nil {
+			return fmt.Errorf("%w: resolving %q: %w", ErrOutputPathEscape, relPath, err)
+		}
+		resolvedRel, err := filepath.Rel(realOut, resolved)
+		if err != nil || resolvedRel == ".." || strings.HasPrefix(resolvedRel, ".."+string(filepath.Separator)) || filepath.IsAbs(resolvedRel) {
+			return fmt.Errorf("%w: %q resolves outside %q", ErrOutputPathEscape, relPath, outdir)
+		}
 	}
 	return nil
 }

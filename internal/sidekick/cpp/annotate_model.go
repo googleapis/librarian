@@ -15,13 +15,17 @@
 package cpp
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/license"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
-const minSourcesCopyrightYear = "2024"
+const (
+	minSourcesCopyrightYear    = "2024"
+	minSourcesCopyrightYearInt = 2024
+)
 
 type modelAnnotations struct {
 	CopyrightYear        string
@@ -75,7 +79,8 @@ func cppBoilerPlate() []string {
 // sourcesCopyrightYear clamps the copyright year for generated *_sources.cc
 // files to at least 2024, when the conglomerate sources generator was added.
 func sourcesCopyrightYear(year string) string {
-	if year < minSourcesCopyrightYear {
+	n, err := strconv.Atoi(year)
+	if err != nil || n < minSourcesCopyrightYearInt {
 		return minSourcesCopyrightYear
 	}
 	return year

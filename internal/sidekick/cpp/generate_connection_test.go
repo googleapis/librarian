@@ -46,7 +46,7 @@ func TestGenerate_ConnectionsAndMocks(t *testing.T) {
 			},
 		},
 	}
-	if err := Generate(t.Context(), buildConnectionTestModel(), outDir, svcCfg); err != nil {
+	if err := Generate(t.Context(), buildConnectionTestModel(), outDir, nil, svcCfg); err != nil {
 		t.Fatal(err)
 	}
 
@@ -281,7 +281,7 @@ func TestGenerate_ConnectionConfigVariants(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			outDir := t.TempDir()
-			if err := Generate(t.Context(), buildConnectionTestModel(), outDir, test.cfg); err != nil {
+			if err := Generate(t.Context(), buildConnectionTestModel(), outDir, nil, test.cfg); err != nil {
 				t.Fatal(err)
 			}
 			b, err := os.ReadFile(filepath.Join(outDir, filepath.FromSlash(test.file)))

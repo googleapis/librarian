@@ -57,6 +57,28 @@ func TestAnnotateModel(t *testing.T) {
 				ProtoFileName:        "google/cloud/secretmanager/v1/service.proto",
 			},
 		},
+		{
+			name:          "compares sources copyright year numerically past 9999",
+			copyrightYear: "10000",
+			model:         api.NewTestAPI(nil, nil, nil),
+			want: &modelAnnotations{
+				CopyrightYear:        "10000",
+				SourcesCopyrightYear: "10000",
+				BoilerPlate:          wantBulk,
+				ProtoFileName:        "google/cloud/secretmanager/v1/service.proto",
+			},
+		},
+		{
+			name:          "clamps non-numeric copyright year to 2024",
+			copyrightYear: "invalid",
+			model:         api.NewTestAPI(nil, nil, nil),
+			want: &modelAnnotations{
+				CopyrightYear:        "invalid",
+				SourcesCopyrightYear: "2024",
+				BoilerPlate:          wantBulk,
+				ProtoFileName:        "google/cloud/secretmanager/v1/service.proto",
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c := newTestCodec()

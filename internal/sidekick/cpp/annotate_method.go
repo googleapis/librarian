@@ -243,7 +243,8 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 	}
 	explicitGroups := buildRoutingGroupAnnotations(rawExplicit, reqType)
 
-	httpInfo, err := parseHTTPExtension(m.RawHTTP(), m.InputType())
+	effectiveHTTP := effectiveHTTPRule(m)
+	httpInfo, err := parseHTTPExtension(effectiveHTTP, m.InputType())
 	if err != nil {
 		return err
 	}
@@ -260,11 +261,7 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		restQueryParams = buildRestQueryParamAnnotations(determineQueryParameters(m, httpInfo))
 	}
 
-	rawImplicit, err := extractImplicitRouting(m)
-	if err != nil {
-		return err
-	}
-	hasImplicitRouting, err := hasProtoHTTPRoutingHeader(s, m)
+	rawImplicit, hasImplicitRouting, err := resolveImplicitRouting(s, m, effectiveHTTP, httpInfo)
 	if err != nil {
 		return err
 	}
