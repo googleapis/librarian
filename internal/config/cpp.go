@@ -58,6 +58,11 @@ type CppLibrary struct {
 	// ci/etc/expected_install_directories.
 	OmitInstallDirectories bool `yaml:"omit_install_directories,omitempty"`
 
+	// OmitMocksInstallDirectory excludes this library's
+	// ./lib64/cmake/google_cloud_cpp_<library>_mocks entry from
+	// ci/etc/expected_install_directories while keeping any include mock paths.
+	OmitMocksInstallDirectory bool `yaml:"omit_mocks_install_directory,omitempty"`
+
 	// ClassCommentSubstitutions defines library-level literal text replacements
 	// applied to generated class comments.
 	ClassCommentSubstitutions []*CppCommentSubstitution `yaml:"class_comment_substitutions,omitempty"`

@@ -295,6 +295,7 @@ This document describes the schema for the librarian.yaml.
 | `local_proto_path` | string | Is the root directory for local proto files (for example, "." for golden integration tests or "googleapis/gapic-showcase/schema" for showcase). |
 | `omit_doc_dir` | bool | Skips generating the library doc/*.dox files. |
 | `omit_install_directories` | bool | Excludes this library's services from ci/etc/expected_install_directories. |
+| `omit_mocks_install_directory` | bool | Excludes this library's ./lib64/cmake/google_cloud_cpp_<library>_mocks entry from ci/etc/expected_install_directories while keeping any include mock paths. |
 | `class_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated class comments. |
 | `method_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated method comments. |
 | `parameter_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated method parameter comments. |
