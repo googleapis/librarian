@@ -113,6 +113,24 @@ func TestGenerateConversions_LROAnyConverter(t *testing.T) {
 		t.Fatal(err)
 	}
 	gotContent := string(b)
+	for _, want := range []string{
+		"@_spi(GoogleCloudInternal) import GoogleLongRunning",
+		"@_spi(GoogleCloudInternal) import GoogleWKT",
+		"internal import StorageControlProtos",
+		"internal import SwiftProtobuf",
+	} {
+		if !strings.Contains(gotContent, want) {
+			t.Errorf("Operation+Convert.swift missing %q:\n%s", want, gotContent)
+		}
+	}
+	for _, unwanted := range []string{
+		"GoogleGax",
+		"GoogleWKTConvert",
+	} {
+		if strings.Contains(gotContent, unwanted) {
+			t.Errorf("Operation+Convert.swift unexpectedly contains %q:\n%s", unwanted, gotContent)
+		}
+	}
 
 	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
@@ -170,6 +188,12 @@ func TestGenerateConversions_LROAnyConverterUnset(t *testing.T) {
 	}
 	gotContent := string(b)
 
+	if !strings.Contains(gotContent, "@_spi(GoogleCloudInternal) import GoogleWKTConvert") {
+		t.Errorf("expected Operation+Convert.swift to import GoogleWKTConvert, got:\n%s", gotContent)
+	}
+	if strings.Contains(gotContent, "GoogleGax") {
+		t.Errorf("Operation+Convert.swift unexpectedly contains GoogleGax:\n%s", gotContent)
+	}
 	if strings.Contains(gotContent, "LROAnyConverter") {
 		t.Errorf("expected no converter call in generated file, got:\n%s", gotContent)
 	}
