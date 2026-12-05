@@ -65,6 +65,11 @@ type serviceJob struct {
 	svc          *config.CppService
 	outDir       string
 	diskYAMLPath string
+}
+
+type codeGenJob struct {
+	protoPath    string
+	outDir       string
 	modelConfig  *parser.ModelConfig
 	effectiveSvc *config.CppService
 }
@@ -91,7 +96,8 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 		pc = cfg.Tools.Protoc
 	}
 
-	jobs := make([]serviceJob, 0, len(library.Cpp.Services))
+	artifactJobs := make([]serviceJob, 0, len(library.Cpp.Services))
+	codeGenJobs := make([]codeGenJob, 0, len(library.Cpp.Services))
 	for _, svc := range library.Cpp.Services {
 		if svc == nil {
 			continue
@@ -103,36 +109,46 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 		if err != nil {
 			return err
 		}
-		modelCfg, mixinOmitted, diskYAMLPath, err := buildServiceModelConfig(cfg, library, svc, src, pc)
+		modelCfgs, mixinOmitted, diskYAMLPath, err := buildServiceModelConfigs(cfg, library, svc, src, pc)
 		if err != nil {
 			return fmt.Errorf("service %q: %w", svc.ServiceProtoPath, err)
 		}
-		jobs = append(jobs, serviceJob{
+		artifactJobs = append(artifactJobs, serviceJob{
 			svc:          svc,
 			outDir:       outDir,
 			diskYAMLPath: diskYAMLPath,
-			modelConfig:  modelCfg,
-			effectiveSvc: effectiveServiceConfig(library, svc, outDir, mixinOmitted),
 		})
+		baseEffective := effectiveServiceConfig(library, svc, outDir, mixinOmitted)
+		for _, modelCfg := range modelCfgs {
+			targetProto := modelCfg.ExplicitProtoFiles[0]
+			svcCopy := *baseEffective
+			svcCopy.ServiceProtoPath = targetProto
+			codeGenJobs = append(codeGenJobs, codeGenJob{
+				protoPath:    targetProto,
+				outDir:       outDir,
+				modelConfig:  modelCfg,
+				effectiveSvc: &svcCopy,
+			})
+		}
 	}
-	if len(jobs) == 0 {
+	if len(artifactJobs) == 0 {
 		return fmt.Errorf("library %q: %w", library.Name, ErrNoServices)
 	}
 
-	if err := generateLibraryArtifacts(library, jobs); err != nil {
+	if err := generateLibraryArtifacts(library, artifactJobs); err != nil {
 		return err
 	}
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(runtime.GOMAXPROCS(0))
-	for _, job := range jobs {
+	for _, job := range codeGenJobs {
 		g.Go(func() error {
 			model, err := parser.CreateModel(job.modelConfig)
 			if err != nil {
-				return fmt.Errorf("parsing service %q: %w", job.svc.ServiceProtoPath, err)
+				return fmt.Errorf("parsing service %q: %w", job.protoPath, err)
 			}
 			if err := sidekickcpp.Generate(gctx, model, job.outDir, job.effectiveSvc); err != nil {
-				return fmt.Errorf("generating service %q: %w", job.svc.ServiceProtoPath, err)
+				return fmt.Errorf("generating service %q: %w", job.protoPath, err)
 			}
 			return nil
 		})
@@ -193,11 +209,19 @@ func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error 
 }
 
 func serviceToModelConfig(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) (*parser.ModelConfig, []string, error) {
-	modelCfg, mixinOmitted, _, err := buildServiceModelConfig(cfg, library, svc, src, pc)
-	return modelCfg, mixinOmitted, err
+	modelCfgs, mixinOmitted, _, err := buildServiceModelConfigs(cfg, library, svc, src, pc)
+	if err != nil {
+		return nil, nil, err
+	}
+	return modelCfgs[0], mixinOmitted, nil
 }
 
-func buildServiceModelConfig(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) (*parser.ModelConfig, []string, string, error) {
+// buildServiceModelConfigs creates one ModelConfig per target proto file in
+// [svc.ServiceProtoPath, ...svc.AdditionalProtoFiles], matching protoc's
+// per-file plugin invocation in google-cloud-cpp's standalone_main.cc while
+// passing sibling target protos and mixin protos via ExtraProtoFiles so
+// cross-package file options do not collide.
+func buildServiceModelConfigs(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) ([]*parser.ModelConfig, []string, string, error) {
 	effectiveSrc, activeRoots, extraImportPaths, primaryRoot := resolveProtoSources(cfg, library, svc, src)
 	sourceCfg := sources.NewSourceConfig(effectiveSrc, activeRoots)
 
@@ -209,23 +233,21 @@ func buildServiceModelConfig(cfg *config.Config, library *config.Library, svc *c
 		return nil, nil, "", err
 	}
 
-	var extraProtos []string
-	seenProtos := map[string]bool{protoSlash: true}
-	addExtraProto := func(p string) {
-		cleaned := cleanProtoPath(p)
-		if cleaned == "" || seenProtos[cleaned] {
-			return
-		}
-		seenProtos[cleaned] = true
-		extraProtos = append(extraProtos, cleaned)
-	}
+	targetProtos := []string{protoSlash}
+	seenTargets := map[string]bool{protoSlash: true}
 	for _, additional := range svc.AdditionalProtoFiles {
-		addExtraProto(additional)
+		cleaned := cleanProtoPath(additional)
+		if cleaned == "" || seenTargets[cleaned] {
+			continue
+		}
+		seenTargets[cleaned] = true
+		targetProtos = append(targetProtos, cleaned)
 	}
 
+	var mixinServices []mixinServiceRef
 	var mixinOmitted []string
 	if diskYAMLPath != "" {
-		mixinServices, err := mixinServicesFromYAML(diskYAMLPath)
+		mixinServices, err = mixinServicesFromYAML(diskYAMLPath)
 		if err != nil {
 			return nil, nil, "", err
 		}
@@ -233,22 +255,44 @@ func buildServiceModelConfig(cfg *config.Config, library *config.Library, svc *c
 			if m.protoPath == protoSlash {
 				continue
 			}
-			addExtraProto(m.protoPath)
 			mixinOmitted = append(mixinOmitted, m.serviceFullName)
 		}
 	}
 
-	return &parser.ModelConfig{
-		Language:            config.LanguageCpp,
-		SpecificationFormat: config.SpecProtobuf,
-		SpecificationSource: protoDir,
-		ExplicitProtoFiles:  []string{protoSlash},
-		ExtraProtoFiles:     extraProtos,
-		ExtraImportPaths:    extraImportPaths,
-		ServiceConfig:       serviceConfigPath,
-		Source:              sourceCfg,
-		Protoc:              pc,
-	}, mixinOmitted, diskYAMLPath, nil
+	modelCfgs := make([]*parser.ModelConfig, 0, len(targetProtos))
+	for _, targetProto := range targetProtos {
+		var extraProtos []string
+		seenExtras := map[string]bool{targetProto: true}
+		addExtra := func(p string) {
+			if p == "" || seenExtras[p] {
+				return
+			}
+			seenExtras[p] = true
+			extraProtos = append(extraProtos, p)
+		}
+		for _, other := range targetProtos {
+			addExtra(other)
+		}
+		for _, m := range mixinServices {
+			if m.protoPath == protoSlash {
+				continue
+			}
+			addExtra(m.protoPath)
+		}
+		modelCfgs = append(modelCfgs, &parser.ModelConfig{
+			Language:            config.LanguageCpp,
+			SpecificationFormat: config.SpecProtobuf,
+			SpecificationSource: path.Dir(targetProto),
+			ExplicitProtoFiles:  []string{targetProto},
+			ExtraProtoFiles:     extraProtos,
+			ExtraImportPaths:    extraImportPaths,
+			ServiceConfig:       serviceConfigPath,
+			Source:              sourceCfg,
+			Protoc:              pc,
+		})
+	}
+
+	return modelCfgs, mixinOmitted, diskYAMLPath, nil
 }
 
 type mixinServiceRef struct {

@@ -69,7 +69,7 @@ func ParseProtobuf(cfg *ModelConfig) (*api.API, error) {
 	if err != nil {
 		return nil, err
 	}
-	return makeAPIForProtobuf(serviceConfig, request)
+	return makeAPIForProtobufWithOptions(serviceConfig, request, len(cfg.ExplicitProtoFiles) > 0)
 }
 
 func codeGeneratorRequestFromDescriptors(descriptorFiles, generateFiles string) (*pluginpb.CodeGeneratorRequest, error) {
@@ -366,11 +366,16 @@ type protoSourceLocation struct {
 }
 
 func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.CodeGeneratorRequest) (*api.API, error) {
+	return makeAPIForProtobufWithOptions(serviceConfig, req, false)
+}
+
+func makeAPIForProtobufWithOptions(serviceConfig *serviceconfig.Service, req *pluginpb.CodeGeneratorRequest, preferSourcePackage bool) (*api.API, error) {
 	var (
 		mixinFileDesc        []*descriptorpb.FileDescriptorProto
 		enabledMixinMethods  mixinMethods = make(map[string]bool)
 		httpRuleMixinMethods mixinMethods = make(map[string]bool)
 		declaredMixinAPIs                 = make(map[string]bool)
+		serviceConfigPkg     string
 	)
 	result := api.NewAPIBuilder()
 	if serviceConfig != nil {
@@ -383,7 +388,10 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		declaredMixinAPIs = declaredServiceConfigAPIs(serviceConfig)
 		names := svcconfig.ExtractPackageName(serviceConfig)
 		if names != nil {
-			result.WithPackageName(names.PackageName)
+			serviceConfigPkg = names.PackageName
+			if !preferSourcePackage {
+				result.WithPackageName(serviceConfigPkg)
+			}
 		}
 	}
 
@@ -633,6 +641,9 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		result.WithName(strings.TrimSuffix(serviceConfig.Name, ".googleapis.com"))
 	}
 	updatePackageName(result)
+	if result.PackageName() == "" && serviceConfigPkg != "" {
+		result.WithPackageName(serviceConfigPkg)
+	}
 	return result.BuildWithoutValidations(), nil
 }
 

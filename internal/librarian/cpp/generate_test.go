@@ -71,9 +71,35 @@ apis:
 				Name:    new("google/cloud/secretmanager/v1/service.proto"),
 				Package: new("google.cloud.secretmanager.v1"),
 				Syntax:  new("proto3"),
+				Options: &descriptorpb.FileOptions{
+					CsharpNamespace: new("Google.Cloud.SecretManager.V1"),
+					PhpNamespace:    new("Google\\Cloud\\SecretManager\\V1"),
+					GoPackage:       new("cloud.google.com/go/secretmanager/apiv1/secretmanagerpb;secretmanagerpb"),
+				},
 				Service: []*descriptorpb.ServiceDescriptorProto{
 					{Name: new("SecretManagerService")},
 					{Name: new("OmittedHelperService")},
+				},
+			},
+			{
+				Name:    new("google/cloud/secretmanager/v1/resources.proto"),
+				Package: new("google.cloud.secretmanager.v1"),
+				Syntax:  new("proto3"),
+				MessageType: []*descriptorpb.DescriptorProto{
+					{Name: new("Secret")},
+				},
+			},
+			{
+				Name:    new("grafeas/v1/grafeas.proto"),
+				Package: new("grafeas.v1"),
+				Syntax:  new("proto3"),
+				Options: &descriptorpb.FileOptions{
+					CsharpNamespace: new("Grafeas.V1"),
+					PhpNamespace:    new("Grafeas\\V1"),
+					GoPackage:       new("google.golang.org/genproto/googleapis/grafeas/v1;grafeas"),
+				},
+				Service: []*descriptorpb.ServiceDescriptorProto{
+					{Name: new("Grafeas")},
 				},
 			},
 			{
@@ -123,9 +149,12 @@ cp "` + descFile + `" "$out"
 		Cpp: &config.CppLibrary{
 			Services: []*config.CppService{
 				{
-					ServiceProtoPath:     "google/cloud/secretmanager/v1/service.proto",
-					ProductPath:          "google/cloud/secretmanager/v1",
-					AdditionalProtoFiles: []string{"google/cloud/secretmanager/v1/resources.proto"},
+					ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
+					ProductPath:      "google/cloud/secretmanager/v1",
+					AdditionalProtoFiles: []string{
+						"google/cloud/secretmanager/v1/resources.proto",
+						"grafeas/v1/grafeas.proto",
+					},
 					OmittedServices:      []string{"OmittedHelperService"},
 					RetryableStatusCodes: []string{"kUnavailable"},
 				},
@@ -150,6 +179,9 @@ cp "` + descFile + `" "$out"
 		"google/cloud/secretmanager/v1/secret_manager_client.h",
 		"google/cloud/secretmanager/v1/internal/secret_manager_retry_traits.h",
 		"google/cloud/secretmanager/v1/internal/secret_manager_sources.cc",
+		"google/cloud/secretmanager/v1/grafeas_client.h",
+		"google/cloud/secretmanager/v1/internal/grafeas_option_defaults.cc",
+		"google/cloud/secretmanager/v1/internal/grafeas_stub.h",
 		"google/cloud/secretmanager/v2/secret_manager_v2_client.h",
 	} {
 		content, err := os.ReadFile(wantFile)
@@ -158,6 +190,19 @@ cp "` + descFile + `" "$out"
 		}
 		if !strings.Contains(string(content), generatedFileMarker) {
 			t.Errorf("file %q missing codegen marker:\n%s", wantFile, string(content))
+		}
+	}
+	grafeasStub, err := os.ReadFile("google/cloud/secretmanager/v1/internal/grafeas_stub.h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wantSub := range []string{
+		`// source: grafeas/v1/grafeas.proto`,
+		`#include "grafeas/v1/grafeas.grpc.pb.h"`,
+		`#include "grafeas/v1/grafeas.pb.h"`,
+	} {
+		if !strings.Contains(string(grafeasStub), wantSub) {
+			t.Errorf("grafeas_stub.h missing %q:\n%s", wantSub, string(grafeasStub))
 		}
 	}
 	if _, err := os.Stat("google/cloud/secretmanager/v1/omitted_helper_client.h"); !errors.Is(err, os.ErrNotExist) {
@@ -590,6 +635,75 @@ title: Custom API
 				t.Errorf("omitted mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestBuildServiceModelConfigs_AdditionalProtoFiles(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
+
+	googleapisDir := filepath.Join(tmpDir, "googleapis")
+	writeTestFile(t, filepath.Join(googleapisDir, "google/devtools/containeranalysis/v1/containeranalysis_v1.yaml"), `type: google.api.Service
+name: containeranalysis.googleapis.com
+title: Container Analysis API
+apis:
+- name: google.devtools.containeranalysis.v1.ContainerAnalysis
+- name: google.iam.v1.IAMPolicy
+`)
+	baseSrc := &sources.Sources{
+		Googleapis:  googleapisDir,
+		ProtobufSrc: filepath.Join(tmpDir, "protobuf", "src"),
+	}
+	lib := &config.Library{Name: "containeranalysis", Cpp: &config.CppLibrary{}}
+	svc := &config.CppService{
+		ServiceProtoPath: "google/devtools/containeranalysis/v1/containeranalysis.proto",
+		ProductPath:      "google/cloud/containeranalysis/v1",
+		AdditionalProtoFiles: []string{
+			"grafeas/v1/grafeas.proto",
+			"grafeas/v1/grafeas.proto",
+			"google/devtools/containeranalysis/v1/containeranalysis.proto",
+		},
+	}
+
+	gotCfgs, gotOmitted, _, err := buildServiceModelConfigs(&config.Config{}, lib, svc, baseSrc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSource := &sources.SourceConfig{
+		Sources:     baseSrc,
+		ActiveRoots: []string{"protobuf-src", "googleapis"},
+	}
+	wantCfgs := []*parser.ModelConfig{
+		{
+			Language:            config.LanguageCpp,
+			SpecificationFormat: config.SpecProtobuf,
+			SpecificationSource: "google/devtools/containeranalysis/v1",
+			ExplicitProtoFiles:  []string{"google/devtools/containeranalysis/v1/containeranalysis.proto"},
+			ExtraProtoFiles: []string{
+				"grafeas/v1/grafeas.proto",
+				"google/iam/v1/iam_policy.proto",
+			},
+			ServiceConfig: "google/devtools/containeranalysis/v1/containeranalysis_v1.yaml",
+			Source:        wantSource,
+		},
+		{
+			Language:            config.LanguageCpp,
+			SpecificationFormat: config.SpecProtobuf,
+			SpecificationSource: "grafeas/v1",
+			ExplicitProtoFiles:  []string{"grafeas/v1/grafeas.proto"},
+			ExtraProtoFiles: []string{
+				"google/devtools/containeranalysis/v1/containeranalysis.proto",
+				"google/iam/v1/iam_policy.proto",
+			},
+			ServiceConfig: "google/devtools/containeranalysis/v1/containeranalysis_v1.yaml",
+			Source:        wantSource,
+		},
+	}
+	if diff := cmp.Diff(wantCfgs, gotCfgs); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]string{"google.iam.v1.IAMPolicy"}, gotOmitted); diff != "" {
+		t.Errorf("omitted mismatch (-want +got):\n%s", diff)
 	}
 }
 
