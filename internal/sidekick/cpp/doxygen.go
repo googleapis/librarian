@@ -164,21 +164,19 @@ func resolveMethodReturn(method *api.Method, model *api.API, isDiscovery bool) *
 	if method == nil || method.OutputType() == nil {
 		return nil
 	}
-	outMsg := method.OutputType()
-	outFullName := protoFullName(outMsg.ID())
-	if outFullName == "google.protobuf.Empty" {
+	if isResponseTypeEmpty(method) {
 		return nil
 	}
-	if itemMsg, isString, paginated := detectMethodPaginationForReturn(method); paginated {
-		if isString || itemMsg == nil {
+	if pageInfo, err := determinePagination(method, model); err == nil && pageInfo != nil {
+		if pageInfo.IsString || pageInfo.ItemMessage == nil {
 			return nil
 		}
-		return messageCommentReference(model, itemMsg, isDiscovery)
+		return messageCommentReference(model, pageInfo.ItemMessage, isDiscovery)
 	}
-	if isMethodLROForReturn(method) {
+	if isLongrunningOperation(method) {
 		return resolveLongrunningReturn(method, model, isDiscovery)
 	}
-	return messageCommentReference(model, outMsg, isDiscovery)
+	return messageCommentReference(model, method.OutputType(), isDiscovery)
 }
 
 func messageCommentReference(model *api.API, msg *api.Message, isDiscovery bool) *commentReference {
@@ -258,59 +256,6 @@ func methodPackage(method *api.Method) string {
 		return strings.Join(parts[:len(parts)-2], ".")
 	}
 	return ""
-}
-
-func isMethodLROForReturn(method *api.Method) bool {
-	if method.OperationService() != "" {
-		return true
-	}
-	return method.OutputType() != nil &&
-		protoFullName(method.OutputType().ID()) == "google.longrunning.Operation" &&
-		method.OperationInfo() != nil
-}
-
-func detectMethodPaginationForReturn(method *api.Method) (*api.Message, bool, bool) {
-	req := method.InputType()
-	resp := method.OutputType()
-	if req == nil || resp == nil {
-		return nil, false, false
-	}
-	if method.ClientSideStreaming() || method.ServerSideStreaming() {
-		return nil, false, false
-	}
-	if hasFieldOfType(req, "page_size", api.TypezInt32) &&
-		hasFieldOfType(req, "page_token", api.TypezString) &&
-		hasFieldOfType(resp, "next_page_token", api.TypezString) {
-		var firstMsg *api.Message
-		var stringCount int
-		for _, f := range resp.Fields() {
-			if f.Repeated() && f.Typez() == api.TypezMessage && firstMsg == nil {
-				firstMsg = f.MessageType()
-			}
-			if f.Repeated() && f.Typez() == api.TypezString {
-				stringCount++
-			}
-		}
-		if firstMsg != nil {
-			return firstMsg, false, true
-		}
-		if stringCount == 1 {
-			return nil, true, true
-		}
-	}
-	if hasFieldOfType(req, "max_results", api.TypezUint32) &&
-		hasFieldOfType(req, "page_token", api.TypezString) &&
-		hasFieldOfType(resp, "next_page_token", api.TypezString) {
-		if items := findFieldByName(resp, "items"); items != nil {
-			if items.Map() && items.MapType() != nil && items.MapType().Value() != nil {
-				return items.MapType().Value().MessageType(), false, true
-			}
-			if items.Repeated() && items.Typez() == api.TypezMessage {
-				return items.MessageType(), false, true
-			}
-		}
-	}
-	return nil, false, false
 }
 
 func findFieldByName(msg *api.Message, name string) *api.Field {
