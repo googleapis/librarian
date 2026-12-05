@@ -19,6 +19,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -39,6 +41,14 @@ const (
 	protoSourceLocal             = "local"
 	protoSourceShowcase          = "showcase"
 )
+
+// mixinProtoByService maps well-known mixin API names listed in a service
+// config YAML's apis section to their corresponding proto file paths.
+var mixinProtoByService = map[string]string{
+	"google.cloud.location.Locations": "google/cloud/location/locations.proto",
+	"google.iam.v1.IAMPolicy":         "google/iam/v1/iam_policy.proto",
+	"google.longrunning.Operations":   "google/longrunning/operations.proto",
+}
 
 var (
 	// ErrMissingCppConfig indicates that library.Cpp is nil.
@@ -90,7 +100,7 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 		if err != nil {
 			return err
 		}
-		modelCfg, err := serviceToModelConfig(cfg, library, svc, src, pc)
+		modelCfg, mixinOmitted, err := serviceToModelConfig(cfg, library, svc, src, pc)
 		if err != nil {
 			return fmt.Errorf("service %q: %w", svc.ServiceProtoPath, err)
 		}
@@ -98,7 +108,7 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 			svc:          svc,
 			outDir:       outDir,
 			modelConfig:  modelCfg,
-			effectiveSvc: effectiveServiceConfig(library, svc, outDir),
+			effectiveSvc: effectiveServiceConfig(library, svc, outDir, mixinOmitted),
 		})
 	}
 	if len(jobs) == 0 {
@@ -122,49 +132,157 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 	return g.Wait()
 }
 
-func serviceToModelConfig(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) (*parser.ModelConfig, error) {
-	effectiveSrc, activeRoots, primaryRoot := resolveProtoSources(cfg, library, svc, src)
+func serviceToModelConfig(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) (*parser.ModelConfig, []string, error) {
+	effectiveSrc, activeRoots, extraImportPaths, primaryRoot := resolveProtoSources(cfg, library, svc, src)
 	sourceCfg := sources.NewSourceConfig(effectiveSrc, activeRoots)
 
-	protoSlash := filepath.ToSlash(svc.ServiceProtoPath)
+	protoSlash := cleanProtoPath(svc.ServiceProtoPath)
 	protoDir := path.Dir(protoSlash)
-	protoBase := path.Base(protoSlash)
-	sourceCfg.IncludeList = []string{protoBase}
 
-	specSource := protoDir
-	if svc.ProtoFileSource == protoSourceLocal && library.Cpp != nil && library.Cpp.LocalProtoPath != "" && library.Cpp.LocalProtoPath != "." {
-		specSource = filepath.Join(library.Cpp.LocalProtoPath, filepath.FromSlash(protoDir))
+	serviceConfigPath, diskYAMLPath, err := resolveServiceConfigYAML(primaryRoot, protoDir, svc.ServiceConfigYAML, sourceCfg)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	serviceConfigPath := svc.ServiceConfigYAML
-	if serviceConfigPath == "" && primaryRoot != "" {
-		found, err := serviceconfig.Find(primaryRoot, protoDir, config.LanguageCpp)
-		if err != nil {
-			return nil, err
+	var extraProtos []string
+	seenProtos := map[string]bool{protoSlash: true}
+	addExtraProto := func(p string) {
+		cleaned := cleanProtoPath(p)
+		if cleaned == "" || seenProtos[cleaned] {
+			return
 		}
-		serviceConfigPath = found.ServiceConfig
+		seenProtos[cleaned] = true
+		extraProtos = append(extraProtos, cleaned)
+	}
+	for _, additional := range svc.AdditionalProtoFiles {
+		addExtraProto(additional)
+	}
+
+	var mixinOmitted []string
+	if diskYAMLPath != "" {
+		mixinServices, err := mixinServicesFromYAML(diskYAMLPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, m := range mixinServices {
+			if m.protoPath == protoSlash {
+				continue
+			}
+			addExtraProto(m.protoPath)
+			mixinOmitted = append(mixinOmitted, m.serviceFullName)
+		}
 	}
 
 	return &parser.ModelConfig{
 		Language:            config.LanguageCpp,
 		SpecificationFormat: config.SpecProtobuf,
-		SpecificationSource: specSource,
+		SpecificationSource: protoDir,
+		ExplicitProtoFiles:  []string{protoSlash},
+		ExtraProtoFiles:     extraProtos,
+		ExtraImportPaths:    extraImportPaths,
 		ServiceConfig:       serviceConfigPath,
 		Source:              sourceCfg,
 		Protoc:              pc,
-	}, nil
+	}, mixinOmitted, nil
 }
 
-// resolveProtoSources builds a non-mutated copy of src and ordered active roots
-// with protobuf-src placed first so pinned well-known type protos take
-// precedence over protoc's built-in includes.
-func resolveProtoSources(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources) (*sources.Sources, []string, string) {
+type mixinServiceRef struct {
+	serviceFullName string
+	protoPath       string
+}
+
+func mixinServicesFromYAML(yamlPath string) ([]mixinServiceRef, error) {
+	sc, err := serviceconfig.Read(yamlPath)
+	if err != nil {
+		return nil, err
+	}
+	var out []mixinServiceRef
+	for _, a := range sc.GetApis() {
+		name := a.GetName()
+		protoPath, ok := mixinProtoByService[name]
+		if !ok {
+			continue
+		}
+		out = append(out, mixinServiceRef{
+			serviceFullName: name,
+			protoPath:       protoPath,
+		})
+	}
+	return out, nil
+}
+
+// resolveServiceConfigYAML resolves the service config YAML path for parser
+// consumption and returns both the ModelConfig.ServiceConfig value and the
+// filesystem path (if present on disk) for inspecting mixin APIs.
+func resolveServiceConfigYAML(primaryRoot, protoDir, explicitYAML string, sourceCfg *sources.SourceConfig) (string, string, error) {
+	if explicitYAML != "" {
+		if isRegularFile(explicitYAML) {
+			return explicitYAML, explicitYAML, nil
+		}
+		if primaryRoot != "" {
+			candidate := filepath.Join(primaryRoot, filepath.FromSlash(explicitYAML))
+			if isRegularFile(candidate) {
+				if sourceCfg.Resolve(explicitYAML) == candidate {
+					return explicitYAML, candidate, nil
+				}
+				return candidate, candidate, nil
+			}
+		}
+		return explicitYAML, "", nil
+	}
+	if primaryRoot == "" {
+		return "", "", nil
+	}
+	dir := filepath.Join(primaryRoot, filepath.FromSlash(protoDir))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", "", nil
+		}
+		return "", "", err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, "gapic.yaml") {
+			continue
+		}
+		relPath := path.Join(protoDir, name)
+		fullPath := filepath.Join(dir, name)
+		if sourceCfg.Resolve(relPath) == fullPath {
+			return relPath, fullPath, nil
+		}
+		return fullPath, fullPath, nil
+	}
+	return "", "", nil
+}
+
+func isRegularFile(p string) bool {
+	stat, err := os.Stat(p)
+	return err == nil && !stat.IsDir()
+}
+
+func cleanProtoPath(p string) string {
+	trimmed := strings.TrimSpace(p)
+	if trimmed == "" {
+		return ""
+	}
+	cleaned := path.Clean(filepath.ToSlash(trimmed))
+	if cleaned == "." {
+		return ""
+	}
+	return strings.TrimPrefix(cleaned, "./")
+}
+
+// resolveProtoSources builds a non-mutated copy of src, ordered active roots
+// (with protobuf-src first so pinned well-known type protos precede protoc's
+// built-in includes), extra import paths, and the primary proto root directory.
+func resolveProtoSources(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources) (*sources.Sources, []string, []string, string) {
 	effective := *src
 	if cfg != nil && cfg.Default != nil && cfg.Default.Cpp != nil && cfg.Default.Cpp.DiscoveryProtoPath != "" {
 		effective.Discovery = cfg.Default.Cpp.DiscoveryProtoPath
-	}
-	if library.Cpp != nil && library.Cpp.LocalProtoPath != "" && svc.ProtoFileSource == protoSourceShowcase {
-		effective.Showcase = library.Cpp.LocalProtoPath
 	}
 
 	var roots []string
@@ -178,40 +296,55 @@ func resolveProtoSources(cfg *config.Config, library *config.Library, svc *confi
 	// Keep protobuf-src first so protoc resolves pinned well-known types before
 	// built-in protoc headers and googleapis imports.
 	addRoot("protobuf-src", effective.ProtobufSrc)
+	addRoot("googleapis", effective.Googleapis)
+
+	var extraImportPaths []string
+	addExtraImport := func(dir string) {
+		if dir == "" || slices.Contains(extraImportPaths, dir) {
+			return
+		}
+		extraImportPaths = append(extraImportPaths, dir)
+	}
 
 	var primaryRoot string
 	switch svc.ProtoFileSource {
 	case protoSourceDiscoveryDocument:
 		primaryRoot = effective.Discovery
-		addRoot("discovery", effective.Discovery)
-		addRoot("googleapis", effective.Googleapis)
+		addExtraImport(effective.Discovery)
 	case protoSourceShowcase:
-		primaryRoot = effective.Showcase
-		addRoot("showcase", effective.Showcase)
-		addRoot("googleapis", effective.Googleapis)
+		if library.Cpp != nil && library.Cpp.LocalProtoPath != "" {
+			primaryRoot = library.Cpp.LocalProtoPath
+		} else {
+			primaryRoot = effective.Showcase
+		}
+		addExtraImport(primaryRoot)
 	case protoSourceLocal:
 		if library.Cpp != nil && library.Cpp.LocalProtoPath != "" {
 			primaryRoot = library.Cpp.LocalProtoPath
 		}
-		addRoot("googleapis", effective.Googleapis)
-		addRoot("discovery", effective.Discovery)
+		addExtraImport(primaryRoot)
 	case "", protoSourceGoogleapis:
 		primaryRoot = effective.Googleapis
-		addRoot("googleapis", effective.Googleapis)
-		addRoot("discovery", effective.Discovery)
-		addRoot("showcase", effective.Showcase)
 	default:
 		primaryRoot = effective.Googleapis
-		addRoot("googleapis", effective.Googleapis)
 	}
-	return &effective, roots, primaryRoot
+	return &effective, roots, extraImportPaths, primaryRoot
 }
 
-func effectiveServiceConfig(library *config.Library, svc *config.CppService, productPath string) *config.CppService {
+func effectiveServiceConfig(library *config.Library, svc *config.CppService, productPath string, extraOmittedServices []string) *config.CppService {
 	copied := *svc
 	copied.ProductPath = productPath
 	if copied.CopyrightYear == "" {
 		copied.CopyrightYear = library.CopyrightYear
+	}
+	if len(extraOmittedServices) > 0 {
+		omitted := slices.Clone(svc.OmittedServices)
+		for _, name := range extraOmittedServices {
+			if !slices.Contains(omitted, name) {
+				omitted = append(omitted, name)
+			}
+		}
+		copied.OmittedServices = omitted
 	}
 	if library.Cpp != nil {
 		copied.ClassCommentSubstitutions = slices.Concat(library.Cpp.ClassCommentSubstitutions, svc.ClassCommentSubstitutions)

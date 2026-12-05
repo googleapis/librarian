@@ -24,6 +24,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/serviceconfig"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
 	"github.com/googleapis/librarian/internal/sources"
 	"github.com/googleapis/librarian/internal/testhelper"
@@ -44,7 +45,15 @@ func TestGenerate(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/secretmanager/v1/service.proto"), "syntax = \"proto3\";\n")
-	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/secretmanager/v1/secretmanager_v1.yaml"), "type: google.api.Service\nname: secretmanager.googleapis.com\ntitle: Secret Manager API\n")
+	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/secretmanager/v1/secretmanager_v1.yaml"), `type: google.api.Service
+name: secretmanager.googleapis.com
+title: Secret Manager API
+apis:
+- name: google.cloud.secretmanager.v1.SecretManagerService
+- name: google.cloud.location.Locations
+- name: google.iam.v1.IAMPolicy
+- name: google.longrunning.Operations
+`)
 	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/secretmanager/v2/service.proto"), "syntax = \"proto3\";\n")
 
 	descSet := &descriptorpb.FileDescriptorSet{
@@ -55,6 +64,7 @@ func TestGenerate(t *testing.T) {
 				Syntax:  new("proto3"),
 				Service: []*descriptorpb.ServiceDescriptorProto{
 					{Name: new("SecretManagerService")},
+					{Name: new("OmittedHelperService")},
 				},
 			},
 			{
@@ -106,6 +116,8 @@ cp "` + descFile + `" "$out"
 				{
 					ServiceProtoPath:     "google/cloud/secretmanager/v1/service.proto",
 					ProductPath:          "google/cloud/secretmanager/v1",
+					AdditionalProtoFiles: []string{"google/cloud/secretmanager/v1/resources.proto"},
+					OmittedServices:      []string{"OmittedHelperService"},
 					RetryableStatusCodes: []string{"kUnavailable"},
 				},
 				{
@@ -139,8 +151,12 @@ cp "` + descFile + `" "$out"
 			t.Errorf("file %q missing codegen marker:\n%s", wantFile, string(content))
 		}
 	}
+	if _, err := os.Stat("google/cloud/secretmanager/v1/omitted_helper_client.h"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("omitted service unexpectedly generated client header (err=%v)", err)
+	}
 
-	// Verify protoc received --proto_path <protobufSrcDir> before --proto_path <googleapisDir>.
+	// Verify protoc received --proto_path <protobufSrcDir> before --proto_path <googleapisDir>,
+	// plus the explicit proto file, additional proto files, and mixin proto files.
 	argsBytes, err := os.ReadFile(argsLog)
 	if err != nil {
 		t.Fatal(err)
@@ -151,17 +167,68 @@ cp "` + descFile + `" "$out"
 	if pbIdx < 0 || gaIdx < 0 || pbIdx > gaIdx {
 		t.Errorf("expected --proto_path %q before --proto_path %q in protoc args:\n%s", protobufSrcDir, googleapisDir, argsStr)
 	}
+	for _, wantArg := range []string{
+		"google/cloud/secretmanager/v1/service.proto",
+		"google/cloud/secretmanager/v1/resources.proto",
+		"google/cloud/location/locations.proto",
+		"google/iam/v1/iam_policy.proto",
+		"google/longrunning/operations.proto",
+	} {
+		if !strings.Contains(argsStr, wantArg) {
+			t.Errorf("expected protoc args to contain %q:\n%s", wantArg, argsStr)
+		}
+	}
 
 	// Verify caller inputs were not mutated.
 	if lib.Cpp.Services[0].CopyrightYear != "" {
 		t.Errorf("service CopyrightYear mutated to %q, want empty", lib.Cpp.Services[0].CopyrightYear)
 	}
+	if len(lib.Cpp.Services[0].OmittedServices) != 1 {
+		t.Errorf("service OmittedServices mutated to %v, want length 1", lib.Cpp.Services[0].OmittedServices)
+	}
 }
 
 func TestServiceToModelConfig(t *testing.T) {
 	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
+
 	googleapisDir := filepath.Join(tmpDir, "googleapis")
-	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/secretmanager/v1/secretmanager_v1.yaml"), "type: google.api.Service\nname: secretmanager.googleapis.com\ntitle: Secret Manager API\n")
+	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/secretmanager/v1/secretmanager_gapic.yaml"), "ignored: true\n")
+	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/secretmanager/v1/secretmanager_v1.yaml"), `type: google.api.Service
+name: secretmanager.googleapis.com
+title: Secret Manager API
+apis:
+- name: google.cloud.secretmanager.v1.SecretManagerService
+- name: google.cloud.location.Locations
+- name: google.iam.v1.IAMPolicy
+- name: google.longrunning.Operations
+`)
+	writeTestFile(t, filepath.Join(googleapisDir, "google/longrunning/longrunning.yaml"), `type: google.api.Service
+name: longrunning.googleapis.com
+title: Longrunning API
+apis:
+- name: google.longrunning.Operations
+`)
+	localRoot := filepath.Join(tmpDir, "local-root")
+	writeTestFile(t, filepath.Join(localRoot, "generator/integration_tests/test.yaml"), `type: google.api.Service
+name: test.googleapis.com
+title: Test API
+apis:
+- name: google.test.v1.TestService
+- name: google.cloud.location.Locations
+`)
+	showcaseRoot := filepath.Join(tmpDir, "showcase-schema")
+	writeTestFile(t, filepath.Join(showcaseRoot, "google/showcase/v1beta1/showcase_v1beta1.yaml"), `type: google.api.Service
+name: showcase.googleapis.com
+title: Showcase API
+apis:
+- name: google.showcase.v1beta1.Echo
+- name: google.iam.v1.IAMPolicy
+`)
+	writeTestFile(t, filepath.Join(tmpDir, "workspace/custom.yaml"), `type: google.api.Service
+name: custom.googleapis.com
+title: Custom API
+`)
 
 	baseSrc := &sources.Sources{
 		Googleapis:  googleapisDir,
@@ -171,25 +238,34 @@ func TestServiceToModelConfig(t *testing.T) {
 	}
 
 	for _, test := range []struct {
-		name string
-		cfg  *config.Config
-		lib  *config.Library
-		svc  *config.CppService
-		want *parser.ModelConfig
+		name        string
+		cfg         *config.Config
+		lib         *config.Library
+		svc         *config.CppService
+		want        *parser.ModelConfig
+		wantOmitted []string
 	}{
 		{
-			name: "googleapis service puts protobuf-src before googleapis",
+			name: "googleapis service extracts mixins and additional protos",
 			cfg:  &config.Config{Default: &config.Default{Cpp: &config.CppDefault{DiscoveryProtoPath: "protos"}}},
 			lib:  &config.Library{Name: "secretmanager", Cpp: &config.CppLibrary{}},
 			svc: &config.CppService{
-				ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
-				ProductPath:      "google/cloud/secretmanager/v1",
+				ServiceProtoPath:     "google/cloud/secretmanager/v1/service.proto",
+				ProductPath:          "google/cloud/secretmanager/v1",
+				AdditionalProtoFiles: []string{"google/cloud/secretmanager/v1/resources.proto"},
 			},
 			want: &parser.ModelConfig{
 				Language:            config.LanguageCpp,
 				SpecificationFormat: config.SpecProtobuf,
 				SpecificationSource: "google/cloud/secretmanager/v1",
-				ServiceConfig:       "google/cloud/secretmanager/v1/secretmanager_v1.yaml",
+				ExplicitProtoFiles:  []string{"google/cloud/secretmanager/v1/service.proto"},
+				ExtraProtoFiles: []string{
+					"google/cloud/secretmanager/v1/resources.proto",
+					"google/cloud/location/locations.proto",
+					"google/iam/v1/iam_policy.proto",
+					"google/longrunning/operations.proto",
+				},
+				ServiceConfig: "google/cloud/secretmanager/v1/secretmanager_v1.yaml",
 				Source: &sources.SourceConfig{
 					Sources: &sources.Sources{
 						Googleapis:  baseSrc.Googleapis,
@@ -197,13 +273,37 @@ func TestServiceToModelConfig(t *testing.T) {
 						Discovery:   "protos",
 						Showcase:    baseSrc.Showcase,
 					},
-					ActiveRoots: []string{"protobuf-src", "googleapis", "discovery", "showcase"},
-					IncludeList: []string{"service.proto"},
+					ActiveRoots: []string{"protobuf-src", "googleapis"},
+				},
+			},
+			wantOmitted: []string{
+				"google.cloud.location.Locations",
+				"google.iam.v1.IAMPolicy",
+				"google.longrunning.Operations",
+			},
+		},
+		{
+			name: "standalone mixin service does not self-append mixin proto",
+			cfg:  &config.Config{},
+			lib:  &config.Library{Name: "longrunning", Cpp: &config.CppLibrary{}},
+			svc: &config.CppService{
+				ServiceProtoPath: "google/longrunning/operations.proto",
+				ProductPath:      "google/cloud/longrunning",
+			},
+			want: &parser.ModelConfig{
+				Language:            config.LanguageCpp,
+				SpecificationFormat: config.SpecProtobuf,
+				SpecificationSource: "google/longrunning",
+				ExplicitProtoFiles:  []string{"google/longrunning/operations.proto"},
+				ServiceConfig:       "google/longrunning/longrunning.yaml",
+				Source: &sources.SourceConfig{
+					Sources:     baseSrc,
+					ActiveRoots: []string{"protobuf-src", "googleapis"},
 				},
 			},
 		},
 		{
-			name: "discovery_document uses DiscoveryProtoPath as primary root",
+			name: "discovery_document passes DiscoveryProtoPath in ExtraImportPaths",
 			cfg:  &config.Config{Default: &config.Default{Cpp: &config.CppDefault{DiscoveryProtoPath: "protos"}}},
 			lib:  &config.Library{Name: "compute", Cpp: &config.CppLibrary{}},
 			svc: &config.CppService{
@@ -215,6 +315,8 @@ func TestServiceToModelConfig(t *testing.T) {
 				Language:            config.LanguageCpp,
 				SpecificationFormat: config.SpecProtobuf,
 				SpecificationSource: "google/cloud/compute/disks/v1",
+				ExplicitProtoFiles:  []string{"google/cloud/compute/disks/v1/disks.proto"},
+				ExtraImportPaths:    []string{"protos"},
 				Source: &sources.SourceConfig{
 					Sources: &sources.Sources{
 						Googleapis:  baseSrc.Googleapis,
@@ -222,17 +324,16 @@ func TestServiceToModelConfig(t *testing.T) {
 						Discovery:   "protos",
 						Showcase:    baseSrc.Showcase,
 					},
-					ActiveRoots: []string{"protobuf-src", "discovery", "googleapis"},
-					IncludeList: []string{"disks.proto"},
+					ActiveRoots: []string{"protobuf-src", "googleapis"},
 				},
 			},
 		},
 		{
-			name: "showcase uses LocalProtoPath as showcase root",
+			name: "showcase uses LocalProtoPath in ExtraImportPaths and discovers yaml",
 			cfg:  &config.Config{},
 			lib: &config.Library{
 				Name: "echo",
-				Cpp:  &config.CppLibrary{LocalProtoPath: "googleapis/gapic-showcase/schema"},
+				Cpp:  &config.CppLibrary{LocalProtoPath: showcaseRoot},
 			},
 			svc: &config.CppService{
 				ServiceProtoPath: "google/showcase/v1beta1/echo.proto",
@@ -243,24 +344,23 @@ func TestServiceToModelConfig(t *testing.T) {
 				Language:            config.LanguageCpp,
 				SpecificationFormat: config.SpecProtobuf,
 				SpecificationSource: "google/showcase/v1beta1",
+				ExplicitProtoFiles:  []string{"google/showcase/v1beta1/echo.proto"},
+				ExtraProtoFiles:     []string{"google/iam/v1/iam_policy.proto"},
+				ExtraImportPaths:    []string{showcaseRoot},
+				ServiceConfig:       filepath.Join(showcaseRoot, "google/showcase/v1beta1/showcase_v1beta1.yaml"),
 				Source: &sources.SourceConfig{
-					Sources: &sources.Sources{
-						Googleapis:  baseSrc.Googleapis,
-						ProtobufSrc: baseSrc.ProtobufSrc,
-						Discovery:   baseSrc.Discovery,
-						Showcase:    "googleapis/gapic-showcase/schema",
-					},
-					ActiveRoots: []string{"protobuf-src", "showcase", "googleapis"},
-					IncludeList: []string{"echo.proto"},
+					Sources:     baseSrc,
+					ActiveRoots: []string{"protobuf-src", "googleapis"},
 				},
 			},
+			wantOmitted: []string{"google.iam.v1.IAMPolicy"},
 		},
 		{
-			name: "local service honors explicit ServiceConfigYAML and LocalProtoPath",
+			name: "local service resolves ServiceConfigYAML relative to LocalProtoPath",
 			cfg:  &config.Config{},
 			lib: &config.Library{
 				Name: "golden",
-				Cpp:  &config.CppLibrary{LocalProtoPath: "local-root"},
+				Cpp:  &config.CppLibrary{LocalProtoPath: localRoot},
 			},
 			svc: &config.CppService{
 				ServiceProtoPath:  "generator/integration_tests/test.proto",
@@ -271,23 +371,55 @@ func TestServiceToModelConfig(t *testing.T) {
 			want: &parser.ModelConfig{
 				Language:            config.LanguageCpp,
 				SpecificationFormat: config.SpecProtobuf,
-				SpecificationSource: filepath.Join("local-root", "generator", "integration_tests"),
-				ServiceConfig:       "generator/integration_tests/test.yaml",
+				SpecificationSource: "generator/integration_tests",
+				ExplicitProtoFiles:  []string{"generator/integration_tests/test.proto"},
+				ExtraProtoFiles:     []string{"google/cloud/location/locations.proto"},
+				ExtraImportPaths:    []string{localRoot},
+				ServiceConfig:       filepath.Join(localRoot, "generator/integration_tests/test.yaml"),
 				Source: &sources.SourceConfig{
 					Sources:     baseSrc,
-					ActiveRoots: []string{"protobuf-src", "googleapis", "discovery"},
-					IncludeList: []string{"test.proto"},
+					ActiveRoots: []string{"protobuf-src", "googleapis"},
+				},
+			},
+			wantOmitted: []string{"google.cloud.location.Locations"},
+		},
+		{
+			name: "local service resolves workspace-relative ServiceConfigYAML",
+			cfg:  &config.Config{},
+			lib: &config.Library{
+				Name: "golden",
+				Cpp:  &config.CppLibrary{LocalProtoPath: "."},
+			},
+			svc: &config.CppService{
+				ServiceProtoPath:  "generator/integration_tests/test2.proto",
+				ProductPath:       "generator/integration_tests/golden/v1",
+				ProtoFileSource:   protoSourceLocal,
+				ServiceConfigYAML: "workspace/custom.yaml",
+			},
+			want: &parser.ModelConfig{
+				Language:            config.LanguageCpp,
+				SpecificationFormat: config.SpecProtobuf,
+				SpecificationSource: "generator/integration_tests",
+				ExplicitProtoFiles:  []string{"generator/integration_tests/test2.proto"},
+				ExtraImportPaths:    []string{"."},
+				ServiceConfig:       "workspace/custom.yaml",
+				Source: &sources.SourceConfig{
+					Sources:     baseSrc,
+					ActiveRoots: []string{"protobuf-src", "googleapis"},
 				},
 			},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := serviceToModelConfig(test.cfg, test.lib, test.svc, baseSrc, nil)
+			got, gotOmitted, err := serviceToModelConfig(test.cfg, test.lib, test.svc, baseSrc, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(test.wantOmitted, gotOmitted); diff != "" {
+				t.Errorf("omitted mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -308,16 +440,18 @@ func TestEffectiveServiceConfig(t *testing.T) {
 	svc := &config.CppService{
 		ServiceProtoPath:              "google/cloud/secretmanager/v1/service.proto",
 		ProductPath:                   "google/cloud/secretmanager/v1/",
+		OmittedServices:               []string{"ExistingOmitted"},
 		ClassCommentSubstitutions:     []*config.CppCommentSubstitution{svcSub},
 		MethodCommentSubstitutions:    []*config.CppCommentSubstitution{svcSub},
 		ParameterCommentSubstitutions: []*config.CppCommentSubstitution{svcSub},
 	}
 
-	got := effectiveServiceConfig(lib, svc, "google/cloud/secretmanager/v1")
+	got := effectiveServiceConfig(lib, svc, "google/cloud/secretmanager/v1", []string{"ExistingOmitted", "google.iam.v1.IAMPolicy"})
 	want := &config.CppService{
 		ServiceProtoPath:              "google/cloud/secretmanager/v1/service.proto",
 		ProductPath:                   "google/cloud/secretmanager/v1",
 		CopyrightYear:                 "2021",
+		OmittedServices:               []string{"ExistingOmitted", "google.iam.v1.IAMPolicy"},
 		ClassCommentSubstitutions:     []*config.CppCommentSubstitution{libSub, svcSub},
 		MethodCommentSubstitutions:    []*config.CppCommentSubstitution{libSub, svcSub},
 		ParameterCommentSubstitutions: []*config.CppCommentSubstitution{libSub, svcSub},
@@ -330,6 +464,7 @@ func TestEffectiveServiceConfig(t *testing.T) {
 func TestGenerate_Error(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Chdir(tmpDir)
+	writeTestFile(t, filepath.Join(tmpDir, "google/cloud/bad/v1/bad.yaml"), "type: google.api.Service\n: [unterminated\n")
 	src := &sources.Sources{Googleapis: tmpDir}
 
 	for _, test := range []struct {
@@ -405,6 +540,20 @@ func TestGenerate_Error(t *testing.T) {
 			},
 			src:     src,
 			wantErr: ErrInvalidProductPath,
+		},
+		{
+			name: "malformed service config yaml",
+			lib: &config.Library{
+				Name:   "bad",
+				Output: "google/cloud/bad",
+				Cpp: &config.CppLibrary{
+					Services: []*config.CppService{
+						{ServiceProtoPath: "google/cloud/bad/v1/bad.proto", ProductPath: "google/cloud/bad/v1"},
+					},
+				},
+			},
+			src:     src,
+			wantErr: serviceconfig.ErrReadServiceConfig,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
