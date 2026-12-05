@@ -14,3 +14,231 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+{{- include "templates/partials/includes" .Codec.AuthCcIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/ports_def" . }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+{{ .Codec.AuthClassName }}::{{ .Codec.AuthClassName }}(
+    std::shared_ptr<google::cloud::internal::GrpcAuthenticationStrategy> auth,
+    std::shared_ptr<{{ .Codec.StubClassName }}> child)
+    : auth_(std::move(auth)), child_(std::move(child)) {}
+{{- range .Codec.Methods }}
+{{- "\n" }}
+{{- if .Codec.IsStreamingWrite }}
+std::unique_ptr<::google::cloud::internal::StreamingWriteRpc<
+    {{ .Codec.RequestCppType }},
+    {{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.AuthClassName }}::{{ .Codec.Name }}(
+    std::shared_ptr<grpc::ClientContext> context,
+    Options const& options{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  using ErrorStream = ::google::cloud::internal::StreamingWriteRpcError<
+      {{ .Codec.RequestCppType }}, {{ .Codec.ResponseCppType }}>;
+  auto status = auth_->ConfigureContext(*context);
+  if (!status.ok()) return std::make_unique<ErrorStream>(std::move(status));
+  return child_->{{ .Codec.Name }}(std::move(context), options{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+{{- else if .Codec.IsBidirStreaming }}
+std::unique_ptr<::google::cloud::AsyncStreamingReadWriteRpc<
+    {{ .Codec.RequestCppType }},
+    {{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.AuthClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue const& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  using StreamAuth = google::cloud::internal::AsyncStreamingReadWriteRpcAuth<
+    {{ .Codec.RequestCppType }}, {{ .Codec.ResponseCppType }}>;
+
+  auto call = [child = child_, cq, options = std::move(options){{- if .Codec.Service.HasExperimentalOperationContext }}, operation_context = std::move(operation_context){{- end }}](
+                  std::shared_ptr<grpc::ClientContext> ctx) {
+    return child->Async{{ .Codec.Name }}(cq, std::move(ctx), options{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+  };
+  return std::make_unique<StreamAuth>(
+    std::move(context), auth_, StreamAuth::StreamFactory(std::move(call)));
+}
+{{- else if .Codec.IsLongrunning }}
+future<StatusOr<google::longrunning::Operation>>
+{{ .Codec.Service.AuthClassName }}::Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue& cq,
+      std::shared_ptr<grpc::ClientContext> context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  using ReturnType = StatusOr<google::longrunning::Operation>;
+  return auth_->AsyncConfigureContext(std::move(context)).then(
+      [cq, child = child_, options = std::move(options), request{{- if .Codec.Service.HasExperimentalOperationContext }}, operation_context = std::move(operation_context){{- end }}](
+          future<StatusOr<std::shared_ptr<grpc::ClientContext>>> f) mutable {
+        auto context = f.get();
+        if (!context) {
+          return make_ready_future(ReturnType(std::move(context).status()));
+        }
+        return child->Async{{ .Codec.Name }}(
+            cq, *std::move(context), std::move(options), request{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+      });
+}
+
+StatusOr<google::longrunning::Operation>
+{{ .Codec.Service.AuthClassName }}::{{ .Codec.Name }}(
+      grpc::ClientContext& context,
+      Options options,
+      {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      {{ .Codec.Service.Namespaces.Internal }}::OperationContext& operation_context{{- end }}) {
+  auto status = auth_->ConfigureContext(context);
+  if (!status.ok()) return status;
+  return child_->{{ .Codec.Name }}(context, options, request{{- if .Codec.Service.HasExperimentalOperationContext }}, operation_context{{- end }});
+}
+{{- else if .Codec.IsStreamingRead }}
+std::unique_ptr<google::cloud::internal::StreamingReadRpc<{{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.AuthClassName }}::{{ .Codec.Name }}(
+   std::shared_ptr<grpc::ClientContext> context,
+   Options const& options,
+   {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  using ErrorStream = ::google::cloud::internal::StreamingReadRpcError<
+      {{ .Codec.ResponseCppType }}>;
+  auto status = auth_->ConfigureContext(*context);
+  if (!status.ok()) return std::make_unique<ErrorStream>(std::move(status));
+  return child_->{{ .Codec.Name }}(std::move(context), options, request{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+{{- else }}
+{{- if .Codec.IsResponseEmpty }}
+Status {{ .Codec.Service.AuthClassName }}::{{ .Codec.Name }}(
+{{- else }}
+StatusOr<{{ .Codec.ResponseCppType }}> {{ .Codec.Service.AuthClassName }}::{{ .Codec.Name }}(
+{{- end }}
+    grpc::ClientContext& context,
+    Options const& options,
+    {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      {{ .Codec.Service.Namespaces.Internal }}::OperationContext& operation_context{{- end }}) {
+  auto status = auth_->ConfigureContext(context);
+  if (!status.ok()) return status;
+  return child_->{{ .Codec.Name }}(context, options, request{{- if .Codec.Service.HasExperimentalOperationContext }}, operation_context{{- end }});
+}
+{{- end }}
+{{- end }}
+{{- range .Codec.AsyncMethods }}
+{{- if not .Codec.IsAlwaysAsync }}
+{{- "\n" }}
+{{- if .Codec.IsStreamingRead }}
+std::unique_ptr<::google::cloud::internal::AsyncStreamingReadRpc<
+    {{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.AuthClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue const& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  using StreamAuth = google::cloud::internal::AsyncStreamingReadRpcAuth<
+    {{ .Codec.ResponseCppType }}>;
+
+  auto& child = child_;
+  auto call = [child, cq, opts = std::move(options), request{{- if .Codec.Service.HasExperimentalOperationContext }}, operation_context = std::move(operation_context){{- end }}](std::shared_ptr<grpc::ClientContext> ctx) {
+    return child->Async{{ .Codec.Name }}(cq, std::move(ctx), opts, request{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+  };
+  return std::make_unique<StreamAuth>(
+    std::move(context), auth_, StreamAuth::StreamFactory(std::move(call)));
+}
+{{- else if .Codec.IsStreamingWrite }}
+std::unique_ptr<::google::cloud::internal::AsyncStreamingWriteRpc<
+    {{ .Codec.RequestCppType }}, {{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.AuthClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue const& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  using StreamAuth = google::cloud::internal::AsyncStreamingWriteRpcAuth<
+    {{ .Codec.RequestCppType }}, {{ .Codec.ResponseCppType }}>;
+
+  auto call = [child = child_, cq, options = std::move(options){{- if .Codec.Service.HasExperimentalOperationContext }}, operation_context = std::move(operation_context){{- end }}](
+                  std::shared_ptr<grpc::ClientContext> ctx) {
+    return child->Async{{ .Codec.Name }}(cq, std::move(ctx), options{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+  };
+  return std::make_unique<StreamAuth>(
+    std::move(context), auth_, StreamAuth::StreamFactory(std::move(call)));
+}
+{{- else if .Codec.IsResponseEmpty }}
+future<Status>
+{{ .Codec.Service.AuthClassName }}::Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue& cq,
+      std::shared_ptr<grpc::ClientContext> context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return auth_->AsyncConfigureContext(std::move(context)).then(
+      [cq, child = child_, options = std::move(options), request{{- if .Codec.Service.HasExperimentalOperationContext }}, operation_context = std::move(operation_context){{- end }}](
+          future<StatusOr<std::shared_ptr<grpc::ClientContext>>> f) mutable {
+        auto context = f.get();
+        if (!context) return make_ready_future(std::move(context).status());
+        return child->Async{{ .Codec.Name }}(
+            cq, *std::move(context), std::move(options), request{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+      });
+}
+{{- else }}
+future<StatusOr<{{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.AuthClassName }}::Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue& cq,
+      std::shared_ptr<grpc::ClientContext> context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return auth_->AsyncConfigureContext(std::move(context)).then(
+      [cq, child = child_, options = std::move(options), request{{- if .Codec.Service.HasExperimentalOperationContext }}, operation_context = std::move(operation_context){{- end }}](
+          future<StatusOr<std::shared_ptr<grpc::ClientContext>>> f) mutable {
+        auto context = f.get();
+        if (!context) {
+          return make_ready_future(StatusOr<{{ .Codec.ResponseCppType }}>(
+              std::move(context).status()));
+        }
+        return child->Async{{ .Codec.Name }}(
+            cq, *std::move(context), std::move(options), request{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+      });
+}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if .Codec.HasLongrunningMethod }}
+{{- "\n" }}
+future<StatusOr<google::longrunning::Operation>>
+{{ .Codec.AuthClassName }}::AsyncGetOperation(
+    google::cloud::CompletionQueue& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options,
+    google::longrunning::GetOperationRequest const& request{{- if .Codec.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  using ReturnType = StatusOr<google::longrunning::Operation>;
+  return auth_->AsyncConfigureContext(std::move(context)).then(
+      [cq, child = child_, options = std::move(options), request{{- if .Codec.HasExperimentalOperationContext }}, operation_context = std::move(operation_context){{- end }}](
+          future<StatusOr<std::shared_ptr<grpc::ClientContext>>> f) mutable {
+        auto context = f.get();
+        if (!context) {
+          return make_ready_future(ReturnType(std::move(context).status()));
+        }
+        return child->AsyncGetOperation(
+            cq, *std::move(context), std::move(options), request{{- if .Codec.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+      });
+}
+
+future<Status> {{ .Codec.AuthClassName }}::AsyncCancelOperation(
+    google::cloud::CompletionQueue& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options,
+    google::longrunning::CancelOperationRequest const& request{{- if .Codec.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return auth_->AsyncConfigureContext(std::move(context)).then(
+      [cq, child = child_, options = std::move(options), request{{- if .Codec.HasExperimentalOperationContext }}, operation_context = std::move(operation_context){{- end }}](
+          future<StatusOr<std::shared_ptr<grpc::ClientContext>>> f) mutable {
+        auto context = f.get();
+        if (!context) return make_ready_future(std::move(context).status());
+        return child->AsyncCancelOperation(
+            cq, *std::move(context), std::move(options), request{{- if .Codec.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+      });
+}
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+{{- include "templates/partials/ports_undef" . }}

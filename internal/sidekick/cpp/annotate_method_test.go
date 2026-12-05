@@ -30,7 +30,7 @@ func TestAnnotateMethod(t *testing.T) {
 		want      *methodAnnotations
 	}{
 		{
-			name: "GET method with request_id",
+			name: "GET method with request_id and implicit routing",
 			build: func() ([]*api.Message, *api.Method) {
 				reqMsg := api.NewTestMessage("GetSecretRequest").
 					WithPackage("google.cloud.secretmanager.v1").
@@ -51,12 +51,17 @@ func TestAnnotateMethod(t *testing.T) {
 			want: &methodAnnotations{
 				Name:               "GetSecret",
 				NameSnake:          "get_secret",
+				GrpcStubMember:     "grpc_stub_",
 				RequestCppType:     "google::cloud::secretmanager::v1::GetSecretRequest",
 				ResponseCppType:    "google::cloud::secretmanager::v1::Secret",
 				IsNonStreaming:     true,
 				Idempotency:        "kIdempotent",
 				RequestIDFieldName: "request_id",
 				HasRequestID:       true,
+				ImplicitRouting: []implicitRoutingParam{
+					{IsFirst: true, EncodedFieldPath: "name", AccessorChain: []string{"name"}},
+				},
+				HasImplicitRouting: true,
 			},
 		},
 		{
@@ -76,10 +81,15 @@ func TestAnnotateMethod(t *testing.T) {
 			want: &methodAnnotations{
 				Name:            "CreateSecret",
 				NameSnake:       "create_secret",
+				GrpcStubMember:  "grpc_stub_",
 				RequestCppType:  "google::cloud::secretmanager::v1::CreateSecretRequest",
 				ResponseCppType: "google::cloud::secretmanager::v1::Secret",
 				IsNonStreaming:  true,
 				Idempotency:     "kIdempotent",
+				ImplicitRouting: []implicitRoutingParam{
+					{IsFirst: true, EncodedFieldPath: "parent", AccessorChain: []string{"parent"}},
+				},
+				HasImplicitRouting: true,
 			},
 		},
 		{
@@ -95,11 +105,77 @@ func TestAnnotateMethod(t *testing.T) {
 			want: &methodAnnotations{
 				Name:            "SetIamPolicy",
 				NameSnake:       "set_iam_policy",
+				GrpcStubMember:  "grpc_stub_",
 				RequestCppType:  "google::iam::v1::SetIamPolicyRequest",
 				ResponseCppType: "google::iam::v1::Policy",
 				IsNonStreaming:  true,
 				Idempotency:     "kNonIdempotent",
 				IsSetIamPolicy:  true,
+			},
+		},
+		{
+			name: "explicit routing annotations build match-all and regex groups",
+			build: func() ([]*api.Message, *api.Method) {
+				reqMsg := api.NewTestMessage("RouteRequest").
+					WithPackage("google.cloud.secretmanager.v1").
+					WithFields(
+						api.NewTestField("table").WithType(api.TypezString),
+						api.NewTestField("profile").WithType(api.TypezString),
+					)
+				respMsg := api.NewTestMessage("Empty").WithPackage("google.protobuf")
+				m := api.NewTestMethod("Route").
+					WithInput(reqMsg).
+					WithOutput(respMsg).
+					WithRawRoutingParameters(
+						&api.RawRoutingParameter{Field: "table", PathTemplate: "{loc=projects/*}/tables/*"},
+						&api.RawRoutingParameter{Field: "profile"},
+					)
+				return []*api.Message{reqMsg, respMsg}, m
+			},
+			want: &methodAnnotations{
+				Name:            "Route",
+				NameSnake:       "route",
+				GrpcStubMember:  "grpc_stub_",
+				RequestCppType:  "google::cloud::secretmanager::v1::RouteRequest",
+				ResponseCppType: "google::protobuf::Empty",
+				IsResponseEmpty: true,
+				IsNonStreaming:  true,
+				Idempotency:     "kNonIdempotent",
+				ExplicitRouting: []routingGroupAnnotation{
+					{
+						Key:            "loc",
+						EncodedKey:     "loc",
+						RequestCppType: "google::cloud::secretmanager::v1::RouteRequest",
+						AllMatchAll:    false,
+						Variants: []routingVariantAnnotation{
+							{
+								Key:            "loc",
+								RequestCppType: "google::cloud::secretmanager::v1::RouteRequest",
+								AccessorChain:  []string{"table"},
+								Pattern:        "(projects/[^/]+)/tables/[^/]+",
+								IsFirst:        true,
+							},
+						},
+					},
+					{
+						Key:            "profile",
+						EncodedKey:     "profile",
+						RequestCppType: "google::cloud::secretmanager::v1::RouteRequest",
+						AllMatchAll:    true,
+						Variants: []routingVariantAnnotation{
+							{
+								Key:            "profile",
+								RequestCppType: "google::cloud::secretmanager::v1::RouteRequest",
+								AccessorChain:  []string{"profile"},
+								Pattern:        "(.*)",
+								IsFirst:        true,
+								IsMatchAll:     true,
+							},
+						},
+					},
+				},
+				HasExplicitRouting:   true,
+				ExplicitRoutingCount: 2,
 			},
 		},
 	} {

@@ -15,7 +15,6 @@
 package cpp
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -55,7 +54,30 @@ func parseExplicitRouting(method *api.Method) ([]routingGroup, error) {
 	if len(rps) == 0 {
 		return nil, nil
 	}
-	grouped := make(map[string][]routingVariant)
+	var keyOrder []string
+	seenKey := make(map[string]bool)
+	recordKey := func(key string) {
+		if !seenKey[key] {
+			seenKey[key] = true
+			keyOrder = append(keyOrder, key)
+		}
+	}
+	for _, rp := range rps {
+		if rp == nil {
+			continue
+		}
+		if rp.PathTemplate == "" {
+			recordKey(rp.Field)
+			continue
+		}
+		match := explicitRoutingPattern.FindStringSubmatch(rp.PathTemplate)
+		if len(match) != 5 {
+			return nil, fmt.Errorf("%w: %q", errInvalidRoutingTemplate, rp.PathTemplate)
+		}
+		recordKey(match[2])
+	}
+
+	grouped := make(map[string][]routingVariant, len(keyOrder))
 	// Reverse iteration turns proto "last wins" semantics into "first wins".
 	for _, rp := range slices.Backward(rps) {
 		if rp == nil {
@@ -70,9 +92,6 @@ func parseExplicitRouting(method *api.Method) ([]routingGroup, error) {
 			continue
 		}
 		match := explicitRoutingPattern.FindStringSubmatch(rp.PathTemplate)
-		if len(match) != 5 {
-			return nil, fmt.Errorf("%w: %q", errInvalidRoutingTemplate, rp.PathTemplate)
-		}
 		rawPattern := match[1] + "(" + match[3] + ")" + match[4]
 		pattern := routingWildcardReplacer.Replace(rawPattern)
 		key := match[2]
@@ -81,19 +100,16 @@ func parseExplicitRouting(method *api.Method) ([]routingGroup, error) {
 			Pattern:       pattern,
 		})
 	}
-	if len(grouped) == 0 {
+	if len(keyOrder) == 0 {
 		return nil, nil
 	}
-	out := make([]routingGroup, 0, len(grouped))
-	for key, variants := range grouped {
+	out := make([]routingGroup, 0, len(keyOrder))
+	for _, key := range keyOrder {
 		out = append(out, routingGroup{
 			Key:      key,
-			Variants: variants,
+			Variants: grouped[key],
 		})
 	}
-	slices.SortFunc(out, func(a, b routingGroup) int {
-		return cmp.Compare(a.Key, b.Key)
-	})
 	return out, nil
 }
 

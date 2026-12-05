@@ -48,7 +48,7 @@ func TestParseExplicitRouting(t *testing.T) {
 			want:   nil,
 		},
 		{
-			name: "regex wildcard and colon conversions sorted by key",
+			name: "regex wildcard and colon conversions preserve proto key order",
 			method: api.NewTestMethod("Method0").WithInput(reqMsg).WithRawRoutingParameters(
 				&api.RawRoutingParameter{
 					Field:        "foo",
@@ -61,15 +61,15 @@ func TestParseExplicitRouting(t *testing.T) {
 			),
 			want: []routingGroup{
 				{
-					Key: "handles_colon",
-					Variants: []routingVariant{
-						{AccessorChain: []string{"foo"}, Pattern: "projects/[^:]+:(instances/[^:]+):.*"},
-					},
-				},
-				{
 					Key: "routing_key",
 					Variants: []routingVariant{
 						{AccessorChain: []string{"foo"}, Pattern: "projects/[^/]+/(instances/[^/]+)/.*"},
+					},
+				},
+				{
+					Key: "handles_colon",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"foo"}, Pattern: "projects/[^:]+:(instances/[^:]+):.*"},
 					},
 				},
 			},

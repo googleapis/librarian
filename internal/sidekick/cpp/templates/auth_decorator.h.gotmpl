@@ -17,4 +17,27 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.AuthDecoratorHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.AuthHeaderIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/ports_def" . }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+class {{ .Codec.AuthClassName }} : public {{ .Codec.StubClassName }} {
+ public:
+  ~{{ .Codec.AuthClassName }}() override = default;
+  {{ .Codec.AuthClassName }}(
+      std::shared_ptr<google::cloud::internal::GrpcAuthenticationStrategy> auth,
+      std::shared_ptr<{{ .Codec.StubClassName }}> child);
+  {{- include "templates/partials/stub_public_methods" .Codec }}
+
+ private:
+  std::shared_ptr<google::cloud::internal::GrpcAuthenticationStrategy> auth_;
+  std::shared_ptr<{{ .Codec.StubClassName }}> child_;
+};
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+{{- include "templates/partials/ports_undef" . }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.AuthDecoratorHeaderGuard }}

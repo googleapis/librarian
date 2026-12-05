@@ -17,4 +17,18 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.StubFactoryHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.StubFactoryHeaderIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/ports_def" . }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+std::shared_ptr<{{ .Codec.StubClassName }}> CreateDefault{{ .Codec.StubClassName }}(
+    std::shared_ptr<internal::GrpcAuthenticationStrategy> auth,
+    Options const& options);
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+{{- include "templates/partials/ports_undef" . }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.StubFactoryHeaderGuard }}

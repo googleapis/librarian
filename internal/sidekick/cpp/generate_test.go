@@ -442,6 +442,169 @@ func TestGenerate_OptionsAndPolicies(t *testing.T) {
 	}
 }
 
+func TestGenerate_GrpcStubs(t *testing.T) {
+	newStubFixture := func() *api.API {
+		reqMsg := api.NewTestMessage("WidgetRequest").
+			WithPackage("google.cloud.widget.v1").
+			WithFields(
+				api.NewTestField("name").WithType(api.TypezString),
+				api.NewTestField("request_id").WithType(api.TypezString).WithFormatUUID4(true),
+			)
+		respMsg := api.NewTestMessage("Widget").WithPackage("google.cloud.widget.v1")
+		emptyMsg := api.NewTestMessage("Empty").WithPackage("google.protobuf")
+		opMsg := api.NewTestMessage("Operation").WithPackage("google.longrunning")
+		locReq := api.NewTestMessage("GetLocationRequest").WithPackage("google.cloud.location")
+		locResp := api.NewTestMessage("Location").WithPackage("google.cloud.location")
+
+		unaryMethod := api.NewTestMethod("GetWidget").
+			WithInput(reqMsg).
+			WithOutput(respMsg).
+			WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/widgets/*}"}).
+			WithConfiguredAutoPopulatedFieldNames("request_id")
+		emptyMethod := api.NewTestMethod("DeleteWidget").
+			WithInput(reqMsg).
+			WithOutput(emptyMsg).
+			WithRawRoutingParameters(&api.RawRoutingParameter{Field: "name", PathTemplate: "{widget=projects/*/widgets/*}"})
+		lroMethod := api.NewTestMethod("CreateWidget").
+			WithInput(reqMsg).
+			WithOutput(opMsg).
+			WithOperationInfo(api.NewOperationInfoBuilder().
+				WithResponseTypeID(".google.cloud.widget.v1.Widget").
+				WithMetadataTypeID(".google.cloud.widget.v1.Widget").
+				Build())
+		readStream := api.NewTestMethod("ReadWidgets").
+			WithInput(reqMsg).
+			WithOutput(respMsg).
+			WithServerSideStreaming()
+		writeStream := api.NewTestMethod("WriteWidgets").
+			WithInput(reqMsg).
+			WithOutput(respMsg).
+			WithClientSideStreaming()
+		bidiStream := api.NewTestMethod("ChatWidgets").
+			WithInput(reqMsg).
+			WithOutput(respMsg).
+			WithBidiStreaming()
+		locMixin := api.NewTestMethod("GetLocation").
+			WithInput(locReq).
+			WithOutput(locResp).
+			WithSourceServiceID(".google.cloud.location.Locations").
+			WithMixinFromHTTPRules(true).
+			WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/locations/*}"})
+
+		svc := api.NewTestService("WidgetService").
+			WithPackage("google.cloud.widget.v1").
+			WithAPIVersion("v1_20260101").
+			WithMethods(unaryMethod, emptyMethod, lroMethod, readStream, writeStream, bidiStream, locMixin)
+		return api.NewTestAPI(
+			[]*api.Message{reqMsg, respMsg, emptyMsg, opMsg, locReq, locResp},
+			nil,
+			[]*api.Service{svc},
+		)
+	}
+
+	outDir := t.TempDir()
+	svcCfg := &config.CppService{
+		ServiceProtoPath:             "google/cloud/widget/v1/widget.proto",
+		ProductPath:                  "google/cloud/widget/v1",
+		CopyrightYear:                "2026",
+		GenAsyncRPCs:                 []string{"GetWidget", "DeleteWidget", "ReadWidgets", "WriteWidgets"},
+		GenerateRoundRobinDecorator:  true,
+		ExperimentalOperationContext: true,
+	}
+	if err := Generate(t.Context(), newStubFixture(), outDir, svcCfg); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		relPath        string
+		wantSubstrings []string
+	}{
+		{
+			relPath: "internal/widget_stub.h",
+			wantSubstrings: []string{
+				`#include "google/cloud/widget/v1/internal/operation_context.h"`,
+				`std::unique_ptr<google::cloud::location::Locations::StubInterface> locations_stub_`,
+				`std::unique_ptr<google::longrunning::Operations::StubInterface> operations_stub_`,
+				`widget_v1_internal::OperationContext& operation_context`,
+			},
+		},
+		{
+			relPath: "internal/widget_stub.cc",
+			wantSubstrings: []string{
+				`locations_stub_->GetLocation(&context, request, &response)`,
+				`operations_stub_->AsyncGetOperation(context, request, cq)`,
+				`MakeStreamingReadWriteRpc<`,
+				`MakeStreamingReadRpc<`,
+				`MakeStreamingWriteRpc<`,
+			},
+		},
+		{
+			relPath: "internal/widget_stub_factory.cc",
+			wantSubstrings: []string{
+				`auto service_locations_stub = google::cloud::location::Locations::NewStub(channel);`,
+				`google::longrunning::Operations::NewStub(channel));`,
+				`MakeWidgetServiceTracingStub(std::move(stub))`,
+			},
+		},
+		{
+			relPath: "internal/widget_auth_decorator.cc",
+			wantSubstrings: []string{
+				`AsyncStreamingReadWriteRpcAuth<`,
+				`AsyncStreamingReadRpcAuth<`,
+				`AsyncStreamingWriteRpcAuth<`,
+				`auth_->AsyncConfigureContext(std::move(context))`,
+			},
+		},
+		{
+			relPath: "internal/widget_logging_decorator.cc",
+			wantSubstrings: []string{
+				`stream_logging_(components.find("rpc-streams") != components.end())`,
+				`AsyncStreamingReadWriteRpcLogging<`,
+				`StreamingReadRpcLogging<`,
+				`StreamingWriteRpcLogging<`,
+			},
+		},
+		{
+			relPath: "internal/widget_metadata_decorator.cc",
+			wantSubstrings: []string{
+				`context.AddMetadata("x-goog-api-version", "v1_20260101");`,
+				`widget_matcher->AppendParam(request, params);`,
+				`absl::StrCat("name=", internal::UrlEncode(request.name()))`,
+			},
+		},
+		{
+			relPath: "internal/widget_tracing_stub.cc",
+			wantSubstrings: []string{
+				`span->SetAttribute("gl-cpp.request_id", request.request_id());`,
+				`op_ctx_fn_(*span, operation_context);`,
+				`op_ctx_fn_(*span, *operation_context);`,
+				`internal::MakeSpanGrpc("google.longrunning.Operations", "GetOperation")`,
+			},
+		},
+		{
+			relPath: "internal/widget_round_robin_decorator.cc",
+			wantSubstrings: []string{
+				`return Child()->GetWidget(context, options, request, operation_context);`,
+				`return Child()->AsyncGetOperation(`,
+				`if (++current_ == children_.size()) current_ = 0;`,
+			},
+		},
+	} {
+		t.Run(test.relPath, func(t *testing.T) {
+			gotBytes, err := os.ReadFile(filepath.Join(outDir, filepath.FromSlash(test.relPath)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := string(gotBytes)
+			for _, sub := range test.wantSubstrings {
+				if !strings.Contains(got, sub) {
+					t.Errorf("file %q missing expected substring %q:\n%s", test.relPath, sub, got)
+				}
+			}
+		})
+	}
+}
+
 func TestGenerate_Error(t *testing.T) {
 	for _, test := range []struct {
 		name    string

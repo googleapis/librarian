@@ -14,3 +14,53 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+{{- include "templates/partials/includes" .Codec.StubFactoryCcIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/ports_def" . }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+std::shared_ptr<{{ .Codec.StubClassName }}>
+CreateDefault{{ .Codec.StubClassName }}(
+    std::shared_ptr<internal::GrpcAuthenticationStrategy> auth,
+    Options const& options) {
+  auto channel = auth->CreateChannel(
+    options.get<EndpointOption>(), internal::MakeChannelArguments(options));
+  auto service_grpc_stub = {{ .Codec.GrpcStubFQN }}::NewStub(channel);
+  {{- range .Codec.NonLROMixinStubs }}
+  auto service_{{ .StubName }} = {{ .StubFQN }}::NewStub(channel);
+  {{- end }}
+  {{- if not .Codec.HasLongrunningMethod }}
+  std::shared_ptr<{{ .Codec.StubClassName }}> stub =
+    std::make_shared<Default{{ .Codec.StubClassName }}>(std::move(service_grpc_stub){{- range .Codec.NonLROMixinStubs }}, std::move(service_{{ .StubName }}){{- end }});
+  {{- else }}
+  std::shared_ptr<{{ .Codec.StubClassName }}> stub =
+    std::make_shared<Default{{ .Codec.StubClassName }}>(
+      std::move(service_grpc_stub){{- range .Codec.NonLROMixinStubs }}, std::move(service_{{ .StubName }}){{- end }},
+      google::longrunning::Operations::NewStub(channel));
+  {{- end }}
+
+  if (auth->RequiresConfigureContext()) {
+    stub = std::make_shared<{{ .Codec.AuthClassName }}>(
+        std::move(auth), std::move(stub));
+  }
+  stub = std::make_shared<{{ .Codec.MetadataClassName }}>(
+      std::move(stub), std::multimap<std::string, std::string>{});
+  if (internal::Contains(
+      options.get<LoggingComponentsOption>(), "rpc")) {
+    GCP_LOG(INFO) << "Enabled logging for gRPC calls";
+    stub = std::make_shared<{{ .Codec.LoggingClassName }}>(
+        std::move(stub),
+        options.get<GrpcTracingOptionsOption>(),
+        options.get<LoggingComponentsOption>());
+  }
+  if (internal::TracingEnabled(options)) {
+    stub = Make{{ .Codec.TracingStubClassName }}(std::move(stub));
+  }
+  return stub;
+}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+{{- include "templates/partials/ports_undef" . }}

@@ -14,3 +14,161 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+{{- include "templates/partials/includes" .Codec.RoundRobinCcIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/ports_def" . }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+{{ .Codec.RoundRobinClassName }}::{{ .Codec.RoundRobinClassName }}(
+    std::vector<std::shared_ptr<{{ .Codec.StubClassName }}>> children)
+    : children_(std::move(children)) {}
+{{- range .Codec.Methods }}
+{{- "\n" }}
+{{- if .Codec.IsStreamingRead }}
+std::unique_ptr<google::cloud::internal::StreamingReadRpc<{{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.RoundRobinClassName }}::{{ .Codec.Name }}(
+    std::shared_ptr<grpc::ClientContext> context,
+    Options const& options,
+    {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return Child()->{{ .Codec.Name }}(std::move(context), options, request{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+{{- else if .Codec.IsStreamingWrite }}
+std::unique_ptr<google::cloud::internal::StreamingWriteRpc<
+    {{ .Codec.RequestCppType }}, {{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.RoundRobinClassName }}::{{ .Codec.Name }}(
+    std::shared_ptr<grpc::ClientContext> context,
+    Options const& options{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return Child()->{{ .Codec.Name }}(std::move(context), options{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+{{- else if .Codec.IsBidirStreaming }}
+std::unique_ptr<google::cloud::AsyncStreamingReadWriteRpc<
+    {{ .Codec.RequestCppType }},
+    {{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.RoundRobinClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue const& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return Child()->Async{{ .Codec.Name }}(
+      cq, std::move(context), std::move(options){{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+{{- else if .Codec.IsLongrunning }}
+future<StatusOr<google::longrunning::Operation>>
+{{ .Codec.Service.RoundRobinClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return Child()->Async{{ .Codec.Name }}(
+      cq, std::move(context), std::move(options), request{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+
+StatusOr<google::longrunning::Operation>
+{{ .Codec.Service.RoundRobinClassName }}::{{ .Codec.Name }}(
+      grpc::ClientContext& context,
+      Options options,
+      {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      {{ .Codec.Service.Namespaces.Internal }}::OperationContext& operation_context{{- end }}) {
+  return Child()->{{ .Codec.Name }}(context, options, request{{- if .Codec.Service.HasExperimentalOperationContext }}, operation_context{{- end }});
+}
+{{- else }}
+{{- if .Codec.IsResponseEmpty }}
+Status {{ .Codec.Service.RoundRobinClassName }}::{{ .Codec.Name }}(
+{{- else }}
+StatusOr<{{ .Codec.ResponseCppType }}> {{ .Codec.Service.RoundRobinClassName }}::{{ .Codec.Name }}(
+{{- end }}
+    grpc::ClientContext& context,
+    Options const& options,
+    {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      {{ .Codec.Service.Namespaces.Internal }}::OperationContext& operation_context{{- end }}) {
+  return Child()->{{ .Codec.Name }}(context, options, request{{- if .Codec.Service.HasExperimentalOperationContext }}, operation_context{{- end }});
+}
+{{- end }}
+{{- end }}
+{{- range .Codec.AsyncMethods }}
+{{- if not .Codec.IsAlwaysAsync }}
+{{- "\n" }}
+{{- if .Codec.IsStreamingRead }}
+std::unique_ptr<google::cloud::internal::AsyncStreamingReadRpc<
+    {{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.RoundRobinClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue const& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return Child()->Async{{ .Codec.Name }}(
+      cq, std::move(context), std::move(options), request{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+{{- else if .Codec.IsStreamingWrite }}
+std::unique_ptr<google::cloud::internal::AsyncStreamingWriteRpc<
+    {{ .Codec.RequestCppType }},
+    {{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.RoundRobinClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue const& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return Child()->Async{{ .Codec.Name }}(
+      cq, std::move(context), std::move(options){{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+{{- else }}
+{{- if .Codec.IsResponseEmpty }}
+future<Status>
+{{- else }}
+future<StatusOr<{{ .Codec.ResponseCppType }}>>
+{{- end }}
+{{ .Codec.Service.RoundRobinClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return Child()->Async{{ .Codec.Name }}(
+      cq, std::move(context), std::move(options), request{{- if .Codec.Service.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if .Codec.HasLongrunningMethod }}
+{{- "\n" }}
+future<StatusOr<google::longrunning::Operation>>
+{{ .Codec.RoundRobinClassName }}::AsyncGetOperation(
+    google::cloud::CompletionQueue& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options,
+    google::longrunning::GetOperationRequest const& request{{- if .Codec.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return Child()->AsyncGetOperation(
+      cq, std::move(context), std::move(options), request{{- if .Codec.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+
+future<Status>
+{{ .Codec.RoundRobinClassName }}::AsyncCancelOperation(
+    google::cloud::CompletionQueue& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options,
+    google::longrunning::CancelOperationRequest const& request{{- if .Codec.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) {
+  return Child()->AsyncCancelOperation(
+      cq, std::move(context), std::move(options), request{{- if .Codec.HasExperimentalOperationContext }}, std::move(operation_context){{- end }});
+}
+{{- end }}
+
+std::shared_ptr<{{ .Codec.StubClassName }}>
+{{ .Codec.RoundRobinClassName }}::Child() {
+  std::unique_lock<std::mutex> lk(mu_);
+  auto const current = current_;
+  if (++current_ == children_.size()) current_ = 0;
+  lk.unlock();
+  return children_[current];
+}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+{{- include "templates/partials/ports_undef" . }}

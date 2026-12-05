@@ -70,8 +70,20 @@ type serviceAnnotations struct {
 	OptionDefaultsHeaderPath         string
 	OptionsHeaderPath                string
 	RetryTraitsHeaderPath            string
+	StubHeaderPath                   string
+	StubFactoryHeaderPath            string
+	AuthHeaderPath                   string
+	LoggingHeaderPath                string
+	MetadataHeaderPath               string
+	TracingStubHeaderPath            string
+	RoundRobinHeaderPath             string
 	ProtoHeaderPath                  string
 	ProtoGrpcHeaderPath              string
+	GrpcServiceName                  string
+	GrpcStubFQN                      string
+	APIVersion                       string
+	HasAPIVersion                    bool
+	HasExperimentalOperationContext  bool
 	ServiceEndpoint                  string
 	ServiceEndpointEnvVar            string
 	ServiceAuthorityEnvVar           string
@@ -83,6 +95,15 @@ type serviceAnnotations struct {
 	DisableOpenTelemetryTracing      bool
 	RetryableStatusCodes             []string
 	HasLongrunningMethod             bool
+	HasAsyncMethod                   bool
+	HasStreamingReadMethod           bool
+	HasStreamingWriteMethod          bool
+	HasBidirStreamingMethod          bool
+	HasStreamingMethod               bool
+	HasAsyncStreamingReadMethod      bool
+	HasAsyncStreamingWriteMethod     bool
+	HasExplicitRoutingMethod         bool
+	NonLROMixinStubs                 []mixinStubInfo
 	Methods                          []*api.Method
 	MixinMethods                     []*api.Method
 	AsyncMethods                     []*api.Method
@@ -92,6 +113,20 @@ type serviceAnnotations struct {
 	RetryTraitsIncludes              includeSet
 	IdempotencyPolicyHeaderIncludes  includeSet
 	IdempotencyPolicyCcIncludes      includeSet
+	StubHeaderIncludes               includeSet
+	StubCcIncludes                   includeSet
+	StubFactoryHeaderIncludes        includeSet
+	StubFactoryCcIncludes            includeSet
+	AuthHeaderIncludes               includeSet
+	AuthCcIncludes                   includeSet
+	LoggingHeaderIncludes            includeSet
+	LoggingCcIncludes                includeSet
+	MetadataHeaderIncludes           includeSet
+	MetadataCcIncludes               includeSet
+	TracingStubHeaderIncludes        includeSet
+	TracingStubCcIncludes            includeSet
+	RoundRobinHeaderIncludes         includeSet
+	RoundRobinCcIncludes             includeSet
 	ClientHeaderGuard                string
 	ConnectionHeaderGuard            string
 	IdempotencyPolicyHeaderGuard     string
@@ -148,6 +183,23 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	methods := slices.Concat(nativeMethods, mixinMethods)
 	asyncMethods := activeAsyncMethods(s, c.GenAsyncRPCs)
 	hasLongrunning := slices.ContainsFunc(methods, isLongrunningOperation)
+	hasAsync := len(asyncMethods) > 0 || hasLongrunning
+	hasStreamingRead := slices.ContainsFunc(methods, isStreamingRead)
+	hasStreamingWrite := slices.ContainsFunc(methods, isStreamingWrite)
+	hasBidirStreaming := slices.ContainsFunc(methods, isBidirStreaming)
+	hasStreaming := hasStreamingRead || hasStreamingWrite || hasBidirStreaming
+	hasAsyncStreamingRead := slices.ContainsFunc(asyncMethods, isStreamingRead)
+	hasAsyncStreamingWrite := slices.ContainsFunc(asyncMethods, isStreamingWrite)
+	hasExplicitRouting := slices.ContainsFunc(methods, func(m *api.Method) bool {
+		return len(m.RawRoutingParameters()) > 0
+	})
+
+	var nonLROMixinStubs []mixinStubInfo
+	for _, stub := range orderedMixinStubs(mixinMethods, hasLongrunning) {
+		if !stub.IsLROOperations {
+			nonLROMixinStubs = append(nonLROMixinStubs, stub)
+		}
+	}
 
 	fullPath := func(relPath string) string {
 		return path.Join(c.ProductPath, relPath)
@@ -161,6 +213,13 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	optionDefaultsHeaderPath := fullPath(path.Join("internal", prefix+"_option_defaults.h"))
 	optionsHeaderPath := fullPath(prefix + "_options.h")
 	retryTraitsHeaderPath := fullPath(path.Join("internal", prefix+"_retry_traits.h"))
+	stubHeaderPath := fullPath(path.Join("internal", prefix+"_stub.h"))
+	stubFactoryHeaderPath := fullPath(path.Join("internal", prefix+"_stub_factory.h"))
+	authHeaderPath := fullPath(path.Join("internal", prefix+"_auth_decorator.h"))
+	loggingHeaderPath := fullPath(path.Join("internal", prefix+"_logging_decorator.h"))
+	metadataHeaderPath := fullPath(path.Join("internal", prefix+"_metadata_decorator.h"))
+	tracingStubHeaderPath := fullPath(path.Join("internal", prefix+"_tracing_stub.h"))
+	roundRobinHeaderPath := fullPath(path.Join("internal", prefix+"_round_robin_decorator.h"))
 	protoHeaderPath := protoFileToHeaderPath(protoFile, false)
 	protoGrpcHeaderPath := protoFileToHeaderPath(protoFile, true)
 
@@ -187,6 +246,79 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		pbIncludeByTransport = protoGrpcHeaderPath
 	}
 	idempotencyProtoHeaders := append(mixinHeaderPaths(mixinMethods, c.GenerateGrpcTransport), pbIncludeByTransport)
+
+	additionalPbHeaders := make([]string, 0, len(c.AdditionalProtoFiles))
+	for _, f := range c.AdditionalProtoFiles {
+		if hdr := protoFileToHeaderPath(f, false); hdr != "" {
+			additionalPbHeaders = append(additionalPbHeaders, hdr)
+		}
+	}
+	mixinGrpcHeaders := mixinHeaderPaths(mixinMethods, true)
+	stubProtoGroup := []string{protoGrpcHeaderPath}
+	if hasLongrunning && !slices.Contains(mixinGrpcHeaders, "google/longrunning/operations.grpc.pb.h") {
+		stubProtoGroup = append(stubProtoGroup, "google/longrunning/operations.grpc.pb.h")
+	}
+	var stubOpCtxGroup []string
+	if c.ExperimentalOperationContext {
+		stubOpCtxGroup = []string{fullPath("internal/operation_context.h")}
+	}
+	stubHeaderLocal := sortedHeaderIncludes(
+		[]string{
+			ifStr(hasBidirStreaming, "google/cloud/async_streaming_read_write_rpc.h"),
+			ifStr(hasAsync || hasBidirStreaming, "google/cloud/completion_queue.h"),
+			ifStr(hasAsync, "google/cloud/future.h"),
+			ifStr(hasAsyncStreamingRead, "google/cloud/internal/async_streaming_read_rpc.h"),
+			ifStr(hasAsyncStreamingWrite, "google/cloud/internal/async_streaming_write_rpc.h"),
+			ifStr(hasStreamingRead, "google/cloud/internal/streaming_read_rpc.h"),
+			ifStr(hasStreamingWrite, "google/cloud/internal/streaming_write_rpc.h"),
+			"google/cloud/options.h",
+			"google/cloud/status_or.h",
+			"google/cloud/version.h",
+		},
+		additionalPbHeaders,
+		mixinGrpcHeaders,
+		stubProtoGroup,
+		stubOpCtxGroup,
+	)
+
+	stubCcLocal := sortedCcIncludes(stubHeaderPath, []string{
+		ifStr(hasBidirStreaming, "google/cloud/internal/async_read_write_stream_impl.h"),
+		ifStr(hasAsyncStreamingRead, "google/cloud/internal/async_streaming_read_rpc_impl.h"),
+		ifStr(hasAsyncStreamingWrite, "google/cloud/internal/async_streaming_write_rpc_impl.h"),
+		ifStr(hasStreamingWrite, "google/cloud/internal/streaming_write_rpc_impl.h"),
+		"google/cloud/grpc_error_delegate.h",
+		"google/cloud/status_or.h",
+	})
+	stubCcLocal = append(stubCcLocal, sortedCcIncludes(protoGrpcHeaderPath, []string{
+		ifStr(hasLongrunning, "google/longrunning/operations.grpc.pb.h"),
+	})...)
+
+	stubFactoryProtoHeaders := mixinHeaderPathsLIFO(mixinMethods, true)
+	stubFactoryProtoHeaders = append(stubFactoryProtoHeaders, protoGrpcHeaderPath)
+	stubFactoryCcLocal := sortedCcIncludes(stubFactoryHeaderPath, []string{
+		authHeaderPath,
+		loggingHeaderPath,
+		metadataHeaderPath,
+		stubHeaderPath,
+		tracingStubHeaderPath,
+		"google/cloud/common_options.h",
+		"google/cloud/grpc_options.h",
+		"google/cloud/internal/algorithm.h",
+		"google/cloud/internal/opentelemetry.h",
+		"google/cloud/options.h",
+		"google/cloud/log.h",
+	})
+	if len(stubFactoryProtoHeaders) > 0 {
+		stubFactoryCcLocal = append(stubFactoryCcLocal, sortedCcIncludes(stubFactoryProtoHeaders[0], stubFactoryProtoHeaders[1:])...)
+	}
+
+	lroGrpcHeaderGroup := []string{ifStr(hasLongrunning, "google/longrunning/operations.grpc.pb.h")}
+	tracingStubHeaderSys := []string{"memory"}
+	tracingStubCcSys := []string{"memory", "utility"}
+	if c.ExperimentalOperationContext {
+		tracingStubHeaderSys = []string{"functional", "memory"}
+		tracingStubCcSys = []string{"functional", "memory", "utility"}
+	}
 
 	sAnn := &serviceAnnotations{
 		Model:        mAnn,
@@ -225,8 +357,20 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		OptionDefaultsHeaderPath:         optionDefaultsHeaderPath,
 		OptionsHeaderPath:                optionsHeaderPath,
 		RetryTraitsHeaderPath:            retryTraitsHeaderPath,
+		StubHeaderPath:                   stubHeaderPath,
+		StubFactoryHeaderPath:            stubFactoryHeaderPath,
+		AuthHeaderPath:                   authHeaderPath,
+		LoggingHeaderPath:                loggingHeaderPath,
+		MetadataHeaderPath:               metadataHeaderPath,
+		TracingStubHeaderPath:            tracingStubHeaderPath,
+		RoundRobinHeaderPath:             roundRobinHeaderPath,
 		ProtoHeaderPath:                  protoHeaderPath,
 		ProtoGrpcHeaderPath:              protoGrpcHeaderPath,
+		GrpcServiceName:                  protoFullName(s.ID()),
+		GrpcStubFQN:                      protoNameToCppName(s.ID()),
+		APIVersion:                       s.APIVersion(),
+		HasAPIVersion:                    s.APIVersion() != "",
+		HasExperimentalOperationContext:  c.ExperimentalOperationContext,
 		ServiceEndpoint:                  s.DefaultHost(),
 		ServiceEndpointEnvVar:            endpointEnvVar,
 		ServiceAuthorityEnvVar:           authorityEnvVar,
@@ -238,6 +382,15 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		DisableOpenTelemetryTracing:      c.DisableOpenTelemetryTracing,
 		RetryableStatusCodes:             retryableStatusCodesForService(c.RetryableStatusCodes, effectiveName),
 		HasLongrunningMethod:             hasLongrunning,
+		HasAsyncMethod:                   hasAsync,
+		HasStreamingReadMethod:           hasStreamingRead,
+		HasStreamingWriteMethod:          hasStreamingWrite,
+		HasBidirStreamingMethod:          hasBidirStreaming,
+		HasStreamingMethod:               hasStreaming,
+		HasAsyncStreamingReadMethod:      hasAsyncStreamingRead,
+		HasAsyncStreamingWriteMethod:     hasAsyncStreamingWrite,
+		HasExplicitRoutingMethod:         hasExplicitRouting,
+		NonLROMixinStubs:                 nonLROMixinStubs,
 		Methods:                          methods,
 		MixinMethods:                     mixinMethods,
 		AsyncMethods:                     asyncMethods,
@@ -273,6 +426,131 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 			Local:  sortedCcIncludes(idempotencyHeaderPath),
 			System: []string{"memory"},
 		},
+		StubHeaderIncludes: includeSet{
+			Local:  stubHeaderLocal,
+			System: []string{"memory", "utility"},
+		},
+		StubCcIncludes: includeSet{
+			Local:  stubCcLocal,
+			System: []string{"memory", "utility"},
+		},
+		StubFactoryHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes([]string{
+				stubHeaderPath,
+				"google/cloud/internal/unified_grpc_credentials.h",
+				"google/cloud/options.h",
+				"google/cloud/version.h",
+			}),
+			System: []string{"memory"},
+		},
+		StubFactoryCcIncludes: includeSet{
+			Local:  stubFactoryCcLocal,
+			System: []string{"memory", "utility"},
+		},
+		AuthHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes(
+				[]string{
+					stubHeaderPath,
+					"google/cloud/internal/unified_grpc_credentials.h",
+					"google/cloud/version.h",
+				},
+				lroGrpcHeaderGroup,
+			),
+			System: []string{"memory", "set", "string"},
+		},
+		AuthCcIncludes: includeSet{
+			Local: sortedCcIncludes(authHeaderPath,
+				[]string{
+					ifStr(hasBidirStreaming, "google/cloud/internal/async_read_write_stream_auth.h"),
+					ifStr(hasAsyncStreamingRead, "google/cloud/internal/async_streaming_read_rpc_auth.h"),
+					ifStr(hasAsyncStreamingWrite, "google/cloud/internal/async_streaming_write_rpc_auth.h"),
+					ifStr(hasStreamingWrite, "google/cloud/internal/streaming_write_rpc_impl.h"),
+				},
+				[]string{protoGrpcHeaderPath},
+			),
+			System: []string{"memory", "utility"},
+		},
+		LoggingHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes(
+				[]string{
+					stubHeaderPath,
+					"google/cloud/tracing_options.h",
+					"google/cloud/version.h",
+				},
+				lroGrpcHeaderGroup,
+			),
+			System: []string{"memory", "set", "string"},
+		},
+		LoggingCcIncludes: includeSet{
+			Local: sortedCcIncludes(loggingHeaderPath,
+				[]string{
+					"google/cloud/internal/log_wrapper.h",
+					ifStr(hasStreamingRead, "google/cloud/internal/streaming_read_rpc_logging.h"),
+					ifStr(hasStreamingWrite, "google/cloud/internal/streaming_write_rpc_logging.h"),
+					ifStr(hasBidirStreaming, "google/cloud/internal/async_read_write_stream_logging.h"),
+					ifStr(hasAsyncStreamingRead, "google/cloud/internal/async_streaming_read_rpc_logging.h"),
+					ifStr(hasAsyncStreamingWrite, "google/cloud/internal/async_streaming_write_rpc_logging.h"),
+					"google/cloud/status_or.h",
+				},
+				[]string{protoGrpcHeaderPath},
+			),
+			System: []string{"memory", "set", "string", "utility"},
+		},
+		MetadataHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes(
+				[]string{
+					stubHeaderPath,
+					"google/cloud/options.h",
+					"google/cloud/version.h",
+				},
+				lroGrpcHeaderGroup,
+			),
+			System: []string{"map", "memory", "string"},
+		},
+		MetadataCcIncludes: includeSet{
+			Local: sortedCcIncludes(metadataHeaderPath,
+				[]string{
+					"absl/strings/str_cat.h",
+					"absl/strings/str_join.h",
+					"google/cloud/internal/api_client_header.h",
+					"google/cloud/grpc_options.h",
+					ifStr(hasExplicitRouting, "google/cloud/internal/routing_matcher.h"),
+					"google/cloud/status_or.h",
+					"google/cloud/internal/url_encode.h",
+				},
+				[]string{protoGrpcHeaderPath},
+			),
+			System: []string{"memory", "string", "utility", "vector"},
+		},
+		TracingStubHeaderIncludes: includeSet{
+			Local: sortedHeaderIncludes([]string{
+				stubHeaderPath,
+				ifStr(c.ExperimentalOperationContext, "google/cloud/internal/opentelemetry.h"),
+				"google/cloud/internal/trace_propagator.h",
+				"google/cloud/options.h",
+				"google/cloud/version.h",
+			}),
+			System: tracingStubHeaderSys,
+		},
+		TracingStubCcIncludes: includeSet{
+			Local: sortedCcIncludes(tracingStubHeaderPath, []string{
+				ifStr(hasAsyncStreamingRead, "google/cloud/internal/async_streaming_read_rpc_tracing.h"),
+				ifStr(hasAsyncStreamingWrite, "google/cloud/internal/async_streaming_write_rpc_tracing.h"),
+				ifStr(hasBidirStreaming, "google/cloud/internal/async_read_write_stream_tracing.h"),
+				ifStr(hasStreamingRead, "google/cloud/internal/streaming_read_rpc_tracing.h"),
+				ifStr(hasStreamingWrite, "google/cloud/internal/streaming_write_rpc_tracing.h"),
+				"google/cloud/internal/grpc_opentelemetry.h",
+			}),
+			System: tracingStubCcSys,
+		},
+		RoundRobinHeaderIncludes: includeSet{
+			Local:  sortedHeaderIncludes([]string{stubHeaderPath, "google/cloud/version.h"}),
+			System: []string{"memory", "mutex", "vector"},
+		},
+		RoundRobinCcIncludes: includeSet{
+			Local:  sortedCcIncludes(roundRobinHeaderPath),
+			System: []string{"memory", "mutex", "vector"},
+		},
 		ClientHeaderGuard:                guard(prefix + "_client.h"),
 		ConnectionHeaderGuard:            guard(prefix + "_connection.h"),
 		IdempotencyPolicyHeaderGuard:     guard(prefix + "_connection_idempotency_policy.h"),
@@ -298,11 +576,43 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	}
 	s.SetAnnotations(sAnn)
 	for _, m := range s.Methods() {
-		if err := c.annotateMethod(model, m, sAnn); err != nil {
+		if err := c.annotateMethod(model, s, m, sAnn); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func ifStr(cond bool, val string) string {
+	if cond {
+		return val
+	}
+	return ""
+}
+
+// mixinHeaderPathsLIFO returns unique mixin protobuf headers in reverse
+// first-appearance order, matching libstdc++ std::unordered_set iteration in
+// google-cloud-cpp's FormatMixinPbHeaderPaths for raw (unformatted) stub
+// factory files.
+func mixinHeaderPathsLIFO(mixinMethods []*api.Method, grpc bool) []string {
+	seen := make(map[string]bool)
+	var headers []string
+	for _, m := range mixinMethods {
+		if m == nil {
+			continue
+		}
+		spec, ok := knownMixinServices[protoFullName(m.SourceServiceID())]
+		if !ok {
+			continue
+		}
+		hdr := protoFileToHeaderPath(spec.protoPath, grpc)
+		if !seen[hdr] {
+			seen[hdr] = true
+			headers = append(headers, hdr)
+		}
+	}
+	slices.Reverse(headers)
+	return headers
 }
 
 func (c *codec) effectiveServiceName(name string) string {

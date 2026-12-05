@@ -17,4 +17,60 @@ limitations under the License.
 {{- "\n" }}
 {{- include "templates/partials/header_guard_open" .Codec.TracingStubHeaderGuard }}
 {{- "\n" }}
+{{- include "templates/partials/includes" .Codec.TracingStubHeaderIncludes }}
+{{- "\n" }}
+{{- include "templates/partials/ports_def" . }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+class {{ .Codec.TracingStubClassName }} : public {{ .Codec.StubClassName }} {
+ public:
+  ~{{ .Codec.TracingStubClassName }}() override = default;
+  {{- if .Codec.HasExperimentalOperationContext }}
+
+  explicit {{ .Codec.TracingStubClassName }}(
+      std::shared_ptr<{{ .Codec.StubClassName }}> child,
+      std::function<void(opentelemetry::trace::Span&,
+                         {{ .Codec.Namespaces.Internal }}::OperationContext const&)>
+          op_ctx_fn);
+  {{- else }}
+
+  explicit {{ .Codec.TracingStubClassName }}(std::shared_ptr<{{ .Codec.StubClassName }}> child);
+  {{- end }}
+  {{- include "templates/partials/stub_public_methods" .Codec }}
+
+ private:
+  std::shared_ptr<{{ .Codec.StubClassName }}> child_;
+  std::shared_ptr<opentelemetry::context::propagation::TextMapPropagator> propagator_;
+  {{- if .Codec.HasExperimentalOperationContext }}
+  std::function<void(opentelemetry::trace::Span&,
+                     {{ .Codec.Namespaces.Internal }}::OperationContext const&)>
+      op_ctx_fn_;
+  {{- end }}
+};
+
+/**
+ * Applies the tracing decorator to the given stub.
+ *
+ * The stub is only decorated if the library has been compiled with
+ * OpenTelemetry.
+ */
+{{- if .Codec.HasExperimentalOperationContext }}
+std::shared_ptr<{{ .Codec.StubClassName }}> Make{{ .Codec.TracingStubClassName }}(
+    std::shared_ptr<{{ .Codec.StubClassName }}> stub,
+    std::function<void(opentelemetry::trace::Span&,
+                       {{ .Codec.Namespaces.Internal }}::OperationContext const&)>
+        op_ctx_fn);
+
+std::shared_ptr<{{ .Codec.StubClassName }}> Make{{ .Codec.TracingStubClassName }}(
+    std::shared_ptr<{{ .Codec.StubClassName }}> stub);
+{{- else }}
+std::shared_ptr<{{ .Codec.StubClassName }}> Make{{ .Codec.TracingStubClassName }}(
+    std::shared_ptr<{{ .Codec.StubClassName }}> stub);
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+{{- include "templates/partials/ports_undef" . }}
+{{- "\n" }}
 {{- include "templates/partials/header_guard_close" .Codec.TracingStubHeaderGuard }}
