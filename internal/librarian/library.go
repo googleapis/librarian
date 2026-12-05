@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
@@ -46,6 +47,8 @@ func fillDefaults(lib *config.Library, d *config.Default) *config.Library {
 		lib.Output = d.Output
 	}
 	switch {
+	case d.Cpp != nil:
+		return fillCpp(lib, d)
 	case d.Go != nil:
 		return fillGo(lib, d)
 	case d.Java != nil:
@@ -63,6 +66,23 @@ func fillDefaults(lib *config.Library, d *config.Default) *config.Library {
 	default:
 		return lib
 	}
+}
+
+// fillCpp populates empty C++-specific fields in lib from the provided default.
+func fillCpp(lib *config.Library, d *config.Default) *config.Library {
+	if d == nil || d.Cpp == nil {
+		return lib
+	}
+	if lib.Cpp == nil {
+		lib.Cpp = &config.CppLibrary{}
+	}
+	if lib.Cpp.ClangFormatConfig == "" {
+		lib.Cpp.ClangFormatConfig = d.Cpp.ClangFormatConfig
+	}
+	lib.Cpp.ClassCommentSubstitutions = slices.Concat(d.Cpp.ClassCommentSubstitutions, lib.Cpp.ClassCommentSubstitutions)
+	lib.Cpp.MethodCommentSubstitutions = slices.Concat(d.Cpp.MethodCommentSubstitutions, lib.Cpp.MethodCommentSubstitutions)
+	lib.Cpp.ParameterCommentSubstitutions = slices.Concat(d.Cpp.ParameterCommentSubstitutions, lib.Cpp.ParameterCommentSubstitutions)
+	return lib
 }
 
 // fillPHP populates empty PHP-specific fields in lib from the provided default.
@@ -345,7 +365,7 @@ func defaultAPIs(language string, lib *config.Library) []*config.API {
 // derive the API path.
 func canDeriveAPIPath(language string) bool {
 	switch language {
-	case config.LanguageGo, config.LanguagePython, config.LanguageNodejs, config.LanguageJava, config.LanguagePhp, config.LanguageRuby:
+	case config.LanguageCpp, config.LanguageGo, config.LanguagePython, config.LanguageNodejs, config.LanguageJava, config.LanguagePhp, config.LanguageRuby:
 		return false
 	default:
 		return true
@@ -435,6 +455,8 @@ func resolvePreview(lib *config.Library, language string) *config.Library {
 		res.SpecificationFormat = p.SpecificationFormat
 	}
 	switch language {
+	case config.LanguageCpp:
+		res.Cpp = mergeCpp(res.Cpp, p.Cpp)
 	case config.LanguageDotnet:
 		res.Dotnet = mergeDotnet(res.Dotnet, p.Dotnet)
 	case config.LanguageDart:
@@ -925,5 +947,166 @@ func mergeSwift(dst, src *config.SwiftPackage) *config.SwiftPackage {
 		res.IdempotencyHook = src.IdempotencyHook
 	}
 	res.Discovery = mergeCommonDiscovery(res.Discovery, src.Discovery)
+	return &res
+}
+
+func mergeCpp(dst, src *config.CppLibrary) *config.CppLibrary {
+	if src == nil {
+		return dst
+	}
+	if dst == nil {
+		return src
+	}
+	res := *dst
+	if src.ClangFormatConfig != "" {
+		res.ClangFormatConfig = src.ClangFormatConfig
+	}
+	if src.LocalProtoPath != "" {
+		res.LocalProtoPath = src.LocalProtoPath
+	}
+	if src.OmitDocDir {
+		res.OmitDocDir = src.OmitDocDir
+	}
+	if src.OmitInstallDirectories {
+		res.OmitInstallDirectories = src.OmitInstallDirectories
+	}
+	if src.ClassCommentSubstitutions != nil {
+		res.ClassCommentSubstitutions = src.ClassCommentSubstitutions
+	}
+	if src.MethodCommentSubstitutions != nil {
+		res.MethodCommentSubstitutions = src.MethodCommentSubstitutions
+	}
+	if src.ParameterCommentSubstitutions != nil {
+		res.ParameterCommentSubstitutions = src.ParameterCommentSubstitutions
+	}
+	if src.Services != nil {
+		baseByProto := make(map[string]*config.CppService, len(dst.Services))
+		for _, svc := range dst.Services {
+			if svc != nil && svc.ServiceProtoPath != "" {
+				baseByProto[svc.ServiceProtoPath] = svc
+			}
+		}
+		merged := make([]*config.CppService, len(src.Services))
+		for i, svc := range src.Services {
+			if svc == nil {
+				continue
+			}
+			merged[i] = mergeCppService(baseByProto[svc.ServiceProtoPath], svc)
+		}
+		res.Services = merged
+	}
+	return &res
+}
+
+func mergeCppService(dst, src *config.CppService) *config.CppService {
+	if src == nil {
+		return dst
+	}
+	if dst == nil {
+		return src
+	}
+	res := *dst
+	if src.ServiceProtoPath != "" {
+		res.ServiceProtoPath = src.ServiceProtoPath
+	}
+	if src.ProductPath != "" {
+		res.ProductPath = src.ProductPath
+	}
+	if src.CopyrightYear != "" {
+		res.CopyrightYear = src.CopyrightYear
+	}
+	if src.AdditionalProtoFiles != nil {
+		res.AdditionalProtoFiles = src.AdditionalProtoFiles
+	}
+	if src.OmittedServices != nil {
+		res.OmittedServices = src.OmittedServices
+	}
+	if src.OmittedRPCs != nil {
+		res.OmittedRPCs = src.OmittedRPCs
+	}
+	if src.GenAsyncRPCs != nil {
+		res.GenAsyncRPCs = src.GenAsyncRPCs
+	}
+	if src.RetryableStatusCodes != nil {
+		res.RetryableStatusCodes = src.RetryableStatusCodes
+	}
+	if src.OmitClient {
+		res.OmitClient = src.OmitClient
+	}
+	if src.OmitConnection {
+		res.OmitConnection = src.OmitConnection
+	}
+	if src.OmitStubFactory {
+		res.OmitStubFactory = src.OmitStubFactory
+	}
+	if src.OmitStreamingUpdater {
+		res.OmitStreamingUpdater = src.OmitStreamingUpdater
+	}
+	if src.OmitRepoMetadata {
+		res.OmitRepoMetadata = src.OmitRepoMetadata
+	}
+	if src.GenerateRoundRobinDecorator {
+		res.GenerateRoundRobinDecorator = src.GenerateRoundRobinDecorator
+	}
+	if src.GenerateRestTransport {
+		res.GenerateRestTransport = src.GenerateRestTransport
+	}
+	if src.GenerateGrpcTransport != nil {
+		res.GenerateGrpcTransport = src.GenerateGrpcTransport
+	}
+	if src.Experimental {
+		res.Experimental = src.Experimental
+	}
+	if src.ExperimentalOperationContext {
+		res.ExperimentalOperationContext = src.ExperimentalOperationContext
+	}
+	if src.PreserveProtoFieldNamesInJSON {
+		res.PreserveProtoFieldNamesInJSON = src.PreserveProtoFieldNamesInJSON
+	}
+	if src.ProtoFileSource != "" {
+		res.ProtoFileSource = src.ProtoFileSource
+	}
+	if src.EndpointLocationStyle != "" {
+		res.EndpointLocationStyle = src.EndpointLocationStyle
+	}
+	if src.ServiceEndpointEnvVar != "" {
+		res.ServiceEndpointEnvVar = src.ServiceEndpointEnvVar
+	}
+	if src.EmulatorEndpointEnvVar != "" {
+		res.EmulatorEndpointEnvVar = src.EmulatorEndpointEnvVar
+	}
+	if src.ServiceConfigYAML != "" {
+		res.ServiceConfigYAML = src.ServiceConfigYAML
+	}
+	if src.ServiceNameMapping != nil {
+		res.ServiceNameMapping = src.ServiceNameMapping
+	}
+	if src.ServiceNameToComment != nil {
+		res.ServiceNameToComment = src.ServiceNameToComment
+	}
+	if src.IdempotencyOverrides != nil {
+		res.IdempotencyOverrides = src.IdempotencyOverrides
+	}
+	if src.BespokeMethods != nil {
+		res.BespokeMethods = src.BespokeMethods
+	}
+	if src.DisableOpenTelemetryTracing {
+		res.DisableOpenTelemetryTracing = src.DisableOpenTelemetryTracing
+	}
+	if src.MergeOptionsFn != "" {
+		res.MergeOptionsFn = src.MergeOptionsFn
+	}
+	if src.MergeOptionsHeader != "" {
+		res.MergeOptionsHeader = src.MergeOptionsHeader
+	}
+	if src.ClassCommentSubstitutions != nil {
+		res.ClassCommentSubstitutions = src.ClassCommentSubstitutions
+	}
+	if src.MethodCommentSubstitutions != nil {
+		res.MethodCommentSubstitutions = src.MethodCommentSubstitutions
+	}
+	if src.ParameterCommentSubstitutions != nil {
+		res.ParameterCommentSubstitutions = src.ParameterCommentSubstitutions
+	}
 	return &res
 }

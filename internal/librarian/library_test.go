@@ -69,6 +69,69 @@ func TestFillDefaults(t *testing.T) {
 			want:     &config.Library{Output: "foo/"},
 		},
 		{
+			name: "cpp defaults",
+			defaults: &config.Default{
+				Cpp: &config.CppDefault{
+					ClangFormatConfig: ".clang-format",
+					ClassCommentSubstitutions: []*config.CppCommentSubstitution{
+						{Target: "old_class", Replacement: "new_class"},
+					},
+					MethodCommentSubstitutions: []*config.CppCommentSubstitution{
+						{Target: "old_method", Replacement: "new_method"},
+					},
+					ParameterCommentSubstitutions: []*config.CppCommentSubstitution{
+						{Target: "old_param", Replacement: "new_param"},
+					},
+				},
+			},
+			lib: &config.Library{Output: "google/cloud/secretmanager"},
+			want: &config.Library{
+				Output: "google/cloud/secretmanager",
+				Cpp: &config.CppLibrary{
+					ClangFormatConfig: ".clang-format",
+					ClassCommentSubstitutions: []*config.CppCommentSubstitution{
+						{Target: "old_class", Replacement: "new_class"},
+					},
+					MethodCommentSubstitutions: []*config.CppCommentSubstitution{
+						{Target: "old_method", Replacement: "new_method"},
+					},
+					ParameterCommentSubstitutions: []*config.CppCommentSubstitution{
+						{Target: "old_param", Replacement: "new_param"},
+					},
+				},
+			},
+		},
+		{
+			name: "cpp defaults do not override library clang-format config and preserve substitution order",
+			defaults: &config.Default{
+				Cpp: &config.CppDefault{
+					ClangFormatConfig: ".clang-format",
+					ClassCommentSubstitutions: []*config.CppCommentSubstitution{
+						{Target: "def_class", Replacement: "new_def_class"},
+					},
+				},
+			},
+			lib: &config.Library{
+				Output: "google/cloud/secretmanager",
+				Cpp: &config.CppLibrary{
+					ClangFormatConfig: "custom/.clang-format",
+					ClassCommentSubstitutions: []*config.CppCommentSubstitution{
+						{Target: "lib_class", Replacement: "new_lib_class"},
+					},
+				},
+			},
+			want: &config.Library{
+				Output: "google/cloud/secretmanager",
+				Cpp: &config.CppLibrary{
+					ClangFormatConfig: "custom/.clang-format",
+					ClassCommentSubstitutions: []*config.CppCommentSubstitution{
+						{Target: "def_class", Replacement: "new_def_class"},
+						{Target: "lib_class", Replacement: "new_lib_class"},
+					},
+				},
+			},
+		},
+		{
 			name: "dart defaults",
 			defaults: &config.Default{
 				Dart: &config.DartPackage{
@@ -847,6 +910,11 @@ func TestCanDeriveAPIPath(t *testing.T) {
 		want     bool
 	}{
 		{
+			name:     "cpp",
+			language: config.LanguageCpp,
+			want:     false,
+		},
+		{
 			name:     "dart",
 			language: config.LanguageDart,
 			want:     true,
@@ -1025,6 +1093,28 @@ func TestResolvePreview(t *testing.T) {
 				Ruby: &config.RubyPackage{
 					DeleteGenerationOutputPaths: []string{"b"},
 					WrapperOf:                   []string{"b"},
+				},
+				Preview: nil,
+			},
+		},
+		{
+			name:     "overrides all supported fields Cpp",
+			language: config.LanguageCpp,
+			lib: &config.Library{
+				Name: "base-name",
+				Cpp: &config.CppLibrary{
+					LocalProtoPath: "base-proto",
+				},
+				Preview: &config.Library{
+					Cpp: &config.CppLibrary{
+						LocalProtoPath: "preview-proto",
+					},
+				},
+			},
+			want: &config.Library{
+				Name: "base-name",
+				Cpp: &config.CppLibrary{
+					LocalProtoPath: "preview-proto",
 				},
 				Preview: nil,
 			},
@@ -1833,6 +1923,185 @@ func TestMergeSwift(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := mergeSwift(test.dst, test.src)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestMergeCpp(t *testing.T) {
+	subA := &config.CppCommentSubstitution{Target: "a", Replacement: "b"}
+	subB := &config.CppCommentSubstitution{Target: "c", Replacement: "d"}
+	for _, test := range []struct {
+		name string
+		dst  *config.CppLibrary
+		src  *config.CppLibrary
+		want *config.CppLibrary
+	}{
+		{
+			name: "nil src returns dst",
+			dst:  &config.CppLibrary{LocalProtoPath: "base"},
+			src:  nil,
+			want: &config.CppLibrary{LocalProtoPath: "base"},
+		},
+		{
+			name: "nil dst returns src",
+			dst:  nil,
+			src:  &config.CppLibrary{LocalProtoPath: "override"},
+			want: &config.CppLibrary{LocalProtoPath: "override"},
+		},
+		{
+			name: "merges all library and matching service fields",
+			dst: &config.CppLibrary{
+				ClangFormatConfig: "base/.clang-format",
+				LocalProtoPath:    "base",
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
+						ProductPath:      "google/cloud/secretmanager/v1",
+						CopyrightYear:    "2021",
+					},
+				},
+			},
+			src: &config.CppLibrary{
+				ClangFormatConfig:             "override/.clang-format",
+				LocalProtoPath:                "override",
+				OmitDocDir:                    true,
+				OmitInstallDirectories:        true,
+				ClassCommentSubstitutions:     []*config.CppCommentSubstitution{subA},
+				MethodCommentSubstitutions:    []*config.CppCommentSubstitution{subA},
+				ParameterCommentSubstitutions: []*config.CppCommentSubstitution{subA},
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath:              "google/cloud/secretmanager/v1/service.proto",
+						ProductPath:                   "google/cloud/secretmanager/v1beta1",
+						CopyrightYear:                 "2026",
+						AdditionalProtoFiles:          []string{"extra.proto"},
+						OmittedServices:               []string{"OldService"},
+						OmittedRPCs:                   []string{"OldRPC"},
+						GenAsyncRPCs:                  []string{"GetSecret"},
+						RetryableStatusCodes:          []string{"kUnavailable"},
+						OmitClient:                    true,
+						OmitConnection:                true,
+						OmitStubFactory:               true,
+						OmitStreamingUpdater:          true,
+						OmitRepoMetadata:              true,
+						GenerateRoundRobinDecorator:   true,
+						GenerateRestTransport:         true,
+						GenerateGrpcTransport:         new(false),
+						Experimental:                  true,
+						ExperimentalOperationContext:  true,
+						PreserveProtoFieldNamesInJSON: true,
+						ProtoFileSource:               "discovery_document",
+						EndpointLocationStyle:         "LOCATION_DEPENDENT",
+						ServiceEndpointEnvVar:         "SECRET_ENDPOINT",
+						EmulatorEndpointEnvVar:        "SECRET_EMULATOR",
+						ServiceConfigYAML:             "override.yaml",
+						ServiceNameMapping:            map[string]string{"Old": "New"},
+						ServiceNameToComment:          map[string]string{"New": "New comment"},
+						IdempotencyOverrides:          []*config.CppIdempotencyOverride{{RPCName: "S.M", Idempotency: "IDEMPOTENT"}},
+						BespokeMethods:                []*config.CppBespokeMethod{{Name: "Wait", ReturnType: "Status", Parameters: "()", Comment: "Wait."}},
+						DisableOpenTelemetryTracing:   true,
+						MergeOptionsFn:                "bigtable_internal::MergeOptions",
+						MergeOptionsHeader:            "google/cloud/bigtable/options.h",
+						ClassCommentSubstitutions:     []*config.CppCommentSubstitution{subB},
+						MethodCommentSubstitutions:    []*config.CppCommentSubstitution{subB},
+						ParameterCommentSubstitutions: []*config.CppCommentSubstitution{subB},
+					},
+					{
+						ServiceProtoPath: "google/cloud/new/v1/new.proto",
+						ProductPath:      "google/cloud/new/v1",
+					},
+				},
+			},
+			want: &config.CppLibrary{
+				ClangFormatConfig:             "override/.clang-format",
+				LocalProtoPath:                "override",
+				OmitDocDir:                    true,
+				OmitInstallDirectories:        true,
+				ClassCommentSubstitutions:     []*config.CppCommentSubstitution{subA},
+				MethodCommentSubstitutions:    []*config.CppCommentSubstitution{subA},
+				ParameterCommentSubstitutions: []*config.CppCommentSubstitution{subA},
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath:              "google/cloud/secretmanager/v1/service.proto",
+						ProductPath:                   "google/cloud/secretmanager/v1beta1",
+						CopyrightYear:                 "2026",
+						AdditionalProtoFiles:          []string{"extra.proto"},
+						OmittedServices:               []string{"OldService"},
+						OmittedRPCs:                   []string{"OldRPC"},
+						GenAsyncRPCs:                  []string{"GetSecret"},
+						RetryableStatusCodes:          []string{"kUnavailable"},
+						OmitClient:                    true,
+						OmitConnection:                true,
+						OmitStubFactory:               true,
+						OmitStreamingUpdater:          true,
+						OmitRepoMetadata:              true,
+						GenerateRoundRobinDecorator:   true,
+						GenerateRestTransport:         true,
+						GenerateGrpcTransport:         new(false),
+						Experimental:                  true,
+						ExperimentalOperationContext:  true,
+						PreserveProtoFieldNamesInJSON: true,
+						ProtoFileSource:               "discovery_document",
+						EndpointLocationStyle:         "LOCATION_DEPENDENT",
+						ServiceEndpointEnvVar:         "SECRET_ENDPOINT",
+						EmulatorEndpointEnvVar:        "SECRET_EMULATOR",
+						ServiceConfigYAML:             "override.yaml",
+						ServiceNameMapping:            map[string]string{"Old": "New"},
+						ServiceNameToComment:          map[string]string{"New": "New comment"},
+						IdempotencyOverrides:          []*config.CppIdempotencyOverride{{RPCName: "S.M", Idempotency: "IDEMPOTENT"}},
+						BespokeMethods:                []*config.CppBespokeMethod{{Name: "Wait", ReturnType: "Status", Parameters: "()", Comment: "Wait."}},
+						DisableOpenTelemetryTracing:   true,
+						MergeOptionsFn:                "bigtable_internal::MergeOptions",
+						MergeOptionsHeader:            "google/cloud/bigtable/options.h",
+						ClassCommentSubstitutions:     []*config.CppCommentSubstitution{subB},
+						MethodCommentSubstitutions:    []*config.CppCommentSubstitution{subB},
+						ParameterCommentSubstitutions: []*config.CppCommentSubstitution{subB},
+					},
+					{
+						ServiceProtoPath: "google/cloud/new/v1/new.proto",
+						ProductPath:      "google/cloud/new/v1",
+					},
+				},
+			},
+		},
+		{
+			name: "preserves unmatched base service fields on partial preview override",
+			dst: &config.CppLibrary{
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath:     "google/cloud/secretmanager/v1/service.proto",
+						ProductPath:          "google/cloud/secretmanager/v1",
+						CopyrightYear:        "2021",
+						RetryableStatusCodes: []string{"kUnavailable"},
+					},
+				},
+			},
+			src: &config.CppLibrary{
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
+						Experimental:     true,
+					},
+				},
+			},
+			want: &config.CppLibrary{
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath:     "google/cloud/secretmanager/v1/service.proto",
+						ProductPath:          "google/cloud/secretmanager/v1",
+						CopyrightYear:        "2021",
+						RetryableStatusCodes: []string{"kUnavailable"},
+						Experimental:         true,
+					},
+				},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := mergeCpp(test.dst, test.src)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
