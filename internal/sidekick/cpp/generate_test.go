@@ -581,6 +581,11 @@ func TestGenerate_GrpcStubs(t *testing.T) {
 		opMsg := api.NewTestMessage("Operation").WithPackage("google.longrunning")
 		locReq := api.NewTestMessage("GetLocationRequest").WithPackage("google.cloud.location")
 		locResp := api.NewTestMessage("Location").WithPackage("google.cloud.location")
+		listOpsReq := api.NewTestMessage("ListOperationsRequest").WithPackage("google.longrunning").
+			WithFields(api.NewTestField("name").WithType(api.TypezString))
+		listOpsResp := api.NewTestMessage("ListOperationsResponse").WithPackage("google.longrunning")
+		waitOpReq := api.NewTestMessage("WaitOperationRequest").WithPackage("google.longrunning").
+			WithFields(api.NewTestField("name").WithType(api.TypezString))
 
 		unaryMethod := api.NewTestMethod("GetWidget").
 			WithInput(reqMsg).
@@ -615,14 +620,39 @@ func TestGenerate_GrpcStubs(t *testing.T) {
 			WithOutput(locResp).
 			WithSourceServiceID(".google.cloud.location.Locations").
 			WithMixinFromHTTPRules(true).
-			WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/locations/*}"})
+			WithMixinInServiceConfigAPIs(true).
+			WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/locations/*}"}).
+			WithProtoRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/locations/*}"})
+		listOpsMixin := api.NewTestMethod("ListOperations").
+			WithInput(listOpsReq).
+			WithOutput(listOpsResp).
+			WithSourceServiceID(".google.longrunning.Operations").
+			WithMixinFromHTTPRules(true).
+			WithMixinInServiceConfigAPIs(true).
+			WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/operations"}).
+			WithProtoRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=operations}"})
+		waitOpMixin := api.NewTestMethod("WaitOperation").
+			WithInput(waitOpReq).
+			WithOutput(opMsg).
+			WithSourceServiceID(".google.longrunning.Operations").
+			WithMixinFromHTTPRules(true).
+			WithMixinInServiceConfigAPIs(true).
+			WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{name=projects/*/operations/*}:wait", Body: "*"}).
+			WithProtoRawHTTP(nil)
+		undeclaredOpMixin := api.NewTestMethod("CancelOperation").
+			WithInput(waitOpReq).
+			WithOutput(emptyMsg).
+			WithSourceServiceID(".google.longrunning.Operations").
+			WithMixinFromHTTPRules(true).
+			WithMixinInServiceConfigAPIs(false).
+			WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{name=projects/*/operations/*}:cancel"})
 
 		svc := api.NewTestService("WidgetService").
 			WithPackage("google.cloud.widget.v1").
 			WithAPIVersion("v1_20260101").
-			WithMethods(unaryMethod, emptyMethod, lroMethod, readStream, writeStream, bidiStream, locMixin)
+			WithMethods(unaryMethod, emptyMethod, lroMethod, readStream, writeStream, bidiStream, locMixin, listOpsMixin, waitOpMixin, undeclaredOpMixin)
 		return api.NewTestAPI(
-			[]*api.Message{reqMsg, respMsg, emptyMsg, opMsg, locReq, locResp},
+			[]*api.Message{reqMsg, respMsg, emptyMsg, opMsg, locReq, locResp, listOpsReq, listOpsResp, waitOpReq},
 			nil,
 			[]*api.Service{svc},
 		)
@@ -644,6 +674,7 @@ func TestGenerate_GrpcStubs(t *testing.T) {
 	for _, test := range []struct {
 		relPath        string
 		wantSubstrings []string
+		wantAbsent     []string
 	}{
 		{
 			relPath: "internal/widget_stub.h",
@@ -696,6 +727,13 @@ func TestGenerate_GrpcStubs(t *testing.T) {
 				`context.AddMetadata("x-goog-api-version", "v1_20260101");`,
 				`widget_matcher->AppendParam(request, params);`,
 				`absl::StrCat("name=", internal::UrlEncode(request.name()))`,
+				`WidgetServiceMetadata::ListOperations(`,
+				`SetMetadata(context, options, absl::StrCat());`,
+				`WidgetServiceMetadata::WaitOperation(`,
+				`SetMetadata(context, options);`,
+			},
+			wantAbsent: []string{
+				`WidgetServiceMetadata::CancelOperation(`,
 			},
 		},
 		{
@@ -725,6 +763,11 @@ func TestGenerate_GrpcStubs(t *testing.T) {
 			for _, sub := range test.wantSubstrings {
 				if !strings.Contains(got, sub) {
 					t.Errorf("file %q missing expected substring %q:\n%s", test.relPath, sub, got)
+				}
+			}
+			for _, sub := range test.wantAbsent {
+				if strings.Contains(got, sub) {
+					t.Errorf("file %q unexpectedly contains substring %q:\n%s", test.relPath, sub, got)
 				}
 			}
 		})

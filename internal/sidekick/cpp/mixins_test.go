@@ -26,19 +26,28 @@ func TestActiveServiceMethodsAndMixinStubs(t *testing.T) {
 	nativeOmit := api.NewTestMethod("DeprecatedRPC").WithSourceServiceID(".test.v1.WidgetService")
 	locMixin := api.NewTestMethod("GetLocation").
 		WithSourceServiceID(".google.cloud.location.Locations").
-		WithMixinFromHTTPRules(true)
+		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true)
 	iamMixin := api.NewTestMethod("SetIamPolicy").
 		WithSourceServiceID(".google.iam.v1.IAMPolicy").
-		WithMixinFromHTTPRules(true)
+		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true)
 	opsMixin := api.NewTestMethod("ListOperations").
 		WithSourceServiceID(".google.longrunning.Operations").
-		WithMixinFromHTTPRules(true)
+		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true)
 	unconfiguredMixin := api.NewTestMethod("GetIamPolicy").
 		WithSourceServiceID(".google.iam.v1.IAMPolicy").
-		WithMixinFromHTTPRules(false)
+		WithMixinFromHTTPRules(false).
+		WithMixinInServiceConfigAPIs(true)
+	undeclaredAPIMixin := api.NewTestMethod("DeleteOperation").
+		WithSourceServiceID(".google.longrunning.Operations").
+		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(false)
 	unknownMixin := api.NewTestMethod("Custom").
 		WithSourceServiceID(".google.other.Unknown").
-		WithMixinFromHTTPRules(true)
+		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true)
 
 	svc := api.NewTestService("WidgetService").WithPackage("test.v1").WithMethods(
 		nativeKeep,
@@ -47,6 +56,7 @@ func TestActiveServiceMethodsAndMixinStubs(t *testing.T) {
 		iamMixin,
 		opsMixin,
 		unconfiguredMixin,
+		undeclaredAPIMixin,
 		unknownMixin,
 	)
 
@@ -81,6 +91,9 @@ func TestActiveServiceMethodsAndMixinStubs(t *testing.T) {
 	if _, ok := mixinStubForMethod(svc, unconfiguredMixin); ok {
 		t.Error("expected unconfigured mixin without HTTP rules to be ignored")
 	}
+	if _, ok := mixinStubForMethod(svc, undeclaredAPIMixin); ok {
+		t.Error("expected mixin omitted from serviceConfig.Apis to be ignored")
+	}
 
 	gotPbHeaders := mixinHeaderPaths(mixins, false)
 	wantPbHeaders := []string{
@@ -105,13 +118,16 @@ func TestActiveServiceMethodsAndMixinStubs(t *testing.T) {
 func TestOrderedMixinStubs(t *testing.T) {
 	locMixin := api.NewTestMethod("GetLocation").
 		WithSourceServiceID(".google.cloud.location.Locations").
-		WithMixinFromHTTPRules(true)
+		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true)
 	iamMixin := api.NewTestMethod("SetIamPolicy").
 		WithSourceServiceID(".google.iam.v1.IAMPolicy").
-		WithMixinFromHTTPRules(true)
+		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true)
 	opsMixin := api.NewTestMethod("ListOperations").
 		WithSourceServiceID(".google.longrunning.Operations").
-		WithMixinFromHTTPRules(true)
+		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true)
 
 	for _, test := range []struct {
 		name     string

@@ -269,6 +269,10 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 	if err != nil {
 		return err
 	}
+	hasImplicitRouting, err := hasProtoHTTPRoutingHeader(s, m)
+	if err != nil {
+		return err
+	}
 	var implicitParams []implicitRoutingParam
 	if len(rawImplicit) > 0 {
 		implicitParams = make([]implicitRoutingParam, len(rawImplicit))
@@ -281,7 +285,7 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		}
 	}
 
-	hasHTTP := httpInfo != nil
+	hasHTTP := httpInfo != nil && methodProtoRawHTTP(s, m) != nil
 	mAnn := &methodAnnotations{
 		Service:                     sAnn,
 		Name:                        m.Name(),
@@ -314,7 +318,7 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		HasExplicitRouting:          len(explicitGroups) > 0,
 		ExplicitRoutingCount:        len(explicitGroups),
 		ImplicitRouting:             implicitParams,
-		HasImplicitRouting:          len(implicitParams) > 0,
+		HasImplicitRouting:          hasImplicitRouting,
 		HasHTTP:                     hasHTTP,
 		IsRestMethod:                !streaming && hasHTTP,
 		IsRestAsyncMethod:           !streaming && lroInfo == nil && hasHTTP,

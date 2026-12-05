@@ -82,7 +82,7 @@ func mixinStubInfoFromSpec(spec mixinServiceSpec, isLRO bool) mixinStubInfo {
 }
 
 func isMixinMethod(svc *api.Service, method *api.Method) bool {
-	if svc == nil || method == nil || !method.MixinFromHTTPRules() {
+	if svc == nil || method == nil || !method.MixinFromHTTPRules() || !method.MixinInServiceConfigAPIs() {
 		return false
 	}
 	srcID := method.SourceServiceID()

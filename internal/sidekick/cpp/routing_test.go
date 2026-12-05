@@ -16,6 +16,7 @@ package cpp
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -29,6 +30,11 @@ func TestParseExplicitRouting(t *testing.T) {
 	reqMsg := api.NewTestMessage("Request").WithPackage("test.v1").WithFields(
 		api.NewTestField("foo").WithType(api.TypezString),
 		api.NewTestField("bar").WithType(api.TypezString),
+		api.NewTestField("table_name").WithType(api.TypezString),
+		api.NewTestField("app_profile_id").WithType(api.TypezString),
+		api.NewTestField("authorized_view_name").WithType(api.TypezString),
+		api.NewTestField("materialized_view_name").WithType(api.TypezString),
+		api.NewTestField("name").WithType(api.TypezString),
 		api.NewTestField("nested").WithMessageType(innerMsg),
 	)
 
@@ -102,6 +108,80 @@ func TestParseExplicitRouting(t *testing.T) {
 						{AccessorChain: []string{"foo"}, Pattern: "(foo-path-3)"},
 						{AccessorChain: []string{"bar"}, Pattern: "(bar-path-2)"},
 						{AccessorChain: []string{"foo"}, Pattern: "(foo-path-1)"},
+					},
+				},
+			},
+		},
+		{
+			name: "interleaved duplicate key matches libstdc++ reverse insertion order",
+			method: api.NewTestMethod("MutateRow").WithInput(reqMsg).WithRawRoutingParameters(
+				&api.RawRoutingParameter{Field: "table_name", PathTemplate: "{table_name=projects/*/instances/*/tables/*}"},
+				&api.RawRoutingParameter{Field: "app_profile_id"},
+				&api.RawRoutingParameter{Field: "authorized_view_name", PathTemplate: "{table_name=projects/*/instances/*/tables/*}/**"},
+			),
+			want: []routingGroup{
+				{
+					Key: "app_profile_id",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"app_profile_id"}, Pattern: "(.*)"},
+					},
+				},
+				{
+					Key: "table_name",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"authorized_view_name"}, Pattern: "(projects/[^/]+/instances/[^/]+/tables/[^/]+)/.*"},
+						{AccessorChain: []string{"table_name"}, Pattern: "(projects/[^/]+/instances/[^/]+/tables/[^/]+)"},
+					},
+				},
+			},
+		},
+		{
+			name: "three-key bucket collision matches libstdc++ chained bucket order",
+			method: api.NewTestMethod("ReadRows").WithInput(reqMsg).WithRawRoutingParameters(
+				&api.RawRoutingParameter{Field: "table_name", PathTemplate: "{table_name=projects/*/instances/*/tables/*}"},
+				&api.RawRoutingParameter{Field: "app_profile_id"},
+				&api.RawRoutingParameter{Field: "authorized_view_name", PathTemplate: "{table_name=projects/*/instances/*/tables/*}/**"},
+				&api.RawRoutingParameter{Field: "materialized_view_name", PathTemplate: "{name=projects/*/instances/*}/**"},
+			),
+			want: []routingGroup{
+				{
+					Key: "table_name",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"authorized_view_name"}, Pattern: "(projects/[^/]+/instances/[^/]+/tables/[^/]+)/.*"},
+						{AccessorChain: []string{"table_name"}, Pattern: "(projects/[^/]+/instances/[^/]+/tables/[^/]+)"},
+					},
+				},
+				{
+					Key: "app_profile_id",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"app_profile_id"}, Pattern: "(.*)"},
+					},
+				},
+				{
+					Key: "name",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"materialized_view_name"}, Pattern: "(projects/[^/]+/instances/[^/]+)/.*"},
+					},
+				},
+			},
+		},
+		{
+			name: "two-key bucket collision preserves libstdc++ bucket head insertion",
+			method: api.NewTestMethod("PingAndWarm").WithInput(reqMsg).WithRawRoutingParameters(
+				&api.RawRoutingParameter{Field: "name", PathTemplate: "{name=projects/*/instances/*}"},
+				&api.RawRoutingParameter{Field: "app_profile_id"},
+			),
+			want: []routingGroup{
+				{
+					Key: "name",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"name"}, Pattern: "(projects/[^/]+/instances/[^/]+)"},
+					},
+				},
+				{
+					Key: "app_profile_id",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"app_profile_id"}, Pattern: "(.*)"},
 					},
 				},
 			},
@@ -186,6 +266,91 @@ func TestExtractImplicitRouting(t *testing.T) {
 			}
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestLibstdcxxUnorderedKeyOrderRehash(t *testing.T) {
+	// Insert 15 keys in reverse order (k14..k0), forcing a 13 -> 29 bucket rehash
+	// matching GCC libstdc++ std::unordered_map<std::string, T>.
+	insertOrder := make([]string, 0, 15)
+	for i := 14; i >= 0; i-- {
+		insertOrder = append(insertOrder, fmt.Sprintf("k%d", i))
+	}
+	got := libstdcxxUnorderedKeyOrder(insertOrder)
+	want := []string{
+		"k10", "k0", "k13", "k14", "k12", "k2", "k11", "k9",
+		"k5", "k8", "k1", "k6", "k4", "k7", "k3",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestHasProtoHTTPRoutingHeader(t *testing.T) {
+	reqMsg := api.NewTestMessage("OpRequest").WithPackage("google.longrunning").WithFields(
+		api.NewTestField("name").WithType(api.TypezString),
+	)
+	svc := api.NewTestService("WidgetService").WithPackage("test.v1")
+
+	for _, test := range []struct {
+		name   string
+		method *api.Method
+		want   bool
+	}{
+		{
+			name:   "nil method",
+			method: nil,
+			want:   false,
+		},
+		{
+			name: "mixin without proto google.api.http returns false despite YAML override",
+			method: api.NewTestMethod("WaitOperation").
+				WithInput(reqMsg).
+				WithSourceServiceID(".google.longrunning.Operations").
+				WithMixinFromHTTPRules(true).
+				WithMixinInServiceConfigAPIs(true).
+				WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{name=projects/*/operations/*}:wait", Body: "*"}).
+				WithProtoRawHTTP(nil),
+			want: false,
+		},
+		{
+			name: "mixin with proto field substitution returns true despite parameterless YAML override",
+			method: api.NewTestMethod("ListOperations").
+				WithInput(reqMsg).
+				WithSourceServiceID(".google.longrunning.Operations").
+				WithMixinFromHTTPRules(true).
+				WithMixinInServiceConfigAPIs(true).
+				WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/operations"}).
+				WithProtoRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=operations}"}),
+			want: true,
+		},
+		{
+			name: "native method with RawHTTP fallback and substitution returns true",
+			method: api.NewTestMethod("GetWidget").
+				WithInput(reqMsg).
+				WithSourceServiceID(".test.v1.WidgetService").
+				WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/widgets/*}"}),
+			want: true,
+		},
+		{
+			name: "suppressed when explicit routing exists",
+			method: api.NewTestMethod("GetWidget").
+				WithInput(reqMsg).
+				WithSourceServiceID(".test.v1.WidgetService").
+				WithProtoRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/{name=projects/*/widgets/*}"}).
+				WithRawRoutingParameters(&api.RawRoutingParameter{Field: "name"}),
+			want: false,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := hasProtoHTTPRoutingHeader(svc, test.method)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != test.want {
+				t.Errorf("hasProtoHTTPRoutingHeader() = %v, want %v", got, test.want)
 			}
 		})
 	}
