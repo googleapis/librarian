@@ -51,6 +51,12 @@ type CppLibrary struct {
 	// for showcase).
 	LocalProtoPath string `yaml:"local_proto_path,omitempty"`
 
+	// NamespaceRoot specifies an optional root path prefix relative to which
+	// C++ namespaces are derived from service product paths (for example,
+	// "generator/integration_tests"). When omitted, namespaces are derived
+	// relative to "google/cloud/".
+	NamespaceRoot string `yaml:"namespace_root,omitempty"`
+
 	// OmitDocDir skips generating the library doc/*.dox files.
 	OmitDocDir bool `yaml:"omit_doc_dir,omitempty"`
 
@@ -94,8 +100,8 @@ type CppService struct {
 	// license headers.
 	CopyrightYear string `yaml:"copyright_year,omitempty"`
 
-	// AdditionalProtoFiles lists extra proto files compiled alongside the
-	// service proto for type resolution.
+	// AdditionalProtoFiles lists additional .proto files whose services are
+	// also generated alongside ServiceProtoPath.
 	AdditionalProtoFiles []string `yaml:"additional_proto_files,omitempty"`
 
 	// OmittedServices lists service names (short or fully qualified) in the

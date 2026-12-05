@@ -293,6 +293,7 @@ This document describes the schema for the librarian.yaml.
 | :--- | :--- | :--- |
 | `clang_format_config` | string | Overrides the default clang-format configuration file path for this library. |
 | `local_proto_path` | string | Is the root directory for local proto files (for example, "." for golden integration tests or "googleapis/gapic-showcase/schema" for showcase). |
+| `namespace_root` | string | Specifies an optional root path prefix relative to which C++ namespaces are derived from service product paths (for example, "generator/integration_tests"). When omitted, namespaces are derived relative to "google/cloud/". |
 | `omit_doc_dir` | bool | Skips generating the library doc/*.dox files. |
 | `omit_install_directories` | bool | Excludes this library's services from ci/etc/expected_install_directories. |
 | `omit_mocks_install_directory` | bool | Excludes this library's ./lib64/cmake/google_cloud_cpp_<library>_mocks entry from ci/etc/expected_install_directories while keeping any include mock paths. |
@@ -308,7 +309,7 @@ This document describes the schema for the librarian.yaml.
 | `service_proto_path` | string | Is the path to the service proto file relative to its proto source root (e.g., "google/cloud/secretmanager/v1/service.proto"). |
 | `product_path` | string | Is the output directory relative to the repository root (e.g., "google/cloud/secretmanager/v1"). |
 | `copyright_year` | string | Is the initial copyright year emitted in generated file license headers. |
-| `additional_proto_files` | list of string | Lists extra proto files compiled alongside the service proto for type resolution. |
+| `additional_proto_files` | list of string | Lists additional .proto files whose services are also generated alongside ServiceProtoPath. |
 | `omitted_services` | list of string | Lists service names (short or fully qualified) in the proto file to skip during generation. |
 | `omitted_rpcs` | list of string | Lists RPC names (bare, service-qualified, or signature-qualified) omitted from synchronous generation. |
 | `gen_async_rpcs` | list of string | Lists RPC names for which asynchronous client methods are generated. |
