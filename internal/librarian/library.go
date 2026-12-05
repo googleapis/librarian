@@ -964,6 +964,9 @@ func mergeCpp(dst, src *config.CppLibrary) *config.CppLibrary {
 	if src.LocalProtoPath != "" {
 		res.LocalProtoPath = src.LocalProtoPath
 	}
+	if src.NamespaceRoot != "" {
+		res.NamespaceRoot = src.NamespaceRoot
+	}
 	if src.OmitDocDir {
 		res.OmitDocDir = src.OmitDocDir
 	}
@@ -983,10 +986,10 @@ func mergeCpp(dst, src *config.CppLibrary) *config.CppLibrary {
 		res.ParameterCommentSubstitutions = src.ParameterCommentSubstitutions
 	}
 	if src.Services != nil {
-		baseByProto := make(map[string]*config.CppService, len(dst.Services))
+		baseByProto := make(map[string][]*config.CppService, len(dst.Services))
 		for _, svc := range dst.Services {
 			if svc != nil && svc.ServiceProtoPath != "" {
-				baseByProto[svc.ServiceProtoPath] = svc
+				baseByProto[svc.ServiceProtoPath] = append(baseByProto[svc.ServiceProtoPath], svc)
 			}
 		}
 		merged := make([]*config.CppService, len(src.Services))
@@ -994,7 +997,21 @@ func mergeCpp(dst, src *config.CppLibrary) *config.CppLibrary {
 			if svc == nil {
 				continue
 			}
-			merged[i] = mergeCppService(baseByProto[svc.ServiceProtoPath], svc)
+			var base *config.CppService
+			if queue := baseByProto[svc.ServiceProtoPath]; len(queue) > 0 {
+				matchIdx := 0
+				if svc.ProductPath != "" {
+					for idx, candidate := range queue {
+						if candidate.ProductPath == svc.ProductPath {
+							matchIdx = idx
+							break
+						}
+					}
+				}
+				base = queue[matchIdx]
+				baseByProto[svc.ServiceProtoPath] = slices.Delete(queue, matchIdx, matchIdx+1)
+			}
+			merged[i] = mergeCppService(base, svc)
 		}
 		res.Services = merged
 	}

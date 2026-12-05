@@ -1967,6 +1967,7 @@ func TestMergeCpp(t *testing.T) {
 			src: &config.CppLibrary{
 				ClangFormatConfig:             "override/.clang-format",
 				LocalProtoPath:                "override",
+				NamespaceRoot:                 "generator/integration_tests",
 				OmitDocDir:                    true,
 				OmitInstallDirectories:        true,
 				OmitMocksInstallDirectory:     true,
@@ -2019,6 +2020,7 @@ func TestMergeCpp(t *testing.T) {
 			want: &config.CppLibrary{
 				ClangFormatConfig:             "override/.clang-format",
 				LocalProtoPath:                "override",
+				NamespaceRoot:                 "generator/integration_tests",
 				OmitDocDir:                    true,
 				OmitInstallDirectories:        true,
 				OmitMocksInstallDirectory:     true,
@@ -2097,6 +2099,93 @@ func TestMergeCpp(t *testing.T) {
 						CopyrightYear:        "2021",
 						RetryableStatusCodes: []string{"kUnavailable"},
 						Experimental:         true,
+					},
+				},
+			},
+		},
+		{
+			name: "preserves distinct base entries sharing the same service_proto_path in order",
+			dst: &config.CppLibrary{
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath:     "google/cloud/bigquery/storage/v1/storage.proto",
+						ProductPath:          "google/cloud/bigquery/storage/v1",
+						CopyrightYear:        "2021",
+						OmittedServices:      []string{"BigQueryWrite"},
+						OmitStreamingUpdater: true,
+					},
+					{
+						ServiceProtoPath: "google/cloud/bigquery/storage/v1/storage.proto",
+						ProductPath:      "google/cloud/bigquery/storage/v1",
+						CopyrightYear:    "2022",
+						OmittedServices:  []string{"BigQueryRead"},
+					},
+				},
+			},
+			src: &config.CppLibrary{
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/cloud/bigquery/storage/v1/storage.proto",
+						Experimental:     true,
+					},
+					{
+						ServiceProtoPath: "google/cloud/bigquery/storage/v1/storage.proto",
+						Experimental:     true,
+					},
+				},
+			},
+			want: &config.CppLibrary{
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath:     "google/cloud/bigquery/storage/v1/storage.proto",
+						ProductPath:          "google/cloud/bigquery/storage/v1",
+						CopyrightYear:        "2021",
+						OmittedServices:      []string{"BigQueryWrite"},
+						OmitStreamingUpdater: true,
+						Experimental:         true,
+					},
+					{
+						ServiceProtoPath: "google/cloud/bigquery/storage/v1/storage.proto",
+						ProductPath:      "google/cloud/bigquery/storage/v1",
+						CopyrightYear:    "2022",
+						OmittedServices:  []string{"BigQueryRead"},
+						Experimental:     true,
+					},
+				},
+			},
+		},
+		{
+			name: "matches duplicate service_proto_path by product_path when specified",
+			dst: &config.CppLibrary{
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/pubsub/v1/pubsub.proto",
+						ProductPath:      "google/cloud/pubsub",
+						OmitClient:       true,
+					},
+					{
+						ServiceProtoPath: "google/pubsub/v1/pubsub.proto",
+						ProductPath:      "google/cloud/pubsub/admin",
+						CopyrightYear:    "2023",
+					},
+				},
+			},
+			src: &config.CppLibrary{
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/pubsub/v1/pubsub.proto",
+						ProductPath:      "google/cloud/pubsub/admin",
+						Experimental:     true,
+					},
+				},
+			},
+			want: &config.CppLibrary{
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/pubsub/v1/pubsub.proto",
+						ProductPath:      "google/cloud/pubsub/admin",
+						CopyrightYear:    "2023",
+						Experimental:     true,
 					},
 				},
 			},
