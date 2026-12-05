@@ -53,8 +53,17 @@ apis:
 - name: google.cloud.location.Locations
 - name: google.iam.v1.IAMPolicy
 - name: google.longrunning.Operations
+publishing:
+  documentation_uri: https://cloud.google.com/secret-manager/docs
+  new_issue_uri: https://issuetracker.google.com/issues/new?component=784854&template=1380926
 `)
 	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/secretmanager/v2/service.proto"), "syntax = \"proto3\";\n")
+	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/secretmanager/v2/secretmanager_v2.yaml"), `type: google.api.Service
+name: secretmanager.googleapis.com
+title: Secret Manager V2 API
+apis:
+- name: google.cloud.secretmanager.v2.SecretManagerV2Service
+`)
 
 	descSet := &descriptorpb.FileDescriptorSet{
 		File: []*descriptorpb.FileDescriptorProto{
@@ -155,6 +164,36 @@ cp "` + descFile + `" "$out"
 		t.Errorf("omitted service unexpectedly generated client header (err=%v)", err)
 	}
 
+	// Verify sequential last-writer-wins doc/*.dox generation and .repo-metadata.json generation.
+	gotOptionsDox, err := os.ReadFile("google/cloud/secretmanager/doc/options.dox")
+	if err != nil {
+		t.Fatalf("expected generated options.dox: %v", err)
+	}
+	if !strings.Contains(string(gotOptionsDox), "@defgroup google-cloud-secretmanager-options Secret Manager V2 API Configuration Options") {
+		t.Errorf("options.dox did not reflect last service title:\n%s", string(gotOptionsDox))
+	}
+	for _, doxName := range []string{
+		"environment-variables.dox",
+		"override-authentication.dox",
+		"override-endpoint.dox",
+		"override-retry-policies.dox",
+		"override-universe-domain.dox",
+	} {
+		if _, err := os.Stat(filepath.Join("google/cloud/secretmanager/doc", doxName)); err != nil {
+			t.Errorf("expected generated doc file %q: %v", doxName, err)
+		}
+	}
+	gotMeta, err := os.ReadFile("google/cloud/secretmanager/v1/.repo-metadata.json")
+	if err != nil {
+		t.Fatalf("expected generated v1/.repo-metadata.json: %v", err)
+	}
+	if !strings.Contains(string(gotMeta), `"issue_tracker": "https://issuetracker.google.com/issues?q=componentid:784854%20status=open"`) {
+		t.Errorf("unexpected v1/.repo-metadata.json:\n%s", string(gotMeta))
+	}
+	if _, err := os.Stat("google/cloud/secretmanager/v2/.repo-metadata.json"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("v2 without publishing metadata unexpectedly wrote .repo-metadata.json (err=%v)", err)
+	}
+
 	// Verify protoc received --proto_path <protobufSrcDir> before --proto_path <googleapisDir>,
 	// plus the explicit proto file, additional proto files, and mixin proto files.
 	argsBytes, err := os.ReadFile(argsLog)
@@ -185,6 +224,135 @@ cp "` + descFile + `" "$out"
 	}
 	if len(lib.Cpp.Services[0].OmittedServices) != 1 {
 		t.Errorf("service OmittedServices mutated to %v, want length 1", lib.Cpp.Services[0].OmittedServices)
+	}
+}
+
+func TestGenerateLibraryArtifacts(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
+
+	yamlA := filepath.Join(tmpDir, "a.yaml")
+	writeTestFile(t, yamlA, `type: google.api.Service
+name: alpha.googleapis.com
+title: Alpha Service
+publishing:
+  documentation_uri: https://cloud.google.com/alpha/docs
+  new_issue_uri: https://issuetracker.google.com/issues/new?component=111
+`)
+	yamlB := filepath.Join(tmpDir, "b.yaml")
+	writeTestFile(t, yamlB, `type: google.api.Service
+name: beta.googleapis.com
+title: Beta Service
+`)
+
+	for _, test := range []struct {
+		name         string
+		lib          *config.Library
+		jobs         []serviceJob
+		wantDocTitle string
+		wantNoDocs   bool
+		wantMetaAPI  string
+		wantNoMeta   bool
+	}{
+		{
+			name: "omit_doc_dir skips doc files while still writing repo metadata",
+			lib: &config.Library{
+				Name:   "alpha",
+				Output: "google/cloud/alpha",
+				Cpp:    &config.CppLibrary{OmitDocDir: true},
+			},
+			jobs: []serviceJob{
+				{
+					svc:          &config.CppService{ServiceProtoPath: "a.proto"},
+					outDir:       "google/cloud/alpha/v1",
+					diskYAMLPath: yamlA,
+				},
+			},
+			wantNoDocs:  true,
+			wantMetaAPI: "alpha.googleapis.com",
+		},
+		{
+			name: "omit_client skips doc files and earlier writable metadata survives later skipped service",
+			lib: &config.Library{
+				Name:   "alpha",
+				Output: "google/cloud/alpha",
+				Cpp:    &config.CppLibrary{},
+			},
+			jobs: []serviceJob{
+				{
+					svc:          &config.CppService{ServiceProtoPath: "a.proto", OmitClient: true},
+					outDir:       "google/cloud/alpha/v1",
+					diskYAMLPath: yamlA,
+				},
+				{
+					svc:          &config.CppService{ServiceProtoPath: "b.proto", OmitClient: true},
+					outDir:       "google/cloud/alpha/v1",
+					diskYAMLPath: yamlB,
+				},
+			},
+			wantNoDocs:  true,
+			wantMetaAPI: "alpha.googleapis.com",
+		},
+		{
+			name: "later non-omit-client service wins options title while omit_repo_metadata skips metadata",
+			lib: &config.Library{
+				Name:   "alpha",
+				Output: "google/cloud/alpha",
+				Cpp:    &config.CppLibrary{},
+			},
+			jobs: []serviceJob{
+				{
+					svc:          &config.CppService{ServiceProtoPath: "a.proto", OmitRepoMetadata: true},
+					outDir:       "google/cloud/alpha/v1",
+					diskYAMLPath: yamlA,
+				},
+				{
+					svc:          &config.CppService{ServiceProtoPath: "b.proto"},
+					outDir:       "google/cloud/alpha/v1",
+					diskYAMLPath: yamlB,
+				},
+			},
+			wantDocTitle: "Beta Service",
+			wantNoMeta:   true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			runDir := t.TempDir()
+			t.Chdir(runDir)
+
+			if err := generateLibraryArtifacts(test.lib, test.jobs); err != nil {
+				t.Fatal(err)
+			}
+			optPath := filepath.Join(test.lib.Output, "doc", "options.dox")
+			gotDoc, err := os.ReadFile(optPath)
+			if test.wantNoDocs {
+				if !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("expected no options.dox, err = %v", err)
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("reading options.dox: %v", err)
+				}
+				if !strings.Contains(string(gotDoc), test.wantDocTitle) {
+					t.Errorf("options.dox missing %q:\n%s", test.wantDocTitle, string(gotDoc))
+				}
+			}
+
+			metaPath := filepath.Join(test.jobs[0].outDir, ".repo-metadata.json")
+			gotMeta, err := os.ReadFile(metaPath)
+			if test.wantNoMeta {
+				if !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("expected no .repo-metadata.json, err = %v", err)
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("reading .repo-metadata.json: %v", err)
+				}
+				if !strings.Contains(string(gotMeta), test.wantMetaAPI) {
+					t.Errorf(".repo-metadata.json missing %q:\n%s", test.wantMetaAPI, string(gotMeta))
+				}
+			}
+		})
 	}
 }
 

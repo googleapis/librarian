@@ -1,0 +1,312 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     https://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package cpp
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/librarian/internal/config"
+)
+
+func TestRewriteIssueTrackerURI(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		uri  string
+		want string
+	}{
+		{
+			name: "rewrites standard issuetracker new issue URL",
+			uri:  "https://issuetracker.google.com/issues/new?component=8675309&template=12345",
+			want: "https://issuetracker.google.com/issues?q=componentid:8675309%20status=open",
+		},
+		{
+			name: "rewrites issuetracker URL with component after ampersand",
+			uri:  "https://issuetracker.google.com/issues/new?template=1&component=42",
+			want: "https://issuetracker.google.com/issues?q=componentid:42%20status=open",
+		},
+		{
+			name: "preserves non-issuetracker URL verbatim",
+			uri:  "https://github.com/googleapis/google-cloud-cpp/issues/new",
+			want: "https://github.com/googleapis/google-cloud-cpp/issues/new",
+		},
+		{
+			name: "does not match alphabetic prefix before component",
+			uri:  "https://issuetracker.google.com/issues/new?subcomponent=99",
+			want: "https://issuetracker.google.com/issues/new?subcomponent=99",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := rewriteIssueTrackerURI(test.uri)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestLoadServiceYAMLMetadata(t *testing.T) {
+	tmpDir := t.TempDir()
+	fullYAML := filepath.Join(tmpDir, "full.yaml")
+	writeTestFile(t, fullYAML, `type: google.api.Service
+name: secretmanager.googleapis.com
+title: Secret Manager API
+publishing:
+  documentation_uri: https://cloud.google.com/secret-manager/docs
+  new_issue_uri: https://issuetracker.google.com/issues/new?component=784854&template=1380926
+`)
+	noPubYAML := filepath.Join(tmpDir, "nopub.yaml")
+	writeTestFile(t, noPubYAML, `type: google.api.Service
+name: test.googleapis.com
+title: Test API
+`)
+
+	for _, test := range []struct {
+		name string
+		path string
+		want *serviceYAMLMetadata
+	}{
+		{
+			name: "empty path returns nil",
+			path: "",
+			want: nil,
+		},
+		{
+			name: "missing file returns nil",
+			path: filepath.Join(tmpDir, "does-not-exist.yaml"),
+			want: nil,
+		},
+		{
+			name: "parses full publishing metadata and rewrites issue tracker",
+			path: fullYAML,
+			want: &serviceYAMLMetadata{
+				Title:            "Secret Manager API",
+				Name:             "secretmanager.googleapis.com",
+				DocumentationURI: "https://cloud.google.com/secret-manager/docs",
+				IssueTracker:     "https://issuetracker.google.com/issues?q=componentid:784854%20status=open",
+			},
+		},
+		{
+			name: "parses title and name when publishing section is omitted",
+			path: noPubYAML,
+			want: &serviceYAMLMetadata{
+				Title: "Test API",
+				Name:  "test.googleapis.com",
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := loadServiceYAMLMetadata(test.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestLoadServiceYAMLMetadata_Error(t *testing.T) {
+	tmpDir := t.TempDir()
+	badYAML := filepath.Join(tmpDir, "bad.yaml")
+	writeTestFile(t, badYAML, "type: [unterminated\n")
+
+	if _, err := loadServiceYAMLMetadata(badYAML); err == nil {
+		t.Fatal("loadServiceYAMLMetadata() succeeded on malformed YAML, want error")
+	}
+}
+
+func TestBuildAndWriteRepoMetadata(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		library     *config.Library
+		svc         *config.CppService
+		productPath string
+		meta        *serviceYAMLMetadata
+		wantWritten bool
+		wantJSON    string
+	}{
+		{
+			name: "writes stable metadata with exact alphabetical keys and 4-space indent",
+			library: &config.Library{
+				Name:   "secretmanager",
+				Output: "google/cloud/secretmanager",
+			},
+			svc:         &config.CppService{},
+			productPath: "google/cloud/secretmanager/v1",
+			meta: &serviceYAMLMetadata{
+				Title:            "Secret Manager API & <Tools>",
+				Name:             "secretmanager.googleapis.com",
+				DocumentationURI: "https://cloud.google.com/secret-manager/docs",
+				IssueTracker:     "https://issuetracker.google.com/issues?q=componentid:784854%20status=open",
+			},
+			wantWritten: true,
+			wantJSON: `{
+    "api_id": "secretmanager.googleapis.com",
+    "api_shortname": "secretmanager",
+    "client_documentation": "https://cloud.google.com/cpp/docs/reference/secretmanager/latest",
+    "distribution_name": "google-cloud-cpp",
+    "issue_tracker": "https://issuetracker.google.com/issues?q=componentid:784854%20status=open",
+    "language": "cpp",
+    "library_type": "GAPIC_AUTO",
+    "name_pretty": "Secret Manager API & <Tools>",
+    "product_documentation": "https://cloud.google.com/secret-manager/docs",
+    "release_level": "stable",
+    "repo": "googleapis/google-cloud-cpp",
+    "requires_billing": true
+}
+`,
+		},
+		{
+			name: "writes preview release_level when experimental is true",
+			library: &config.Library{
+				Name:   "widget",
+				Output: "google/cloud/widget",
+			},
+			svc:         &config.CppService{Experimental: true},
+			productPath: "google/cloud/widget/v1",
+			meta: &serviceYAMLMetadata{
+				Title:            "Widget API",
+				Name:             "widget.googleapis.com",
+				DocumentationURI: "https://cloud.google.com/widget/docs",
+				IssueTracker:     "https://github.com/example/issues",
+			},
+			wantWritten: true,
+			wantJSON: `{
+    "api_id": "widget.googleapis.com",
+    "api_shortname": "widget",
+    "client_documentation": "https://cloud.google.com/cpp/docs/reference/widget/latest",
+    "distribution_name": "google-cloud-cpp",
+    "issue_tracker": "https://github.com/example/issues",
+    "language": "cpp",
+    "library_type": "GAPIC_AUTO",
+    "name_pretty": "Widget API",
+    "product_documentation": "https://cloud.google.com/widget/docs",
+    "release_level": "preview",
+    "repo": "googleapis/google-cloud-cpp",
+    "requires_billing": true
+}
+`,
+		},
+		{
+			name: "skips when omit_repo_metadata is true",
+			library: &config.Library{
+				Name:   "widget",
+				Output: "google/cloud/widget",
+			},
+			svc:         &config.CppService{OmitRepoMetadata: true},
+			productPath: "google/cloud/widget/v1",
+			meta: &serviceYAMLMetadata{
+				Title:            "Widget API",
+				Name:             "widget.googleapis.com",
+				DocumentationURI: "https://cloud.google.com/widget/docs",
+				IssueTracker:     "https://github.com/example/issues",
+			},
+			wantWritten: false,
+		},
+		{
+			name: "skips when documentation_uri is missing",
+			library: &config.Library{
+				Name:   "widget",
+				Output: "google/cloud/widget",
+			},
+			svc:         &config.CppService{},
+			productPath: "google/cloud/widget/v1",
+			meta: &serviceYAMLMetadata{
+				Title:        "Widget API",
+				Name:         "widget.googleapis.com",
+				IssueTracker: "https://github.com/example/issues",
+			},
+			wantWritten: false,
+		},
+		{
+			name: "skips when issue_tracker is missing",
+			library: &config.Library{
+				Name:   "widget",
+				Output: "google/cloud/widget",
+			},
+			svc:         &config.CppService{},
+			productPath: "google/cloud/widget/v1",
+			meta: &serviceYAMLMetadata{
+				Title:            "Widget API",
+				Name:             "widget.googleapis.com",
+				DocumentationURI: "https://cloud.google.com/widget/docs",
+			},
+			wantWritten: false,
+		},
+		{
+			name: "skips when service YAML metadata is nil",
+			library: &config.Library{
+				Name:   "widget",
+				Output: "google/cloud/widget",
+			},
+			svc:         &config.CppService{},
+			productPath: "google/cloud/widget/v1",
+			meta:        nil,
+			wantWritten: false,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			t.Chdir(tmpDir)
+
+			meta, ok, err := buildRepoMetadata(test.library, test.svc, test.productPath, test.meta)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok != test.wantWritten {
+				t.Fatalf("buildRepoMetadata() ok = %v, want %v", ok, test.wantWritten)
+			}
+			if !ok {
+				if _, err := os.Stat(filepath.Join(test.productPath, ".repo-metadata.json")); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("expected no .repo-metadata.json to be written, stat err = %v", err)
+				}
+				return
+			}
+			if err := writeRepoMetadata(test.productPath, meta); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(filepath.Join(test.productPath, ".repo-metadata.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.wantJSON, string(got)); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestBuildRepoMetadata_Error(t *testing.T) {
+	_, _, err := buildRepoMetadata(
+		&config.Library{Output: "../escape"},
+		&config.CppService{},
+		"google/cloud/widget/v1",
+		&serviceYAMLMetadata{
+			Title:            "Widget API",
+			Name:             "widget.googleapis.com",
+			DocumentationURI: "https://cloud.google.com/widget/docs",
+			IssueTracker:     "https://github.com/example/issues",
+		},
+	)
+	if !errors.Is(err, ErrInvalidProductPath) {
+		t.Errorf("buildRepoMetadata() error = %v, wantErr %v", err, ErrInvalidProductPath)
+	}
+}

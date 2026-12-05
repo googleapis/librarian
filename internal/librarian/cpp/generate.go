@@ -61,8 +61,17 @@ var (
 	ErrMissingServiceProtoPath = errors.New("cpp service requires a non-empty service_proto_path")
 )
 
-// Generate parses each configured protobuf service in library and invokes the
-// C++ sidekick codec concurrently.
+type serviceJob struct {
+	svc          *config.CppService
+	outDir       string
+	diskYAMLPath string
+	modelConfig  *parser.ModelConfig
+	effectiveSvc *config.CppService
+}
+
+// Generate parses each configured protobuf service in library, writes
+// library-level documentation and repository metadata sequentially in
+// configured service order, and invokes the C++ sidekick codec concurrently.
 func Generate(ctx context.Context, cfg *config.Config, library *config.Library, src *sources.Sources) error {
 	if library == nil {
 		return ErrMissingLibrary
@@ -82,12 +91,6 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 		pc = cfg.Tools.Protoc
 	}
 
-	type serviceJob struct {
-		svc          *config.CppService
-		outDir       string
-		modelConfig  *parser.ModelConfig
-		effectiveSvc *config.CppService
-	}
 	jobs := make([]serviceJob, 0, len(library.Cpp.Services))
 	for _, svc := range library.Cpp.Services {
 		if svc == nil {
@@ -100,19 +103,24 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 		if err != nil {
 			return err
 		}
-		modelCfg, mixinOmitted, err := serviceToModelConfig(cfg, library, svc, src, pc)
+		modelCfg, mixinOmitted, diskYAMLPath, err := buildServiceModelConfig(cfg, library, svc, src, pc)
 		if err != nil {
 			return fmt.Errorf("service %q: %w", svc.ServiceProtoPath, err)
 		}
 		jobs = append(jobs, serviceJob{
 			svc:          svc,
 			outDir:       outDir,
+			diskYAMLPath: diskYAMLPath,
 			modelConfig:  modelCfg,
 			effectiveSvc: effectiveServiceConfig(library, svc, outDir, mixinOmitted),
 		})
 	}
 	if len(jobs) == 0 {
 		return fmt.Errorf("library %q: %w", library.Name, ErrNoServices)
+	}
+
+	if err := generateLibraryArtifacts(library, jobs); err != nil {
+		return err
 	}
 
 	g, gctx := errgroup.WithContext(ctx)
@@ -132,7 +140,64 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 	return g.Wait()
 }
 
+func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error {
+	type docEntry struct {
+		productPath string
+		meta        *serviceYAMLMetadata
+	}
+	var docOrder []string
+	docByDir := make(map[string]docEntry)
+	var metadataOrder []string
+	metadataByDir := make(map[string]*repoMetadata)
+
+	for i := range jobs {
+		job := &jobs[i]
+		meta, err := loadServiceYAMLMetadata(job.diskYAMLPath)
+		if err != nil {
+			return fmt.Errorf("service %q: %w", job.svc.ServiceProtoPath, err)
+		}
+		if !library.Cpp.OmitDocDir && !job.svc.OmitClient {
+			libDir, err := libraryBaseDir(library, job.outDir)
+			if err != nil {
+				return fmt.Errorf("service %q: %w", job.svc.ServiceProtoPath, err)
+			}
+			if _, seen := docByDir[libDir]; !seen {
+				docOrder = append(docOrder, libDir)
+			}
+			docByDir[libDir] = docEntry{productPath: job.outDir, meta: meta}
+		}
+		repoMeta, ok, err := buildRepoMetadata(library, job.svc, job.outDir, meta)
+		if err != nil {
+			return fmt.Errorf("service %q: %w", job.svc.ServiceProtoPath, err)
+		}
+		if ok {
+			if _, seen := metadataByDir[job.outDir]; !seen {
+				metadataOrder = append(metadataOrder, job.outDir)
+			}
+			metadataByDir[job.outDir] = repoMeta
+		}
+	}
+
+	for _, libDir := range docOrder {
+		entry := docByDir[libDir]
+		if err := writeDocFiles(library, entry.productPath, entry.meta); err != nil {
+			return fmt.Errorf("library %q doc files: %w", library.Name, err)
+		}
+	}
+	for _, outDir := range metadataOrder {
+		if err := writeRepoMetadata(outDir, metadataByDir[outDir]); err != nil {
+			return fmt.Errorf("library %q repo metadata: %w", library.Name, err)
+		}
+	}
+	return nil
+}
+
 func serviceToModelConfig(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) (*parser.ModelConfig, []string, error) {
+	modelCfg, mixinOmitted, _, err := buildServiceModelConfig(cfg, library, svc, src, pc)
+	return modelCfg, mixinOmitted, err
+}
+
+func buildServiceModelConfig(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) (*parser.ModelConfig, []string, string, error) {
 	effectiveSrc, activeRoots, extraImportPaths, primaryRoot := resolveProtoSources(cfg, library, svc, src)
 	sourceCfg := sources.NewSourceConfig(effectiveSrc, activeRoots)
 
@@ -141,7 +206,7 @@ func serviceToModelConfig(cfg *config.Config, library *config.Library, svc *conf
 
 	serviceConfigPath, diskYAMLPath, err := resolveServiceConfigYAML(primaryRoot, protoDir, svc.ServiceConfigYAML, sourceCfg)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 
 	var extraProtos []string
@@ -162,7 +227,7 @@ func serviceToModelConfig(cfg *config.Config, library *config.Library, svc *conf
 	if diskYAMLPath != "" {
 		mixinServices, err := mixinServicesFromYAML(diskYAMLPath)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 		for _, m := range mixinServices {
 			if m.protoPath == protoSlash {
@@ -183,7 +248,7 @@ func serviceToModelConfig(cfg *config.Config, library *config.Library, svc *conf
 		ServiceConfig:       serviceConfigPath,
 		Source:              sourceCfg,
 		Protoc:              pc,
-	}, mixinOmitted, nil
+	}, mixinOmitted, diskYAMLPath, nil
 }
 
 type mixinServiceRef struct {

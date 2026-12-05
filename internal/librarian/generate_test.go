@@ -465,6 +465,158 @@ cp "` + descFile + `" "$out"
 	if _, err := os.Stat(filepath.Join(productDir, "secret_manager_client.h")); err != nil {
 		t.Errorf("expected generated client header, stat err = %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(tempDir, "google/cloud/secretmanager/doc/options.dox")); err != nil {
+		t.Errorf("expected generated doc/options.dox, stat err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(tempDir, "ci/etc/expected_install_directories")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("single-library generate unexpectedly wrote expected_install_directories, stat err = %v", err)
+	}
+}
+
+func TestGenerate_CppPostGenerate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("skipping on windows, POSIX shell stub does not work")
+	}
+
+	for _, test := range []struct {
+		name                     string
+		args                     []string
+		updateInstallDirectories bool
+		wantInstallDirs          bool
+	}{
+		{
+			name:                     "all flag with update_install_directories writes file",
+			args:                     []string{"librarian", "generate", "--all"},
+			updateInstallDirectories: true,
+			wantInstallDirs:          true,
+		},
+		{
+			name:                     "single library with update_install_directories skips file",
+			args:                     []string{"librarian", "generate", "secretmanager"},
+			updateInstallDirectories: true,
+			wantInstallDirs:          false,
+		},
+		{
+			name:                     "all flag without update_install_directories skips file",
+			args:                     []string{"librarian", "generate", "--all"},
+			updateInstallDirectories: false,
+			wantInstallDirs:          false,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			t.Chdir(tempDir)
+
+			googleapisDir := filepath.Join(tempDir, "googleapis")
+			protoDir := filepath.Join(googleapisDir, "google/cloud/secretmanager/v1")
+			if err := os.MkdirAll(protoDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(protoDir, "service.proto"), []byte("syntax = \"proto3\";\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			descSet := &descriptorpb.FileDescriptorSet{
+				File: []*descriptorpb.FileDescriptorProto{
+					{
+						Name:    new("google/cloud/secretmanager/v1/service.proto"),
+						Package: new("google.cloud.secretmanager.v1"),
+						Syntax:  new("proto3"),
+						Service: []*descriptorpb.ServiceDescriptorProto{
+							{Name: new("SecretManagerService")},
+						},
+					},
+				},
+			}
+			descBytes, err := proto.Marshal(descSet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			descFile := filepath.Join(tempDir, "descriptors.pb")
+			if err := os.WriteFile(descFile, descBytes, 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			binDir := t.TempDir()
+			fakeProtoc := `#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--descriptor_set_out" ]; then
+    out="$2"
+    shift 2
+    continue
+  fi
+  shift
+done
+cp "` + descFile + `" "$out"
+`
+			testhelper.WriteExecutable(t, filepath.Join(binDir, "protoc"), fakeProtoc)
+			testhelper.WriteExecutable(t, filepath.Join(binDir, "clang-format"), "#!/bin/sh\nexit 0\n")
+			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+			cfg := &config.Config{
+				Language: config.LanguageCpp,
+				Default: &config.Default{
+					Cpp: &config.CppDefault{
+						UpdateInstallDirectories: test.updateInstallDirectories,
+					},
+				},
+				Sources: &config.Sources{
+					Googleapis: &config.Source{Dir: googleapisDir},
+				},
+				Libraries: []*config.Library{
+					{
+						Name:   "secretmanager",
+						Output: "google/cloud/secretmanager",
+						Cpp: &config.CppLibrary{
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
+									ProductPath:      "google/cloud/secretmanager/v1",
+									CopyrightYear:    "2021",
+								},
+							},
+						},
+					},
+				},
+			}
+			if err := yaml.Write(filepath.Join(tempDir, config.LibrarianYAML), cfg); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := Run(t.Context(), test.args...); err != nil {
+				t.Fatal(err)
+			}
+
+			installPath := filepath.Join(tempDir, "ci/etc/expected_install_directories")
+			got, err := os.ReadFile(installPath)
+			if !test.wantInstallDirs {
+				if !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("expected no expected_install_directories, err = %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("expected expected_install_directories to be written: %v", err)
+			}
+			want := `.
+./include
+./include/google
+./include/google/cloud
+./include/google/cloud/secretmanager
+./include/google/cloud/secretmanager/v1
+./include/google/cloud/secretmanager/v1/internal
+./include/google/cloud/secretmanager/v1/mocks
+./lib64
+./lib64/cmake
+./lib64/cmake/google_cloud_cpp_secretmanager
+./lib64/cmake/google_cloud_cpp_secretmanager_mocks
+`
+			if diff := cmp.Diff(want, string(got)); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
 }
 
 // createGoogleapisServiceConfigs creates a mock googleapis directory structure

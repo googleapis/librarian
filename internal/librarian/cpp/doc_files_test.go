@@ -1,0 +1,225 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     https://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package cpp
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/librarian/internal/config"
+)
+
+func TestWriteDocFiles(t *testing.T) {
+	for _, test := range []struct {
+		name             string
+		library          *config.Library
+		productPath      string
+		meta             *serviceYAMLMetadata
+		wantDocDir       string
+		wantOptionsLine  string
+		wantEnvPageLine  string
+		wantAuthPageLine string
+		wantEndPageLine  string
+		wantUniPageLine  string
+		wantRetPageLine  string
+	}{
+		{
+			name: "standard google cloud library",
+			library: &config.Library{
+				Name:   "secretmanager",
+				Output: "google/cloud/secretmanager",
+			},
+			productPath: "google/cloud/secretmanager/v1",
+			meta: &serviceYAMLMetadata{
+				Title: "Secret Manager API",
+			},
+			wantDocDir:       "google/cloud/secretmanager/doc",
+			wantOptionsLine:  "@defgroup google-cloud-secretmanager-options Secret Manager API Configuration Options",
+			wantEnvPageLine:  "@page secretmanager-env Environment Variables",
+			wantAuthPageLine: "@page secretmanager-override-authentication How to Override the Authentication Credentials",
+			wantEndPageLine:  "@page secretmanager-override-endpoint How to Override the Default Endpoint",
+			wantUniPageLine:  "@page secretmanager-override-universe-domain How to Override the Default Universe Domain",
+			wantRetPageLine:  "@page secretmanager-override-retry Override Retry, Backoff, and Idempotency Policies",
+		},
+		{
+			name: "nested custom output directory derives group from output path",
+			library: &config.Library{
+				Name:   "sample",
+				Output: "generator/integration_tests/sample",
+			},
+			productPath: "generator/integration_tests/sample/v1",
+			meta: &serviceYAMLMetadata{
+				Title: "Sample API",
+			},
+			wantDocDir:       "generator/integration_tests/sample/doc",
+			wantOptionsLine:  "@defgroup generator-integration_tests-sample-options Sample API Configuration Options",
+			wantEnvPageLine:  "@page sample-env Environment Variables",
+			wantAuthPageLine: "@page sample-override-authentication How to Override the Authentication Credentials",
+			wantEndPageLine:  "@page sample-override-endpoint How to Override the Default Endpoint",
+			wantUniPageLine:  "@page sample-override-universe-domain How to Override the Default Universe Domain",
+			wantRetPageLine:  "@page sample-override-retry Override Retry, Backoff, and Idempotency Policies",
+		},
+		{
+			name: "falls back to product path when library output is empty and metadata is nil",
+			library: &config.Library{
+				Name: "widget",
+			},
+			productPath:      "google/cloud/widget",
+			meta:             nil,
+			wantDocDir:       "google/cloud/widget/doc",
+			wantOptionsLine:  "@defgroup google-cloud-widget-options  Configuration Options",
+			wantEnvPageLine:  "@page widget-env Environment Variables",
+			wantAuthPageLine: "@page widget-override-authentication How to Override the Authentication Credentials",
+			wantEndPageLine:  "@page widget-override-endpoint How to Override the Default Endpoint",
+			wantUniPageLine:  "@page widget-override-universe-domain How to Override the Default Universe Domain",
+			wantRetPageLine:  "@page widget-override-retry Override Retry, Backoff, and Idempotency Policies",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			t.Chdir(tmpDir)
+
+			if err := writeDocFiles(test.library, test.productPath, test.meta); err != nil {
+				t.Fatal(err)
+			}
+
+			checks := []struct {
+				file     string
+				wantLine string
+				wantEnd  string
+			}{
+				{
+					file:     "options.dox",
+					wantLine: test.wantOptionsLine,
+					wantEnd:  "*/\n",
+				},
+				{
+					file:     "environment-variables.dox",
+					wantLine: test.wantEnvPageLine,
+					wantEnd:  "*/\n",
+				},
+				{
+					file:     "override-authentication.dox",
+					wantLine: test.wantAuthPageLine,
+					wantEnd:  "// <!-- inject-authentication-pages-end -->\n",
+				},
+				{
+					file:     "override-endpoint.dox",
+					wantLine: test.wantEndPageLine,
+					wantEnd:  "// <!-- inject-endpoint-pages-end -->\n",
+				},
+				{
+					file:     "override-universe-domain.dox",
+					wantLine: test.wantUniPageLine,
+					wantEnd:  "// <!-- inject-universe-domain-pages-end -->\n",
+				},
+				{
+					file:     "override-retry-policies.dox",
+					wantLine: test.wantRetPageLine,
+					wantEnd:  "// <!-- inject-retry-pages-end -->\n",
+				},
+			}
+			for _, check := range checks {
+				fullPath := filepath.Join(test.wantDocDir, check.file)
+				raw, err := os.ReadFile(fullPath)
+				if err != nil {
+					t.Fatalf("reading %q: %v", fullPath, err)
+				}
+				content := string(raw)
+				if !strings.HasPrefix(content, "/*!\n"+check.wantLine+"\n") {
+					t.Errorf("%s header mismatch:\ngot prefix: %q\nwant prefix: %q", check.file, content[:min(len(content), 120)], "/*!\n"+check.wantLine+"\n")
+				}
+				if !strings.HasSuffix(content, check.wantEnd) {
+					t.Errorf("%s suffix mismatch: want %q, got tail %q", check.file, check.wantEnd, content[max(0, len(content)-len(check.wantEnd)-10):])
+				}
+			}
+		})
+	}
+}
+
+func TestWriteDocFiles_ExactOptionsContent(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
+
+	lib := &config.Library{
+		Name:   "accessapproval",
+		Output: "google/cloud/accessapproval",
+	}
+	if err := writeDocFiles(lib, "google/cloud/accessapproval/v1", &serviceYAMLMetadata{
+		Title: "Access Approval API",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := os.ReadFile("google/cloud/accessapproval/doc/options.dox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `/*!
+@defgroup google-cloud-accessapproval-options Access Approval API Configuration Options
+
+This library uses the same mechanism (` + "`google::cloud::Options`" + `) and the common
+[options](@ref options) as all other C++ client libraries for its configuration.
+Some ` + "`*Option`" + ` classes, which are only used in this library, are documented in
+this page.
+
+@see @ref options - for an overview of client library configuration.
+*/
+`
+	if diff := cmp.Diff(want, string(got)); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestWriteDocFiles_Error(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		library     *config.Library
+		productPath string
+		wantErr     error
+	}{
+		{
+			name:        "empty output and product path",
+			library:     &config.Library{},
+			productPath: "",
+			wantErr:     ErrInvalidProductPath,
+		},
+		{
+			name:        "absolute library output",
+			library:     &config.Library{Output: "/etc/secret"},
+			productPath: "google/cloud/secret/v1",
+			wantErr:     ErrInvalidProductPath,
+		},
+		{
+			name:        "parent traversal library output",
+			library:     &config.Library{Output: "../escape"},
+			productPath: "google/cloud/secret/v1",
+			wantErr:     ErrInvalidProductPath,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			t.Chdir(tmpDir)
+			err := writeDocFiles(test.library, test.productPath, nil)
+			if !errors.Is(err, test.wantErr) {
+				t.Errorf("writeDocFiles() error = %v, wantErr %v", err, test.wantErr)
+			}
+		})
+	}
+}

@@ -970,6 +970,9 @@ func mergeCpp(dst, src *config.CppLibrary) *config.CppLibrary {
 	if src.OmitInstallDirectories {
 		res.OmitInstallDirectories = src.OmitInstallDirectories
 	}
+	if src.OmitMocksInstallDirectory {
+		res.OmitMocksInstallDirectory = src.OmitMocksInstallDirectory
+	}
 	if src.ClassCommentSubstitutions != nil {
 		res.ClassCommentSubstitutions = src.ClassCommentSubstitutions
 	}
