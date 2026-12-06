@@ -24,6 +24,11 @@ type CppDefault struct {
 	// ci/etc/expected_install_directories during full repository generation.
 	UpdateInstallDirectories bool `yaml:"update_install_directories,omitempty"`
 
+	// GenerateScaffold indicates whether to generate full library scaffold
+	// files (README.md, BUILD.bazel, CMakeLists.txt, doc/main.dox) without
+	// quickstart samples.
+	GenerateScaffold *bool `yaml:"generate_scaffold,omitempty"`
+
 	// ClangFormatConfig is an optional path to a clang-format configuration file.
 	ClangFormatConfig string `yaml:"clang_format_config,omitempty"`
 
@@ -68,6 +73,23 @@ type CppLibrary struct {
 	// ./lib64/cmake/google_cloud_cpp_<library>_mocks entry from
 	// ci/etc/expected_install_directories while keeping any include mock paths.
 	OmitMocksInstallDirectory bool `yaml:"omit_mocks_install_directory,omitempty"`
+
+	// GenerateScaffold overrides CppDefault.GenerateScaffold to control whether
+	// library scaffold files (README.md, BUILD.bazel, CMakeLists.txt,
+	// doc/main.dox) are generated without quickstart samples.
+	GenerateScaffold *bool `yaml:"generate_scaffold,omitempty"`
+
+	// BazelDeps overrides the auto-discovered googleapis_deps list in
+	// generated BUILD.bazel files.
+	BazelDeps []string `yaml:"bazel_deps,omitempty"`
+
+	// AdditionalBazelDeps specifies additional_deps passed to
+	// cc_gapic_library in generated BUILD.bazel files.
+	AdditionalBazelDeps []string `yaml:"additional_bazel_deps,omitempty"`
+
+	// CrossLibDeps specifies CROSS_LIB_DEPS passed to
+	// google_cloud_cpp_add_gapic_library in generated CMakeLists.txt files.
+	CrossLibDeps []string `yaml:"cross_lib_deps,omitempty"`
 
 	// ClassCommentSubstitutions defines library-level literal text replacements
 	// applied to generated class comments.

@@ -275,6 +275,7 @@ This document describes the schema for the librarian.yaml.
 | :--- | :--- | :--- |
 | `discovery_proto_path` | string | Is the path to the root directory of protos generated from Discovery documents (e.g., "protos"). |
 | `update_install_directories` | bool | Indicates whether to update ci/etc/expected_install_directories during full repository generation. |
+| `generate_scaffold` | bool (optional) | Indicates whether to generate full library scaffold files (README.md, BUILD.bazel, CMakeLists.txt, doc/main.dox) without quickstart samples. |
 | `clang_format_config` | string | Is an optional path to a clang-format configuration file. |
 | `class_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines literal text replacements applied to generated class comments. |
 | `method_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines literal text replacements applied to generated method comments. |
@@ -297,6 +298,10 @@ This document describes the schema for the librarian.yaml.
 | `omit_doc_dir` | bool | Skips generating the library doc/*.dox files. |
 | `omit_install_directories` | bool | Excludes this library's services from ci/etc/expected_install_directories. |
 | `omit_mocks_install_directory` | bool | Excludes this library's ./lib64/cmake/google_cloud_cpp_<library>_mocks entry from ci/etc/expected_install_directories while keeping any include mock paths. |
+| `generate_scaffold` | bool (optional) | Overrides CppDefault.GenerateScaffold to control whether library scaffold files (README.md, BUILD.bazel, CMakeLists.txt, doc/main.dox) are generated without quickstart samples. |
+| `bazel_deps` | list of string | Overrides the auto-discovered googleapis_deps list in generated BUILD.bazel files. |
+| `additional_bazel_deps` | list of string | Specifies additional_deps passed to cc_gapic_library in generated BUILD.bazel files. |
+| `cross_lib_deps` | list of string | Specifies CROSS_LIB_DEPS passed to google_cloud_cpp_add_gapic_library in generated CMakeLists.txt files. |
 | `class_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated class comments. |
 | `method_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated method comments. |
 | `parameter_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated method parameter comments. |
