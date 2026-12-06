@@ -15,6 +15,7 @@
 package cpp
 
 import (
+	"path"
 	"slices"
 	"strings"
 
@@ -26,7 +27,6 @@ var headerGuardReplacer = strings.NewReplacer("/", "_", ".", "_")
 // cppKeywords matches protobuf v35.1 src/google/protobuf/compiler/cpp/helpers.cc
 // kKeywordList.
 var cppKeywords = map[string]bool{
-	"NULL":             true,
 	"alignas":          true,
 	"alignof":          true,
 	"and":              true,
@@ -226,8 +226,8 @@ func buildNamespaces(productPath, namespaceRoot string) cppNamespaces {
 	}
 	base := strings.TrimSuffix(parsed.LibraryName+"/"+subdir, "/")
 	base = strings.ReplaceAll(base, "/", "_")
-	libraryPath := parsed.Prefix + "/" + parsed.LibraryName + "/"
-	optionsGroup := strings.ReplaceAll(libraryPath, "/", "-") + "options"
+	libraryPath := path.Join(parsed.Prefix, parsed.LibraryName)
+	optionsGroup := strings.ReplaceAll(libraryPath, "/", "-") + "-options"
 	return cppNamespaces{
 		Public:       base,
 		Internal:     base + "_internal",

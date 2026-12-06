@@ -16,6 +16,7 @@ package cpp
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
@@ -175,10 +176,11 @@ func detectIAMOptimisticConcurrency(methods []*api.Method) *iamConcurrencyInfo {
 		}
 		inName := protoFullName(m.InputType().ID())
 		for _, sig := range m.RawMethodSignatures() {
-			if inName == "google.iam.v1.GetIamPolicyRequest" && sig == "resource" {
+			norm := normalizeMethodSignature(sig)
+			if inName == "google.iam.v1.GetIamPolicyRequest" && norm == "resource" {
 				getMethod = m
 			}
-			if inName == "google.iam.v1.SetIamPolicyRequest" && sig == "resource,policy" {
+			if inName == "google.iam.v1.SetIamPolicyRequest" && norm == "resource,policy" {
 				setMethod = m
 			}
 		}
@@ -190,4 +192,14 @@ func detectIAMOptimisticConcurrency(methods []*api.Method) *iamConcurrencyInfo {
 		GetMethod: getMethod,
 		SetMethod: setMethod,
 	}
+}
+
+func normalizeMethodSignature(sig string) string {
+	var parts []string
+	for part := range strings.SplitSeq(sig, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			parts = append(parts, trimmed)
+		}
+	}
+	return strings.Join(parts, ",")
 }

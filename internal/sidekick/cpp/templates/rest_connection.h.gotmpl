@@ -60,7 +60,7 @@ std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassN
  * @deprecated Please use the `location` overload instead.
  */
 std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassName }}Rest(
-    Options options = {});
+    {{ if .Codec.IsExperimental }}ExperimentalTag, {{ end }}Options options = {});
 {{- else if .Codec.IsLocationOptionallyDependent }}
 
 /**
@@ -70,7 +70,7 @@ std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassN
  * argument, creating a connection to the global service endpoint.
  */
 std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassName }}Rest(
-    Options options = {});
+    {{ if .Codec.IsExperimental }}ExperimentalTag, {{ end }}Options options = {});
 {{- end }}
 {{- "\n" }}
 {{- include "templates/partials/namespace_close" .Codec.Namespaces.Public }}

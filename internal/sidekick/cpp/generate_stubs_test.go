@@ -97,9 +97,10 @@ func TestGenerate_OptionsAndPolicies(t *testing.T) {
 		{
 			name: "options header includes polling policy when service has LRO",
 			svcCfg: &config.CppService{
-				ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
-				ProductPath:      "google/cloud/widget/v1",
-				CopyrightYear:    "2026",
+				ServiceProtoPath:     "google/cloud/widget/v1/widget.proto",
+				ProductPath:          "google/cloud/widget/v1",
+				CopyrightYear:        "2026",
+				RetryableStatusCodes: []string{"kUnavailable"},
 			},
 			includeLRO: true,
 			relPath:    "widget_options.h",
@@ -112,9 +113,10 @@ func TestGenerate_OptionsAndPolicies(t *testing.T) {
 		{
 			name: "options header omits polling policy without LRO",
 			svcCfg: &config.CppService{
-				ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
-				ProductPath:      "google/cloud/widget/v1",
-				CopyrightYear:    "2026",
+				ServiceProtoPath:     "google/cloud/widget/v1/widget.proto",
+				ProductPath:          "google/cloud/widget/v1",
+				CopyrightYear:        "2026",
+				RetryableStatusCodes: []string{"kUnavailable"},
 			},
 			includeLRO: false,
 			relPath:    "widget_options.h",
@@ -131,6 +133,7 @@ func TestGenerate_OptionsAndPolicies(t *testing.T) {
 				CopyrightYear:               "2026",
 				EndpointLocationStyle:       endpointLocationDependent,
 				DisableOpenTelemetryTracing: true,
+				RetryableStatusCodes:        []string{"kUnavailable"},
 			},
 			includeLRO: true,
 			relPath:    "internal/widget_option_defaults.cc",
@@ -149,6 +152,7 @@ func TestGenerate_OptionsAndPolicies(t *testing.T) {
 				ProductPath:           "google/cloud/widget/v1",
 				CopyrightYear:         "2026",
 				EndpointLocationStyle: endpointLocationDependentCompat,
+				RetryableStatusCodes:  []string{"kUnavailable"},
 			},
 			includeLRO: false,
 			relPath:    "internal/widget_option_defaults.cc",
@@ -173,9 +177,10 @@ func TestGenerate_OptionsAndPolicies(t *testing.T) {
 		{
 			name: "idempotency policy handles SetIamPolicy, request_id, paginated, and skips streaming",
 			svcCfg: &config.CppService{
-				ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
-				ProductPath:      "google/cloud/widget/v1",
-				CopyrightYear:    "2026",
+				ServiceProtoPath:     "google/cloud/widget/v1/widget.proto",
+				ProductPath:          "google/cloud/widget/v1",
+				CopyrightYear:        "2026",
+				RetryableStatusCodes: []string{"kUnavailable"},
 			},
 			includeLRO: true,
 			relPath:    "widget_connection_idempotency_policy.cc",
@@ -308,6 +313,7 @@ func TestGenerate_GrpcStubs(t *testing.T) {
 		GenAsyncRPCs:                 []string{"GetWidget", "DeleteWidget", "ReadWidgets", "WriteWidgets"},
 		GenerateRoundRobinDecorator:  true,
 		ExperimentalOperationContext: true,
+		RetryableStatusCodes:         []string{"kUnavailable"},
 	}
 	if err := Generate(t.Context(), newStubFixture(), outDir, nil, svcCfg); err != nil {
 		t.Fatal(err)

@@ -80,6 +80,7 @@ func TestRequestIDFieldName(t *testing.T) {
 		api.NewTestField("bad_format").WithType(api.TypezString),
 		api.NewTestField("alternative_id").WithType(api.TypezString).WithFormatUUID4(true),
 		api.NewTestField("second_id").WithType(api.TypezString).WithFormatUUID4(true),
+		api.NewTestField("operator").WithType(api.TypezString).WithFormatUUID4(true),
 	)
 
 	for _, test := range []struct {
@@ -110,6 +111,13 @@ func TestRequestIDFieldName(t *testing.T) {
 				WithInput(reqMsg).
 				WithConfiguredAutoPopulatedFieldNames("missing", "bad_format"),
 			want: "",
+		},
+		{
+			name: "escapes C++ keyword request ID accessor",
+			method: api.NewTestMethod("Create").
+				WithInput(reqMsg).
+				WithConfiguredAutoPopulatedFieldNames("operator"),
+			want: "operator_",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

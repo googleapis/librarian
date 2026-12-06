@@ -216,6 +216,7 @@ func TestGenerate_ConnectionConfigVariants(t *testing.T) {
 				CopyrightYear:         "2026",
 				EndpointLocationStyle: "LOCATION_DEPENDENT_COMPAT",
 				Experimental:          true,
+				RetryableStatusCodes:  []string{"kUnavailable"},
 			},
 			file: "widget_connection.h",
 			wants: []string{
@@ -224,7 +225,7 @@ func TestGenerate_ConnectionConfigVariants(t *testing.T) {
 				"@param location Sets the prefix for the default `EndpointOption` value.",
 				"MakeWidgetServiceConnection(\n    ExperimentalTag, std::string const& location, Options options = {});",
 				"@deprecated Please use the `location` overload instead.",
-				"MakeWidgetServiceConnection(\n    Options options = {});",
+				"MakeWidgetServiceConnection(\n    ExperimentalTag, Options options = {});",
 			},
 		},
 		{
@@ -234,6 +235,7 @@ func TestGenerate_ConnectionConfigVariants(t *testing.T) {
 				ProductPath:           "google/cloud/widget/v1",
 				CopyrightYear:         "2026",
 				EndpointLocationStyle: "LOCATION_OPTIONALLY_DEPENDENT",
+				RetryableStatusCodes:  []string{"kUnavailable"},
 			},
 			file: "widget_connection.cc",
 			wants: []string{
@@ -251,6 +253,7 @@ func TestGenerate_ConnectionConfigVariants(t *testing.T) {
 				EndpointLocationStyle: "LOCATION_OPTIONALLY_DEPENDENT",
 				GenerateGrpcTransport: &grpcFalse,
 				GenerateRestTransport: true,
+				RetryableStatusCodes:  []string{"kUnavailable"},
 			},
 			file: "widget_connection.h",
 			wants: []string{
@@ -268,6 +271,7 @@ func TestGenerate_ConnectionConfigVariants(t *testing.T) {
 				ProductPath:          "google/cloud/widget/v1",
 				CopyrightYear:        "2026",
 				OmitStreamingUpdater: true,
+				RetryableStatusCodes: []string{"kUnavailable"},
 			},
 			file: "internal/widget_connection_impl.cc",
 			wants: []string{

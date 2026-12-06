@@ -109,6 +109,7 @@ func TestGenerate_Gating(t *testing.T) {
 				CopyrightYear:         "2023",
 				GenerateGrpcTransport: new(false),
 				GenerateRestTransport: true,
+				OmitRetryTraits:       true,
 			},
 			services: []*api.Service{
 				api.NewTestService("Disks").WithPackage("google.cloud.cpp.compute.disks.v1"),
@@ -171,10 +172,11 @@ func TestGenerate_Gating(t *testing.T) {
 		{
 			name: "omitted service produces no files",
 			svcCfg: &config.CppService{
-				ServiceProtoPath: "google/cloud/test/v1/test.proto",
-				ProductPath:      "google/cloud/test/v1",
-				CopyrightYear:    "2026",
-				OmittedServices:  []string{"SkippedService"},
+				ServiceProtoPath:     "google/cloud/test/v1/test.proto",
+				ProductPath:          "google/cloud/test/v1",
+				CopyrightYear:        "2026",
+				OmittedServices:      []string{"SkippedService"},
+				RetryableStatusCodes: []string{"kUnavailable"},
 			},
 			services: []*api.Service{
 				api.NewTestService("SkippedService").WithPackage("google.cloud.test.v1"),
@@ -201,9 +203,10 @@ func TestGenerate_Content(t *testing.T) {
 	svc := api.NewTestService("SecretManagerService").WithPackage("google.cloud.secretmanager.v1")
 	model := api.NewTestAPI(nil, nil, []*api.Service{svc})
 	svcCfg := &config.CppService{
-		ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
-		ProductPath:      "google/cloud/secretmanager/v1",
-		CopyrightYear:    "2021",
+		ServiceProtoPath:     "google/cloud/secretmanager/v1/service.proto",
+		ProductPath:          "google/cloud/secretmanager/v1",
+		CopyrightYear:        "2021",
+		RetryableStatusCodes: []string{"kUnavailable"},
 	}
 	if err := Generate(t.Context(), model, outDir, nil, svcCfg); err != nil {
 		t.Fatal(err)
@@ -389,9 +392,10 @@ func TestGenerate_NamespaceRootAndEdgeCases(t *testing.T) {
 		model := api.NewTestAPI(nil, nil, []*api.Service{svc})
 		libCfg := &config.CppLibrary{NamespaceRoot: "custom/tests"}
 		svcCfg := &config.CppService{
-			ServiceProtoPath: "custom/tests/demo/v1/demo.proto",
-			ProductPath:      "custom/tests/demo/v1",
-			CopyrightYear:    "2026",
+			ServiceProtoPath:     "custom/tests/demo/v1/demo.proto",
+			ProductPath:          "custom/tests/demo/v1",
+			CopyrightYear:        "2026",
+			RetryableStatusCodes: []string{"kUnavailable"},
 		}
 		if err := Generate(t.Context(), model, outDir, libCfg, svcCfg); err != nil {
 			t.Fatal(err)
@@ -455,11 +459,12 @@ func TestGenerate_NamespaceRootAndEdgeCases(t *testing.T) {
 
 		model := api.NewTestAPI([]*api.Message{reqMsg, respMsg, opMsg}, nil, []*api.Service{omittedSvc, activeSvc})
 		svcCfg := &config.CppService{
-			ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
-			ProductPath:      "google/cloud/widget/v1",
-			CopyrightYear:    "2026",
-			OmittedServices:  []string{"OmittedService"},
-			OmittedRPCs:      []string{"OmittedRPC"},
+			ServiceProtoPath:     "google/cloud/widget/v1/widget.proto",
+			ProductPath:          "google/cloud/widget/v1",
+			CopyrightYear:        "2026",
+			OmittedServices:      []string{"OmittedService"},
+			OmittedRPCs:          []string{"OmittedRPC"},
+			RetryableStatusCodes: []string{"kUnavailable"},
 		}
 		if err := Generate(t.Context(), model, outDir, nil, svcCfg); err != nil {
 			t.Fatal(err)
@@ -496,9 +501,10 @@ func TestGenerate_NamespaceRootAndEdgeCases(t *testing.T) {
 			)
 		model := api.NewTestAPI([]*api.Message{reqMsg, respMsg}, nil, []*api.Service{svc})
 		svcCfg := &config.CppService{
-			ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
-			ProductPath:      "google/cloud/widget/v1",
-			CopyrightYear:    "2026",
+			ServiceProtoPath:     "google/cloud/widget/v1/widget.proto",
+			ProductPath:          "google/cloud/widget/v1",
+			CopyrightYear:        "2026",
+			RetryableStatusCodes: []string{"kUnavailable"},
 		}
 		if err := Generate(t.Context(), model, outDir, nil, svcCfg); err != nil {
 			t.Fatal(err)
@@ -525,9 +531,10 @@ func TestGenerate_SymlinkContainment_Error(t *testing.T) {
 		})
 	}
 	svcCfg := &config.CppService{
-		ServiceProtoPath: "google/cloud/echo/v1/echo.proto",
-		ProductPath:      "google/cloud/echo/v1",
-		CopyrightYear:    "2026",
+		ServiceProtoPath:     "google/cloud/echo/v1/echo.proto",
+		ProductPath:          "google/cloud/echo/v1",
+		CopyrightYear:        "2026",
+		RetryableStatusCodes: []string{"kUnavailable"},
 	}
 
 	t.Run("symlinked intermediate subdirectory rejected before writing", func(t *testing.T) {
@@ -652,8 +659,9 @@ func TestGenerate_Error(t *testing.T) {
 			}),
 			outdir: t.TempDir(),
 			svcCfg: &config.CppService{
-				ProductPath:        "google/cloud/test/v1",
-				ServiceNameMapping: map[string]string{"Evil": "../../outside"},
+				ProductPath:          "google/cloud/test/v1",
+				RetryableStatusCodes: []string{"kUnavailable"},
+				ServiceNameMapping:   map[string]string{"Evil": "../../outside"},
 			},
 			wantErr: ErrInvalidServiceName,
 		},
@@ -664,8 +672,9 @@ func TestGenerate_Error(t *testing.T) {
 			}),
 			outdir: t.TempDir(),
 			svcCfg: &config.CppService{
-				ProductPath:        "google/cloud/test/v1",
-				ServiceNameMapping: map[string]string{"Evil": "foo/../../evil"},
+				ProductPath:          "google/cloud/test/v1",
+				RetryableStatusCodes: []string{"kUnavailable"},
+				ServiceNameMapping:   map[string]string{"Evil": "foo/../../evil"},
 			},
 			wantErr: ErrInvalidServiceName,
 		},
@@ -675,8 +684,18 @@ func TestGenerate_Error(t *testing.T) {
 				api.NewTestService("WidgetService").WithPackage("google.cloud.test.v1"),
 			}),
 			outdir:  "",
-			svcCfg:  &config.CppService{ProductPath: "google/cloud/test/v1"},
+			svcCfg:  &config.CppService{ProductPath: "google/cloud/test/v1", RetryableStatusCodes: []string{"kUnavailable"}},
 			wantErr: ErrOutputPathEscape,
+		},
+		{
+			name: "duplicate output paths from colliding service names",
+			model: api.NewTestAPI(nil, nil, []*api.Service{
+				api.NewTestService("Widget").WithPackage("google.cloud.test.v1"),
+				api.NewTestService("WidgetService").WithPackage("google.cloud.test.v1"),
+			}),
+			outdir:  t.TempDir(),
+			svcCfg:  &config.CppService{ProductPath: "google/cloud/test/v1", RetryableStatusCodes: []string{"kUnavailable"}},
+			wantErr: ErrDuplicateOutputPath,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -33,7 +33,7 @@ func requestIDFieldName(method *api.Method) string {
 	for _, configuredName := range method.ConfiguredAutoPopulatedFieldNames() {
 		field := findFieldByName(req, configuredName)
 		if meetsRequestIDRequirements(field) {
-			return field.Name()
+			return fieldAccessorName(field.Name())
 		}
 	}
 	return ""

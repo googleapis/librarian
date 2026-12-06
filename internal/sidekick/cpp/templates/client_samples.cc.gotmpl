@@ -73,7 +73,7 @@ void SetClientUniverseDomain(std::vector<std::string> const& argv) {
   auto ud_options = google::cloud::AddUniverseDomainOption(std::move(options));
 
   if (!ud_options.ok()) throw std::move(ud_options).status();
-  auto ud_client = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}(
+  auto ud_client = google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}
       {{- if .Codec.GenerateGrpcTransport }}
       google::cloud::{{ .Codec.Namespaces.Public }}::Make{{ .Codec.ConnectionClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{},{{ end }}{{ if .Codec.IsLocationDependent }}"unused", {{ end }}*ud_options));
       {{- else }}

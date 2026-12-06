@@ -74,7 +74,7 @@ func TestAnnotateMethod(t *testing.T) {
 					{IsMultiSegment: true, AccessorChain: []string{"name"}},
 				},
 				RestQueryParams: []restQueryParamAnnotation{
-					{Name: "request_id", IsString: true},
+					{Name: "request_id", AccessorName: "request_id", IsString: true},
 				},
 				HasRestQueryParams: true,
 			},
@@ -176,6 +176,7 @@ func TestAnnotateMethod(t *testing.T) {
 				ExplicitRouting: []routingGroupAnnotation{
 					{
 						Key:            "loc",
+						VarName:        "loc",
 						EncodedKey:     "loc",
 						RequestCppType: "google::cloud::secretmanager::v1::RouteRequest",
 						AllMatchAll:    false,
@@ -191,6 +192,7 @@ func TestAnnotateMethod(t *testing.T) {
 					},
 					{
 						Key:            "profile",
+						VarName:        "profile",
 						EncodedKey:     "profile",
 						RequestCppType: "google::cloud::secretmanager::v1::RouteRequest",
 						AllMatchAll:    true,
@@ -248,10 +250,75 @@ func TestAnnotateMethod(t *testing.T) {
 					{IsFirst: true, IsAPIVersion: true, Literal: "v1"},
 					{AccessorChain: []string{"case_"}},
 				},
-				RestQueryParams: []restQueryParamAnnotation{
-					{Name: "case", IsString: true},
+			},
+		},
+		{
+			name: "sanitizes and deduplicates explicit routing matcher identifiers",
+			build: func() ([]*api.Message, *api.Method) {
+				nested := api.NewTestMessage("Nested").WithPackage("google.cloud.secretmanager.v1").WithFields(
+					api.NewTestField("namespace").WithType(api.TypezString),
+				)
+				reqMsg := api.NewTestMessage("SanitizedRouteRequest").
+					WithPackage("google.cloud.secretmanager.v1").
+					WithFields(
+						api.NewTestField("nested").WithMessageType(nested),
+						api.NewTestField("extra").WithType(api.TypezString),
+					)
+				respMsg := api.NewTestMessage("Secret").WithPackage("google.cloud.secretmanager.v1")
+				m := api.NewTestMethod("Route").
+					WithInput(reqMsg).
+					WithOutput(respMsg).
+					WithRawRoutingParameters(
+						&api.RawRoutingParameter{Field: "nested.namespace", PathTemplate: "{x.y=projects/*}"},
+						&api.RawRoutingParameter{Field: "extra", PathTemplate: "{x-y=locations/*}"},
+					)
+				return []*api.Message{nested, reqMsg, respMsg}, m
+			},
+			want: &methodAnnotations{
+				Name:                  "Route",
+				GrpcStubMember:        "grpc_stub_",
+				RequestCppType:        "google::cloud::secretmanager::v1::SanitizedRouteRequest",
+				ResponseCppType:       "google::cloud::secretmanager::v1::Secret",
+				RequestProtoFullName:  "google.cloud.secretmanager.v1.SanitizedRouteRequest",
+				ResponseProtoFullName: "google.cloud.secretmanager.v1.Secret",
+				IsNonStreaming:        true,
+				IsPlainUnary:          true,
+				IsAsyncImplMethod:     true,
+				Idempotency:           "kNonIdempotent",
+				ExplicitRouting: []routingGroupAnnotation{
+					{
+						Key:            "x.y",
+						VarName:        "x_y",
+						EncodedKey:     "x.y",
+						RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
+						Variants: []routingVariantAnnotation{
+							{
+								Key:            "x.y",
+								RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
+								AccessorChain:  []string{"nested", "namespace_"},
+								Pattern:        "(projects/[^/]+)",
+								IsFirst:        true,
+							},
+						},
+					},
+					{
+						Key:            "x-y",
+						VarName:        "x_y_2",
+						EncodedKey:     "x-y",
+						RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
+						Variants: []routingVariantAnnotation{
+							{
+								Key:            "x-y",
+								RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
+								AccessorChain:  []string{"extra"},
+								Pattern:        "(locations/[^/]+)",
+								IsFirst:        true,
+							},
+						},
+					},
 				},
-				HasRestQueryParams: true,
+				HasExplicitRouting:   true,
+				ExplicitRoutingCount: 2,
 			},
 		},
 	} {

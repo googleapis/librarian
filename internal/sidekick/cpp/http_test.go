@@ -251,16 +251,16 @@ func TestParseHTTPExtension(t *testing.T) {
 			},
 		},
 		{
-			name: "top-level wildcards skipped in rest path pieces",
+			name: "top-level wildcards and pre-GA api version in rest path pieces",
 			rule: &api.RawHTTPRule{
 				Verb: "delete",
-				Path: "/v2/items/*/sub/**",
+				Path: "/v2beta1/items/*/sub/**",
 			},
 			want: &httpExtensionInfo{
 				Verb:    "Delete",
-				URLPath: "/v2/items/*/sub/**",
+				URLPath: "/v2beta1/items/*/sub/**",
 				RestPathPieces: []restPathPiece{
-					{Kind: restPathAPIVersion, Literal: "v2"},
+					{Kind: restPathAPIVersion, Literal: "v2beta1"},
 					{Kind: restPathLiteral, Literal: "items"},
 					{Kind: restPathLiteral, Literal: "sub"},
 				},
@@ -383,6 +383,14 @@ func TestDetermineQueryParameters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	keywordPathMsg := api.NewTestMessage("KeywordRequest").WithPackage("test.v1").WithFields(
+		api.NewTestField("namespace").WithType(api.TypezString),
+		api.NewTestField("filter").WithType(api.TypezString),
+	)
+	keywordPathInfo, err := parseHTTPExtension(&api.RawHTTPRule{Verb: "get", Path: "/v1beta1/{namespace}/items"}, keywordPathMsg)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	for _, test := range []struct {
 		name   string
@@ -401,14 +409,14 @@ func TestDetermineQueryParameters(t *testing.T) {
 			method: api.NewTestMethod("Get").WithInput(reqMsg),
 			info:   getInfo,
 			want: []queryParameter{
-				{Name: "filter", Kind: queryParamString},
-				{Name: "force", Kind: queryParamBool},
-				{Name: "max_results", Kind: queryParamNumeric},
-				{Name: "view", Kind: queryParamNumeric},
-				{Name: "wrapped_bool", Kind: queryParamBool, CheckPresence: true, IsWrapper: true},
-				{Name: "wrapped_int", Kind: queryParamNumeric, CheckPresence: true, IsWrapper: true},
-				{Name: "wrapped_str", Kind: queryParamString, CheckPresence: true, IsWrapper: true},
-				{Name: "switch", Kind: queryParamString},
+				{Name: "filter", AccessorName: "filter", Kind: queryParamString},
+				{Name: "force", AccessorName: "force", Kind: queryParamBool},
+				{Name: "max_results", AccessorName: "max_results", Kind: queryParamNumeric},
+				{Name: "view", AccessorName: "view", Kind: queryParamNumeric},
+				{Name: "wrapped_bool", AccessorName: "wrapped_bool", Kind: queryParamBool, CheckPresence: true, IsWrapper: true},
+				{Name: "wrapped_int", AccessorName: "wrapped_int", Kind: queryParamNumeric, CheckPresence: true, IsWrapper: true},
+				{Name: "wrapped_str", AccessorName: "wrapped_str", Kind: queryParamString, CheckPresence: true, IsWrapper: true},
+				{Name: "switch", AccessorName: "switch_", Kind: queryParamString},
 			},
 		},
 		{
@@ -416,7 +424,15 @@ func TestDetermineQueryParameters(t *testing.T) {
 			method: api.NewTestMethod("ListOperations").WithInput(listOpsReq),
 			info:   listOpsInfo,
 			want: []queryParameter{
-				{Name: "filter", Kind: queryParamString},
+				{Name: "filter", AccessorName: "filter", Kind: queryParamString},
+			},
+		},
+		{
+			name:   "excludes C++ keyword path variable from query parameters",
+			method: api.NewTestMethod("ListItems").WithInput(keywordPathMsg),
+			info:   keywordPathInfo,
+			want: []queryParameter{
+				{Name: "filter", AccessorName: "filter", Kind: queryParamString},
 			},
 		},
 	} {

@@ -15,6 +15,7 @@
 package cpp
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/sidekick/api"
@@ -31,6 +32,7 @@ type routingVariantAnnotation struct {
 
 type routingGroupAnnotation struct {
 	Key            string
+	VarName        string
 	EncodedKey     string
 	RequestCppType string
 	AllMatchAll    bool
@@ -67,6 +69,7 @@ type restPathContext struct {
 
 type restQueryParamAnnotation struct {
 	Name          string
+	AccessorName  string
 	IsString      bool
 	IsBool        bool
 	CheckPresence bool
@@ -467,6 +470,7 @@ func buildRestQueryParamAnnotations(params []queryParameter) []restQueryParamAnn
 	for i, p := range params {
 		out[i] = restQueryParamAnnotation{
 			Name:          p.Name,
+			AccessorName:  p.AccessorName,
 			IsString:      p.Kind == queryParamString,
 			IsBool:        p.Kind == queryParamBool,
 			CheckPresence: p.CheckPresence,
@@ -481,6 +485,7 @@ func buildRoutingGroupAnnotations(groups []routingGroup, reqType string) []routi
 		return nil
 	}
 	out := make([]routingGroupAnnotation, len(groups))
+	usedVars := make(map[string]int, len(groups))
 	for i, g := range groups {
 		allMatchAll := true
 		variants := make([]routingVariantAnnotation, len(g.Variants))
@@ -500,6 +505,7 @@ func buildRoutingGroupAnnotations(groups []routingGroup, reqType string) []routi
 		}
 		out[i] = routingGroupAnnotation{
 			Key:            g.Key,
+			VarName:        sanitizeRoutingVarName(g.Key, usedVars),
 			EncodedKey:     urlEncode(g.Key),
 			RequestCppType: reqType,
 			AllMatchAll:    allMatchAll,
@@ -507,4 +513,27 @@ func buildRoutingGroupAnnotations(groups []routingGroup, reqType string) []routi
 		}
 	}
 	return out
+}
+
+func sanitizeRoutingVarName(key string, used map[string]int) string {
+	var b strings.Builder
+	b.Grow(len(key))
+	for i := range len(key) {
+		ch := key[i]
+		if isUpperASCII(ch) || isLowerASCII(ch) || isDigitASCII(ch) || ch == '_' {
+			b.WriteByte(ch)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	base := b.String()
+	if base == "" || isDigitASCII(base[0]) {
+		base = "_" + base
+	}
+	candidate := base
+	for n := 2; used[candidate] > 0; n++ {
+		candidate = fmt.Sprintf("%s_%d", base, n)
+	}
+	used[candidate] = 1
+	return candidate
 }

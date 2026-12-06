@@ -14,34 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
   {{- if .Method.HasExplicitRouting }}
-  std::vector<std::string> params;
-  params.reserve({{ .Method.ExplicitRoutingCount }});
-  {{- range .Method.ExplicitRouting }}
-  {{- "\n" }}
-  {{- if .AllMatchAll }}
-  {{- range .Variants }}{{ if .IsFirst }}
-  {{ else }} else {{ end }}if (!request{{- range .AccessorChain }}.{{ . }}(){{- end }}.empty()) {
-    params.push_back(absl::StrCat("{{ .Key }}=", internal::UrlEncode(request{{- range .AccessorChain }}.{{ . }}(){{- end }})));
-  }{{- end }}
-  {{- else }}
-  static auto* {{ .Key }}_matcher = []{
-    return new google::cloud::internal::RoutingMatcher<{{ .RequestCppType }}>{
-      "{{ .EncodedKey }}=", {
-      {{- range .Variants }}
-      {[]({{ .RequestCppType }} const& request) -> std::string const& {
-        return request{{- range .AccessorChain }}.{{ . }}(){{- end }};
-      },
-      {{- if .IsMatchAll }}
-      std::nullopt},
-      {{- else }}
-      std::regex{"{{ .Pattern }}", std::regex::optimize}},
-      {{- end }}
-      {{- end }}
-      }};
-  }();
-  {{ .Key }}_matcher->AppendParam(request, params);
-  {{- end }}
-  {{- end }}
+  {{- include "templates/partials/explicit_routing_params" . }}
 
   SetMetadata({{ if .ContextIsPtr }}*{{ end }}rest_context, {{ if .OptionsIsPtr }}*{{ end }}options, params);
   {{- "\n" }}

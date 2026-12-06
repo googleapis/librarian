@@ -27,7 +27,7 @@ var (
 	errInvalidPathTemplate = errors.New("invalid HTTP path template")
 	errUnsupportedHTTPVerb = errors.New("unsupported HTTP verb")
 
-	apiVersionPattern = regexp.MustCompile(`^v\d+$`)
+	apiVersionPattern = regexp.MustCompile(`^v\d+(?:(?:alpha|beta|p\d+(?:alpha|beta))\d*)?$`)
 )
 
 const (
@@ -99,6 +99,7 @@ const (
 
 type queryParameter struct {
 	Name          string
+	AccessorName  string
 	Kind          queryParamKind
 	CheckPresence bool
 	IsWrapper     bool
@@ -469,24 +470,28 @@ func determineQueryParameter(field *api.Field) *queryParameter {
 		}
 		return &queryParameter{
 			Name:          field.Name(),
+			AccessorName:  fieldAccessorName(field.Name()),
 			Kind:          kind,
 			CheckPresence: true,
 			IsWrapper:     true,
 		}
 	case api.TypezString, api.TypezBytes:
 		return &queryParameter{
-			Name: field.Name(),
-			Kind: queryParamString,
+			Name:         field.Name(),
+			AccessorName: fieldAccessorName(field.Name()),
+			Kind:         queryParamString,
 		}
 	case api.TypezBool:
 		return &queryParameter{
-			Name: field.Name(),
-			Kind: queryParamBool,
+			Name:         field.Name(),
+			AccessorName: fieldAccessorName(field.Name()),
+			Kind:         queryParamBool,
 		}
 	default:
 		return &queryParameter{
-			Name: field.Name(),
-			Kind: queryParamNumeric,
+			Name:         field.Name(),
+			AccessorName: fieldAccessorName(field.Name()),
+			Kind:         queryParamNumeric,
 		}
 	}
 }
@@ -497,8 +502,8 @@ func determineQueryParameters(method *api.Method, info *httpExtensionInfo) []que
 	}
 	excluded := make(map[string]bool, len(info.FieldSubstitutions))
 	for _, sub := range info.FieldSubstitutions {
-		if len(sub.AccessorChain) == 1 {
-			excluded[sub.AccessorChain[0]] = true
+		if sub.FieldPath != "" && !strings.Contains(sub.FieldPath, ".") {
+			excluded[sub.FieldPath] = true
 		}
 	}
 	var params []queryParameter

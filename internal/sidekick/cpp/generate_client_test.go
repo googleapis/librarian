@@ -182,6 +182,7 @@ func TestGenerate_ClientAndSamplesVariants(t *testing.T) {
 				Experimental:          true,
 				ProtoFileSource:       "discovery_document",
 				EndpointLocationStyle: endpointLocationDependent,
+				RetryableStatusCodes:  []string{"kUnavailable"},
 			},
 			file: "disks_client.h",
 			wants: []string{
@@ -208,6 +209,7 @@ func TestGenerate_ClientAndSamplesVariants(t *testing.T) {
 				GenerateRestTransport: true,
 				Experimental:          true,
 				EndpointLocationStyle: endpointLocationDependent,
+				RetryableStatusCodes:  []string{"kUnavailable"},
 			},
 			file: "samples/disks_client_samples.cc",
 			wants: []string{
@@ -216,6 +218,7 @@ func TestGenerate_ClientAndSamplesVariants(t *testing.T) {
 				`MakeDisksConnectionRest(ExperimentalTag{}, "location-unused-in-this-example", options)`,
 				`MakeDisksConnectionRest(ExperimentalTag{},"us-west1" /* regional service region */, options)`,
 				`ExperimentalTag{}, connection`,
+				`auto ud_client = google::cloud::compute_disks_v1::DisksClient(ExperimentalTag{},`,
 			},
 		},
 		{
@@ -225,6 +228,7 @@ func TestGenerate_ClientAndSamplesVariants(t *testing.T) {
 				ProductPath:           "google/cloud/compute/disks/v1",
 				CopyrightYear:         "2025",
 				EndpointLocationStyle: endpointLocationOptionallyDependent,
+				RetryableStatusCodes:  []string{"kUnavailable"},
 			},
 			file: "samples/disks_client_samples.cc",
 			wants: []string{

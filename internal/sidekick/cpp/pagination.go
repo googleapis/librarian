@@ -86,7 +86,7 @@ func determineAIP4233Pagination(method *api.Method) (*paginationInfo, error) {
 			return nil, nil
 		}
 		return &paginationInfo{
-			FieldName:          repeatedStrings[0].Name(),
+			FieldName:          fieldAccessorName(repeatedStrings[0].Name()),
 			IsString:           true,
 			RangeOutputCppType: "std::string",
 		}, nil
@@ -163,7 +163,7 @@ func buildMessagePaginationInfo(fieldName string, itemMsg *api.Message, mapKey *
 		rangeCpp = "std::pair<" + cppTypeToString(mapKey) + ", " + itemCpp + ">"
 	}
 	return &paginationInfo{
-		FieldName:          fieldName,
+		FieldName:          fieldAccessorName(fieldName),
 		ItemMessage:        itemMsg,
 		RangeOutputCppType: rangeCpp,
 	}

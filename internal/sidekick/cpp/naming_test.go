@@ -231,6 +231,16 @@ func TestBuildNamespaces(t *testing.T) {
 			},
 		},
 		{
+			name:        "single-segment custom path avoids leading hyphen in OptionsGroup",
+			productPath: "foo",
+			want: cppNamespaces{
+				Public:       "foo",
+				Internal:     "foo_internal",
+				Mocks:        "foo_mocks",
+				OptionsGroup: "foo-options",
+			},
+		},
+		{
 			name:        "empty product path",
 			productPath: "",
 			want:        cppNamespaces{},

@@ -133,8 +133,8 @@ std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassN
 {{- if .Codec.HasLocationCompatOrOptional }}
 
 std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassName }}(
-    Options options) {
-  return Make{{ .Codec.ConnectionClassName }}(std::string{}, std::move(options));
+    {{ if .Codec.IsExperimental }}ExperimentalTag, {{ end }}Options options) {
+  return Make{{ .Codec.ConnectionClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag{}, {{ end }}std::string{}, std::move(options));
 }
 {{- end }}
 {{- end }}

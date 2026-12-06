@@ -55,12 +55,17 @@ func Generate(_ context.Context, model *api.API, outdir string, libCfg *config.C
 		return err
 	}
 	var planned []plannedFile
+	seenOutputs := make(map[string]bool)
 	for _, s := range model.Services() {
 		sAnn := s.Codec().(*serviceAnnotations)
 		if sAnn.Omitted {
 			continue
 		}
 		for _, gen := range c.serviceFiles(sAnn) {
+			if seenOutputs[gen.OutputPath] {
+				return fmt.Errorf("%w: %q", ErrDuplicateOutputPath, gen.OutputPath)
+			}
+			seenOutputs[gen.OutputPath] = true
 			if err := validateOutputPath(outdir, gen.OutputPath); err != nil {
 				return err
 			}
@@ -105,7 +110,7 @@ func (c *codec) serviceFiles(sAnn *serviceAnnotations) []language.GeneratedFile 
 			language.GeneratedFile{TemplatePath: "templates/tracing_connection.h.gotmpl", OutputPath: path.Join("internal", p+"_tracing_connection.h")},
 			language.GeneratedFile{TemplatePath: "templates/tracing_connection.cc.gotmpl", OutputPath: path.Join("internal", p+"_tracing_connection.cc")},
 		)
-		if c.HasRetryableStatusCodes {
+		if !c.OmitRetryTraits && len(sAnn.RetryableStatusCodes) > 0 {
 			files = append(files,
 				language.GeneratedFile{TemplatePath: "templates/retry_traits.h.gotmpl", OutputPath: path.Join("internal", p+"_retry_traits.h")},
 			)

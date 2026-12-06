@@ -45,6 +45,12 @@ var (
 	ErrInvalidServiceName = errors.New("cpp service name must be a valid C++ identifier")
 	// ErrInvalidIdempotency indicates that an idempotency override value is unrecognized.
 	ErrInvalidIdempotency = errors.New("cpp idempotency override must be IDEMPOTENT or NON_IDEMPOTENT")
+	// ErrMissingRetryableStatusCodes indicates that retryable_status_codes is empty when connection/retry traits are enabled.
+	ErrMissingRetryableStatusCodes = errors.New("cpp service configuration requires non-empty retryable_status_codes unless omit_connection or omit_retry_traits is set")
+	// ErrInvalidEndpointLocationStyle indicates an unrecognized endpoint_location_style value.
+	ErrInvalidEndpointLocationStyle = errors.New("cpp service endpoint_location_style is invalid")
+	// ErrDuplicateOutputPath indicates multiple services in one model map to the same output file path.
+	ErrDuplicateOutputPath = errors.New("multiple services write to the same generated output path")
 )
 
 type codec struct {
@@ -65,6 +71,7 @@ type codec struct {
 	OmitConnection                bool
 	OmitStubFactory               bool
 	OmitStreamingUpdater          bool
+	OmitRetryTraits               bool
 	GenerateGrpcTransport         bool
 	GenerateRestTransport         bool
 	GenerateRoundRobinDecorator   bool
@@ -101,6 +108,14 @@ func newCodec(libCfg *config.CppLibrary, svcCfg *config.CppService) (*codec, err
 		if !isValidCppIdentifier(mapped) {
 			return nil, fmt.Errorf("%w: %q mapped to %q", ErrInvalidServiceName, orig, mapped)
 		}
+	}
+	if !svcCfg.OmitConnection && !svcCfg.OmitRetryTraits && len(svcCfg.RetryableStatusCodes) == 0 {
+		return nil, ErrMissingRetryableStatusCodes
+	}
+	switch svcCfg.EndpointLocationStyle {
+	case "", endpointLocationIndependent, endpointLocationDependent, endpointLocationDependentCompat, endpointLocationOptionallyDependent:
+	default:
+		return nil, fmt.Errorf("%w: %q", ErrInvalidEndpointLocationStyle, svcCfg.EndpointLocationStyle)
 	}
 	copyrightYear := svcCfg.CopyrightYear
 	if copyrightYear == "" {
@@ -149,6 +164,7 @@ func newCodec(libCfg *config.CppLibrary, svcCfg *config.CppService) (*codec, err
 		OmitConnection:                svcCfg.OmitConnection,
 		OmitStubFactory:               svcCfg.OmitStubFactory,
 		OmitStreamingUpdater:          svcCfg.OmitStreamingUpdater,
+		OmitRetryTraits:               svcCfg.OmitRetryTraits,
 		GenerateGrpcTransport:         generateGrpcTransport,
 		GenerateRestTransport:         svcCfg.GenerateRestTransport,
 		GenerateRoundRobinDecorator:   svcCfg.GenerateRoundRobinDecorator,
@@ -180,7 +196,13 @@ func normalizeProductPath(raw string) (string, error) {
 	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
 		return "", fmt.Errorf("%w: %q", ErrInvalidProductPath, raw)
 	}
-	return strings.TrimSuffix(cleaned, "/"), nil
+	cleaned = strings.TrimSuffix(cleaned, "/")
+	for seg := range strings.SplitSeq(cleaned, "/") {
+		if !isValidCppIdentifier(seg) {
+			return "", fmt.Errorf("%w: %q", ErrInvalidProductPath, raw)
+		}
+	}
+	return cleaned, nil
 }
 
 func normalizeNamespaceRoot(raw string) string {

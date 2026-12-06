@@ -52,6 +52,10 @@ func TestDeterminePagination(t *testing.T) {
 		api.NewTestField("names").WithType(api.TypezString).WithRepeated().WithNumber(2),
 		api.NewTestField("aliases").WithType(api.TypezString).WithRepeated().WithNumber(3),
 	)
+	aipKeywordResp := api.NewTestMessage("ListNamespacesResponse").WithPackage("test.v1").WithFields(
+		api.NewTestField("next_page_token").WithType(api.TypezString).WithNumber(1),
+		api.NewTestField("namespace").WithMessageType(itemMsg).WithRepeated().WithNumber(2),
+	)
 
 	altReq := api.NewTestMessage("ComputeListRequest").WithPackage("test.v1").WithFields(
 		api.NewTestField("max_results").WithType(api.TypezUint32),
@@ -122,6 +126,15 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("ListMulti").WithInput(aipReq).WithOutput(aipMultiStringResp),
 			wantPaginated: false,
 			want:          nil,
+		},
+		{
+			name:          "AIP-4233 escapes C++ keyword repeated field accessor",
+			method:        api.NewTestMethod("ListNamespaces").WithInput(aipReq).WithOutput(aipKeywordResp),
+			wantPaginated: true,
+			want: &paginationInfo{
+				FieldName:          "namespace_",
+				RangeOutputCppType: "test::v1::Bar",
+			},
 		},
 		{
 			name:          "streaming method is never paginated",

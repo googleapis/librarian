@@ -35,15 +35,18 @@ func TestNewCodec(t *testing.T) {
 		{
 			name: "defaults grpc transport to true and fills current year",
 			svcCfg: &config.CppService{
-				ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
-				ProductPath:      "google/cloud/secretmanager/v1/",
+				ServiceProtoPath:     "google/cloud/secretmanager/v1/service.proto",
+				ProductPath:          "google/cloud/secretmanager/v1/",
+				RetryableStatusCodes: []string{"kUnavailable"},
 			},
 			want: &codec{
-				ServiceProtoPath:      "google/cloud/secretmanager/v1/service.proto",
-				ProductPath:           "google/cloud/secretmanager/v1",
-				CopyrightYear:         currentYear,
-				OmittedServices:       map[string]bool{},
-				GenerateGrpcTransport: true,
+				ServiceProtoPath:        "google/cloud/secretmanager/v1/service.proto",
+				ProductPath:             "google/cloud/secretmanager/v1",
+				CopyrightYear:           currentYear,
+				OmittedServices:         map[string]bool{},
+				RetryableStatusCodes:    []string{"kUnavailable"},
+				HasRetryableStatusCodes: true,
+				GenerateGrpcTransport:   true,
 			},
 		},
 		{
@@ -52,17 +55,20 @@ func TestNewCodec(t *testing.T) {
 				NamespaceRoot: "generator/integration_tests/",
 			},
 			svcCfg: &config.CppService{
-				ServiceProtoPath: "generator/integration_tests/test.proto",
-				ProductPath:      "generator/integration_tests/golden/v1",
-				CopyrightYear:    "2022",
+				ServiceProtoPath:     "generator/integration_tests/test.proto",
+				ProductPath:          "generator/integration_tests/golden/v1",
+				CopyrightYear:        "2022",
+				RetryableStatusCodes: []string{"kUnavailable"},
 			},
 			want: &codec{
-				ServiceProtoPath:      "generator/integration_tests/test.proto",
-				ProductPath:           "generator/integration_tests/golden/v1",
-				NamespaceRoot:         "generator/integration_tests",
-				CopyrightYear:         "2022",
-				OmittedServices:       map[string]bool{},
-				GenerateGrpcTransport: true,
+				ServiceProtoPath:        "generator/integration_tests/test.proto",
+				ProductPath:             "generator/integration_tests/golden/v1",
+				NamespaceRoot:           "generator/integration_tests",
+				CopyrightYear:           "2022",
+				OmittedServices:         map[string]bool{},
+				RetryableStatusCodes:    []string{"kUnavailable"},
+				HasRetryableStatusCodes: true,
+				GenerateGrpcTransport:   true,
 			},
 		},
 		{
@@ -71,15 +77,35 @@ func TestNewCodec(t *testing.T) {
 				NamespaceRoot: ".",
 			},
 			svcCfg: &config.CppService{
+				ServiceProtoPath:     "google/cloud/secretmanager/v1/service.proto",
+				ProductPath:          "google/cloud/secretmanager/v1",
+				CopyrightYear:        "2024",
+				RetryableStatusCodes: []string{"kUnavailable"},
+			},
+			want: &codec{
+				ServiceProtoPath:        "google/cloud/secretmanager/v1/service.proto",
+				ProductPath:             "google/cloud/secretmanager/v1",
+				CopyrightYear:           "2024",
+				OmittedServices:         map[string]bool{},
+				RetryableStatusCodes:    []string{"kUnavailable"},
+				HasRetryableStatusCodes: true,
+				GenerateGrpcTransport:   true,
+			},
+		},
+		{
+			name: "omit_retry_traits allows empty retryable status codes",
+			svcCfg: &config.CppService{
 				ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
 				ProductPath:      "google/cloud/secretmanager/v1",
 				CopyrightYear:    "2024",
+				OmitRetryTraits:  true,
 			},
 			want: &codec{
 				ServiceProtoPath:      "google/cloud/secretmanager/v1/service.proto",
 				ProductPath:           "google/cloud/secretmanager/v1",
 				CopyrightYear:         "2024",
 				OmittedServices:       map[string]bool{},
+				OmitRetryTraits:       true,
 				GenerateGrpcTransport: true,
 			},
 		},
@@ -207,7 +233,8 @@ func TestNewCodec_Error(t *testing.T) {
 		{
 			name: "invalid idempotency override value",
 			input: &config.CppService{
-				ProductPath: "google/cloud/test/v1",
+				ProductPath:          "google/cloud/test/v1",
+				RetryableStatusCodes: []string{"kUnavailable"},
 				IdempotencyOverrides: []*config.CppIdempotencyOverride{
 					{RPCName: "Echo.Ping", Idempotency: "MAYBE"},
 				},
@@ -217,12 +244,37 @@ func TestNewCodec_Error(t *testing.T) {
 		{
 			name: "empty idempotency override value",
 			input: &config.CppService{
-				ProductPath: "google/cloud/test/v1",
+				ProductPath:          "google/cloud/test/v1",
+				RetryableStatusCodes: []string{"kUnavailable"},
 				IdempotencyOverrides: []*config.CppIdempotencyOverride{
 					{RPCName: "Echo.Ping", Idempotency: ""},
 				},
 			},
 			wantErr: ErrInvalidIdempotency,
+		},
+		{
+			name: "missing retryable status codes with connection",
+			input: &config.CppService{
+				ProductPath: "google/cloud/test/v1",
+			},
+			wantErr: ErrMissingRetryableStatusCodes,
+		},
+		{
+			name: "invalid endpoint location style",
+			input: &config.CppService{
+				ProductPath:           "google/cloud/test/v1",
+				RetryableStatusCodes:  []string{"kUnavailable"},
+				EndpointLocationStyle: "BOGUS_STYLE",
+			},
+			wantErr: ErrInvalidEndpointLocationStyle,
+		},
+		{
+			name: "hyphenated product path segment",
+			input: &config.CppService{
+				ProductPath:          "google/cloud/area-insights/v1",
+				RetryableStatusCodes: []string{"kUnavailable"},
+			},
+			wantErr: ErrInvalidProductPath,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -240,6 +292,7 @@ func newTestCodec() *codec {
 		ProductPath:             "google/cloud/secretmanager/v1",
 		CopyrightYear:           "2021",
 		OmittedServices:         map[string]bool{},
+		RetryableStatusCodes:    []string{"kUnavailable"},
 		GenerateGrpcTransport:   true,
 		HasRetryableStatusCodes: true,
 	}

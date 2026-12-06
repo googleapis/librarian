@@ -65,6 +65,7 @@ func TestAnnotateService(t *testing.T) {
 				ServiceEndpointEnvVar:  "GOOGLE_CLOUD_CPP_PUBLISHER_ENDPOINT",
 				ServiceAuthorityEnvVar: "GOOGLE_CLOUD_CPP_PUBLISHER_AUTHORITY",
 				ClientHeaderGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_TOPIC_ADMIN_CLIENT_H",
+				RetryableStatusCodes:   []string{"kUnavailable"},
 			},
 		},
 		{
@@ -87,6 +88,25 @@ func TestAnnotateService(t *testing.T) {
 				IsLocationOptionallyDependent: true,
 				HasLocationCompatOrOptional:   true,
 				ClientHeaderGuard:             "GOOGLE_CLOUD_CPP_CUSTOM_TESTS_DEMO_V1_DEMO_CLIENT_H",
+				RetryableStatusCodes:          []string{"kUnavailable"},
+			},
+		},
+		{
+			name:    "omit_retry_traits allows filtered empty per-service codes",
+			service: api.NewTestService("WidgetService").WithPackage("google.cloud.secretmanager.v1"),
+			setupCodec: func(c *codec) {
+				c.OmitRetryTraits = true
+				c.HasRetryableStatusCodes = true
+				c.RetryableStatusCodes = []string{"OtherService.kUnavailable"}
+			},
+			want: &serviceAnnotations{
+				Name:                   "WidgetService",
+				OriginalName:           "WidgetService",
+				FilePrefix:             "widget",
+				Namespaces:             cppNamespaces{Public: "secretmanager_v1", Internal: "secretmanager_v1_internal", Mocks: "secretmanager_v1_mocks", OptionsGroup: "google-cloud-secretmanager-options"},
+				ServiceEndpointEnvVar:  "GOOGLE_CLOUD_CPP_WIDGET_SERVICE_ENDPOINT",
+				ServiceAuthorityEnvVar: "GOOGLE_CLOUD_CPP_WIDGET_SERVICE_AUTHORITY",
+				ClientHeaderGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_WIDGET_CLIENT_H",
 			},
 		},
 		{
@@ -274,6 +294,14 @@ func TestAnnotateService_Error(t *testing.T) {
 			name:    "invalid proto service name",
 			service: api.NewTestService("../Evil").WithPackage("google.cloud.secretmanager.v1"),
 			wantErr: ErrInvalidServiceName,
+		},
+		{
+			name:    "service with only other-service qualified retry codes fails",
+			service: api.NewTestService("WidgetService").WithPackage("google.cloud.secretmanager.v1"),
+			setupCodec: func(c *codec) {
+				c.RetryableStatusCodes = []string{"OtherService.kUnavailable"}
+			},
+			wantErr: ErrMissingRetryableStatusCodes,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

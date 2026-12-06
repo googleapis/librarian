@@ -455,12 +455,12 @@ func TestGenerateRestTransport_EndpointLocationStyles(t *testing.T) {
 			experimental: true,
 			wantHeaderSubs: []string{
 				"MakeWidgetServiceConnectionRest(\n    ExperimentalTag, std::string const& location, Options options = {});",
-				"MakeWidgetServiceConnectionRest(\n    Options options = {});",
+				"MakeWidgetServiceConnectionRest(\n    ExperimentalTag, Options options = {});",
 			},
 			wantCcSubs: []string{
 				"MakeWidgetServiceConnectionRest(\n    ExperimentalTag, std::string const& location, Options options) {",
-				"MakeWidgetServiceConnectionRest(\n    Options options) {",
-				"return MakeWidgetServiceConnectionRest(std::string{}, std::move(options));",
+				"MakeWidgetServiceConnectionRest(\n    ExperimentalTag, Options options) {",
+				"return MakeWidgetServiceConnectionRest(ExperimentalTag{}, std::string{}, std::move(options));",
 			},
 		},
 	} {

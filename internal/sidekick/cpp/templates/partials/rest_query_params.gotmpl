@@ -16,9 +16,9 @@ limitations under the License.
   {{- if .HasRestQueryParams }}
   {{- range .RestQueryParams }}
   {{- if .CheckPresence }}
-  query_params.push_back({{ "{" }}"{{ .Name }}", (request.has_{{ .Name }}() ? {{ if .IsString }}request.{{ .Name }}(){{ if .IsWrapper }}.value(){{ end }}{{ else if .IsBool }}(request.{{ .Name }}(){{ if .IsWrapper }}.value(){{ end }} ? "1" : "0"){{ else }}std::to_string(request.{{ .Name }}(){{ if .IsWrapper }}.value(){{ end }}){{ end }} : "")});
+  query_params.push_back({{ "{" }}"{{ .Name }}", (request.has_{{ .AccessorName }}() ? {{ if .IsString }}request.{{ .AccessorName }}(){{ if .IsWrapper }}.value(){{ end }}{{ else if .IsBool }}(request.{{ .AccessorName }}(){{ if .IsWrapper }}.value(){{ end }} ? "1" : "0"){{ else }}std::to_string(request.{{ .AccessorName }}(){{ if .IsWrapper }}.value(){{ end }}){{ end }} : "")});
   {{- else }}
-  query_params.push_back({{ "{" }}"{{ .Name }}", {{ if .IsString }}request.{{ .Name }}(){{ else if .IsBool }}(request.{{ .Name }}() ? "1" : "0"){{ else }}std::to_string(request.{{ .Name }}()){{ end }}});
+  query_params.push_back({{ "{" }}"{{ .Name }}", {{ if .IsString }}request.{{ .AccessorName }}(){{ else if .IsBool }}(request.{{ .AccessorName }}() ? "1" : "0"){{ else }}std::to_string(request.{{ .AccessorName }}()){{ end }}});
   {{- end }}
   {{- end }}
   query_params = rest_internal::TrimEmptyQueryParameters(std::move(query_params));

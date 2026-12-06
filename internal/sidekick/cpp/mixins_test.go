@@ -189,6 +189,9 @@ func TestDetectIAMOptimisticConcurrency(t *testing.T) {
 	setIAM := api.NewTestMethod("SetIamPolicy").
 		WithInput(setReq).WithOutput(policy).
 		WithRawMethodSignatures("resource,policy")
+	setIAMSpaced := api.NewTestMethod("SetIamPolicy").
+		WithInput(setReq).WithOutput(policy).
+		WithRawMethodSignatures(" resource , policy ")
 	setIAMWrongSig := api.NewTestMethod("SetIamPolicy").
 		WithInput(setReq).WithOutput(policy).
 		WithRawMethodSignatures("resource")
@@ -203,6 +206,13 @@ func TestDetectIAMOptimisticConcurrency(t *testing.T) {
 		{
 			name:    "matching GetIamPolicy and SetIamPolicy signatures detected",
 			methods: []*api.Method{getIAM, setIAM},
+			wantOK:  true,
+			wantGet: "GetIamPolicy",
+			wantSet: "SetIamPolicy",
+		},
+		{
+			name:    "whitespace around comma in resource, policy signature still matches",
+			methods: []*api.Method{getIAM, setIAMSpaced},
 			wantOK:  true,
 			wantGet: "GetIamPolicy",
 			wantSet: "SetIamPolicy",

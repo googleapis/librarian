@@ -175,6 +175,10 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	if !isValidCppIdentifier(effectiveName) {
 		return fmt.Errorf("%w: %q", ErrInvalidServiceName, effectiveName)
 	}
+	svcRetryCodes := retryableStatusCodesForService(c.RetryableStatusCodes, effectiveName)
+	if !c.OmitConnection && !c.OmitRetryTraits && len(svcRetryCodes) == 0 {
+		return fmt.Errorf("%w: service %q", ErrMissingRetryableStatusCodes, effectiveName)
+	}
 	prefix := serviceNameToFilePath(effectiveName)
 	namespaces := buildNamespaces(c.ProductPath, c.NamespaceRoot)
 	protoFile := s.SourceFile()
@@ -354,8 +358,8 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		OmitStreamingUpdater:             c.OmitStreamingUpdater,
 		GenerateGrpcTransport:            c.GenerateGrpcTransport,
 		DisableOpenTelemetryTracing:      c.DisableOpenTelemetryTracing,
-		HasRetryableStatusCodes:          c.HasRetryableStatusCodes,
-		RetryableStatusCodes:             retryableStatusCodesForService(c.RetryableStatusCodes, effectiveName),
+		HasRetryableStatusCodes:          len(svcRetryCodes) > 0,
+		RetryableStatusCodes:             svcRetryCodes,
 		HasLongrunningMethod:             hasLongrunning,
 		HasGRPCLongrunningMethod:         hasGRPCLongrunning,
 		HasRequestID:                     hasRequestID,
