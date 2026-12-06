@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.LoggingDecoratorHeaderGuard }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_LOGGING_DECORATOR_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_LOGGING_DECORATOR_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.LoggingHeaderIncludes }}
 {{- "\n" }}
@@ -43,4 +44,4 @@ class {{ .Codec.LoggingClassName }} : public {{ .Codec.StubClassName }} {
 {{- "\n" }}
 {{- include "templates/partials/ports_undef" . }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.LoggingDecoratorHeaderGuard }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_LOGGING_DECORATOR_H

@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.StubFactoryHeaderGuard }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_STUB_FACTORY_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_STUB_FACTORY_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.StubFactoryHeaderIncludes }}
 {{- "\n" }}
@@ -31,4 +32,4 @@ std::shared_ptr<{{ .Codec.StubClassName }}> CreateDefault{{ .Codec.StubClassName
 {{- "\n" }}
 {{- include "templates/partials/ports_undef" . }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.StubFactoryHeaderGuard }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_STUB_FACTORY_H

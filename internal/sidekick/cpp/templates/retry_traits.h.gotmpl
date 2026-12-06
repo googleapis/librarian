@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.RetryTraitsHeaderGuard }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_RETRY_TRAITS_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_RETRY_TRAITS_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.RetryTraitsIncludes }}
 {{- "\n" }}
@@ -30,4 +31,4 @@ struct {{ .Codec.RetryTraitsName }} {
 {{- "\n" }}
 {{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.RetryTraitsHeaderGuard }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_RETRY_TRAITS_H

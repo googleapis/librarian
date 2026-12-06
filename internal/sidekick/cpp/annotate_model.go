@@ -28,18 +28,16 @@ const (
 )
 
 type modelAnnotations struct {
-	CopyrightYear        string
-	SourcesCopyrightYear string
-	BoilerPlate          []string
-	ProtoFileName        string
+	CopyrightYear string
+	BoilerPlate   []string
+	ProtoFileName string
 }
 
 func (c *codec) annotateModel(model *api.API) error {
 	mAnn := &modelAnnotations{
-		CopyrightYear:        c.CopyrightYear,
-		SourcesCopyrightYear: sourcesCopyrightYear(c.CopyrightYear),
-		BoilerPlate:          cppBoilerPlate(),
-		ProtoFileName:        c.ServiceProtoPath,
+		CopyrightYear: c.CopyrightYear,
+		BoilerPlate:   cppBoilerPlate(),
+		ProtoFileName: c.ServiceProtoPath,
 	}
 	model.SetAnnotations(mAnn)
 	for _, s := range model.Services() {
@@ -66,12 +64,15 @@ func cppBoilerPlate() []string {
 	return lines
 }
 
-// sourcesCopyrightYear clamps the copyright year for generated *_sources.cc
+// SourcesCopyrightYear clamps the copyright year for generated *_sources.cc
 // files to at least 2024, when the conglomerate sources generator was added.
-func sourcesCopyrightYear(year string) string {
-	n, err := strconv.Atoi(year)
+func (m *modelAnnotations) SourcesCopyrightYear() string {
+	if m == nil {
+		return minSourcesCopyrightYear
+	}
+	n, err := strconv.Atoi(m.CopyrightYear)
 	if err != nil || n < minSourcesCopyrightYearInt {
 		return minSourcesCopyrightYear
 	}
-	return year
+	return m.CopyrightYear
 }

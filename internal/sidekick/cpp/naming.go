@@ -139,9 +139,21 @@ type productPathParts struct {
 
 type cppNamespaces struct {
 	Public       string
-	Internal     string
-	Mocks        string
 	OptionsGroup string
+}
+
+func (n cppNamespaces) Internal() string {
+	if n.Public == "" {
+		return ""
+	}
+	return n.Public + "_internal"
+}
+
+func (n cppNamespaces) Mocks() string {
+	if n.Public == "" {
+		return ""
+	}
+	return n.Public + "_mocks"
 }
 
 func camelCaseToSnakeCase(input string, acronyms ...string) string {
@@ -241,8 +253,6 @@ func buildNamespaces(productPath, namespaceRoot string) cppNamespaces {
 	optionsGroup := strings.ReplaceAll(libraryPath, "/", "-") + "-options"
 	return cppNamespaces{
 		Public:       base,
-		Internal:     base + "_internal",
-		Mocks:        base + "_mocks",
 		OptionsGroup: optionsGroup,
 	}
 }

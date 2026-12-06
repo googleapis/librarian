@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.ConnectionImplHeaderGuard }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_CONNECTION_IMPL_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_CONNECTION_IMPL_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.ConnectionImplHeaderIncludes }}
 {{- "\n" }}
@@ -59,4 +60,4 @@ class {{ .Codec.ConnectionClassName }}Impl
 {{- "\n" }}
 {{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.ConnectionImplHeaderGuard }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_CONNECTION_IMPL_H

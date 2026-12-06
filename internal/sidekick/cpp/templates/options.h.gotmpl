@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.OptionsHeaderGuard }}
+#ifndef {{ .Codec.PublicHeaderGuardPrefix }}_OPTIONS_H
+#define {{ .Codec.PublicHeaderGuardPrefix }}_OPTIONS_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.OptionsIncludes }}
 {{- "\n" }}
@@ -84,4 +85,4 @@ using {{ .Codec.Name }}PolicyOptionList =
 {{- "\n" }}
 {{- include "templates/partials/namespace_close" .Codec.Namespaces.Public }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.OptionsHeaderGuard }}
+#endif  // {{ .Codec.PublicHeaderGuardPrefix }}_OPTIONS_H

@@ -13,22 +13,23 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */}}
+  {{- $method := .Method }}
   std::vector<std::string> params;
-  params.reserve({{ .Method.ExplicitRoutingCount }});
-  {{- range .Method.ExplicitRouting }}
+  params.reserve({{ $method.ExplicitRoutingCount }});
+  {{- range $method.ExplicitRouting }}
   {{- $group := . }}
   {{- "\n" }}
   {{- if .AllMatchAll }}
-  {{- range .Variants }}{{ if .IsFirst }}
-  {{ else }} else {{ end }}if (!request{{- range .AccessorChain }}.{{ . }}(){{- end }}.empty()) {
-    params.push_back(absl::StrCat("{{ $group.EncodedKey }}=", internal::UrlEncode(request{{- range .AccessorChain }}.{{ . }}(){{- end }})));
+  {{- range $i, $v := .Variants }}{{ if not $i }}
+  {{ else }} else {{ end }}if (!request{{- range $v.AccessorChain }}.{{ . }}(){{- end }}.empty()) {
+    params.push_back(absl::StrCat("{{ $group.EncodedKey }}=", internal::UrlEncode(request{{- range $v.AccessorChain }}.{{ . }}(){{- end }})));
   }{{- end }}
   {{- else }}
   static auto* {{ .VarName }}_matcher = []{
-    return new google::cloud::internal::RoutingMatcher<{{ .RequestCppType }}>{
+    return new google::cloud::internal::RoutingMatcher<{{ $method.RequestCppType }}>{
       "{{ .EncodedKey }}=", {
       {{- range .Variants }}
-      {[]({{ .RequestCppType }} const& request) -> std::string const& {
+      {[]({{ $method.RequestCppType }} const& request) -> std::string const& {
         return request{{- range .AccessorChain }}.{{ . }}(){{- end }};
       },
       {{- if .IsMatchAll }}

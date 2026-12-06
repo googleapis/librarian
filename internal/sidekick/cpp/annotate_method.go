@@ -22,25 +22,37 @@ import (
 )
 
 type routingVariantAnnotation struct {
-	Key            string
-	RequestCppType string
-	AccessorChain  []string
-	Pattern        string
-	IsFirst        bool
-	IsMatchAll     bool
+	AccessorChain []string
+	Pattern       string
+}
+
+func (v routingVariantAnnotation) IsMatchAll() bool {
+	return v.Pattern == "(.*)"
 }
 
 type routingGroupAnnotation struct {
-	Key            string
-	VarName        string
-	EncodedKey     string
-	RequestCppType string
-	AllMatchAll    bool
-	Variants       []routingVariantAnnotation
+	Key      string
+	VarName  string
+	Variants []routingVariantAnnotation
+}
+
+func (g routingGroupAnnotation) EncodedKey() string {
+	return urlEncode(g.Key)
+}
+
+func (g routingGroupAnnotation) AllMatchAll() bool {
+	if len(g.Variants) == 0 {
+		return false
+	}
+	for _, v := range g.Variants {
+		if !v.IsMatchAll() {
+			return false
+		}
+	}
+	return true
 }
 
 type implicitRoutingParam struct {
-	IsFirst          bool
 	EncodedFieldPath string
 	AccessorChain    []string
 }
@@ -52,7 +64,6 @@ type metadataCallContext struct {
 }
 
 type restPathPieceAnnotation struct {
-	IsFirst        bool
 	IsLiteral      bool
 	IsAPIVersion   bool
 	IsMultiSegment bool
@@ -63,8 +74,11 @@ type restPathPieceAnnotation struct {
 type restPathContext struct {
 	Pieces  []restPathPieceAnnotation
 	Verb    string
-	HasVerb bool
 	IsAsync bool
+}
+
+func (r restPathContext) HasVerb() bool {
+	return r.Verb != ""
 }
 
 type restQueryParamAnnotation struct {
@@ -94,10 +108,13 @@ type methodSignatureParam struct {
 }
 
 type methodSignatureAnnotation struct {
-	Method    *methodAnnotations
-	Params    []methodSignatureParam
-	HasParams bool
-	Comments  methodComments
+	Method   *methodAnnotations
+	Params   []methodSignatureParam
+	Comments methodComments
+}
+
+func (s methodSignatureAnnotation) HasParams() bool {
+	return len(s.Params) > 0
 }
 
 func (s methodSignatureAnnotation) CommentContext() clientMethodCommentContext {
@@ -112,53 +129,108 @@ type methodAnnotations struct {
 	Service                      *serviceAnnotations
 	Name                         string
 	GrpcStubMember               string
-	RequestCppType               string
-	ResponseCppType              string
 	RequestProtoFullName         string
 	ResponseProtoFullName        string
-	PaginationItemProtoFullName  string
 	IsResponseEmpty              bool
-	IsNonStreaming               bool
 	IsStreamingRead              bool
 	IsStreamingWrite             bool
 	IsBidirStreaming             bool
-	IsAlwaysAsync                bool
-	IsPaginated                  bool
 	Pagination                   *paginationInfo
-	IsLongrunning                bool
 	Longrunning                  *longrunningMethodInfo
-	IsPlainUnary                 bool
-	IsAsyncImplMethod            bool
 	Idempotency                  string
-	IsSetIamPolicy               bool
 	IsIAMConcurrencySetMethod    bool
 	RequestIDFieldName           string
-	HasRequestID                 bool
 	ExplicitRouting              []routingGroupAnnotation
-	HasExplicitRouting           bool
-	ExplicitRoutingCount         int
 	ImplicitRouting              []implicitRoutingParam
 	HasImplicitRouting           bool
-	IsRestMethod                 bool
-	IsRestAsyncMethod            bool
+	hasHTTP                      bool
 	RestHTTPVerb                 string
 	RequestResourceField         string
 	RestPathPieces               []restPathPieceAnnotation
 	RestPathVerb                 string
-	HasRestPathVerb              bool
 	RestQueryParams              []restQueryParamAnnotation
-	HasRestQueryParams           bool
 	Deprecated                   bool
 	Signatures                   []methodSignatureAnnotation
 	UsesDeprecatedSignatureField bool
 	ProtobufRequestComments      methodComments
 }
 
+func (m *methodAnnotations) RequestCppType() string {
+	return protoNameToCppName(m.RequestProtoFullName)
+}
+
+func (m *methodAnnotations) ResponseCppType() string {
+	return protoNameToCppName(m.ResponseProtoFullName)
+}
+
+func (m *methodAnnotations) PaginationItemProtoFullName() string {
+	if m.Pagination == nil || m.Pagination.ItemMessage == nil {
+		return ""
+	}
+	return protoFullName(m.Pagination.ItemMessage.ID())
+}
+
+func (m *methodAnnotations) IsNonStreaming() bool {
+	return !m.IsStreamingRead && !m.IsStreamingWrite && !m.IsBidirStreaming
+}
+
+func (m *methodAnnotations) IsAlwaysAsync() bool {
+	return m.IsBidirStreaming || m.IsLongrunning()
+}
+
+func (m *methodAnnotations) IsPaginated() bool {
+	return m.Pagination != nil
+}
+
+func (m *methodAnnotations) IsLongrunning() bool {
+	return m.Longrunning != nil
+}
+
+func (m *methodAnnotations) IsPlainUnary() bool {
+	return m.IsNonStreaming() && !m.IsLongrunning() && !m.IsPaginated()
+}
+
+func (m *methodAnnotations) IsAsyncImplMethod() bool {
+	return !m.IsStreamingRead && !m.IsStreamingWrite
+}
+
+func (m *methodAnnotations) IsSetIamPolicy() bool {
+	return m.RequestProtoFullName == "google.iam.v1.SetIamPolicyRequest" &&
+		m.ResponseProtoFullName == "google.iam.v1.Policy"
+}
+
+func (m *methodAnnotations) HasRequestID() bool {
+	return m.RequestIDFieldName != ""
+}
+
+func (m *methodAnnotations) HasExplicitRouting() bool {
+	return len(m.ExplicitRouting) > 0
+}
+
+func (m *methodAnnotations) ExplicitRoutingCount() int {
+	return len(m.ExplicitRouting)
+}
+
+func (m *methodAnnotations) HasRestPathVerb() bool {
+	return m.RestPathVerb != ""
+}
+
+func (m *methodAnnotations) HasRestQueryParams() bool {
+	return len(m.RestQueryParams) > 0
+}
+
+func (m *methodAnnotations) IsRestMethod() bool {
+	return m.IsNonStreaming() && m.hasHTTP
+}
+
+func (m *methodAnnotations) IsRestAsyncMethod() bool {
+	return m.IsNonStreaming() && !m.IsLongrunning() && m.hasHTTP
+}
+
 func (m *methodAnnotations) RestPathSync() restPathContext {
 	return restPathContext{
 		Pieces:  m.RestPathPieces,
 		Verb:    m.RestPathVerb,
-		HasVerb: m.HasRestPathVerb,
 		IsAsync: false,
 	}
 }
@@ -167,7 +239,6 @@ func (m *methodAnnotations) RestPathAsync() restPathContext {
 	return restPathContext{
 		Pieces:  m.RestPathPieces,
 		Verb:    m.RestPathVerb,
-		HasVerb: m.HasRestPathVerb,
 		IsAsync: true,
 	}
 }
@@ -201,25 +272,17 @@ func (m *methodAnnotations) BidirCommentContext() clientMethodCommentContext {
 }
 
 func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sAnn *serviceAnnotations, iamInfo *iamConcurrencyInfo) error {
-	reqType := ""
 	reqProtoFullName := ""
 	if m.InputType() != nil {
 		reqProtoFullName = protoFullName(m.InputType().ID())
-		reqType = protoNameToCppName(m.InputType().ID())
 	}
-	respType := ""
 	respProtoFullName := ""
 	if m.OutputType() != nil {
 		respProtoFullName = protoFullName(m.OutputType().ID())
-		respType = protoNameToCppName(m.OutputType().ID())
 	}
 	pageInfo, err := determinePagination(m, c.PaginationOverrides)
 	if err != nil {
 		return err
-	}
-	pageItemProto := ""
-	if pageInfo != nil && pageInfo.ItemMessage != nil {
-		pageItemProto = protoFullName(pageInfo.ItemMessage.ID())
 	}
 	lroInfo := analyzeLongrunningMethod(m, model)
 	idem := defaultIdempotency(m)
@@ -227,13 +290,9 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		idem = override
 	}
 	reqIDField := requestIDFieldName(m)
-	streaming := isStreaming(m)
 	streamingRead := isStreamingRead(m)
 	streamingWrite := isStreamingWrite(m)
 	bidir := isBidirStreaming(m)
-	isSetIam := m.InputType() != nil && m.OutputType() != nil &&
-		reqProtoFullName == "google.iam.v1.SetIamPolicyRequest" &&
-		respProtoFullName == "google.iam.v1.Policy"
 
 	stubMember := "grpc_stub_"
 	if mixinStub, ok := mixinStubForMethod(s, m); ok {
@@ -244,7 +303,7 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 	if err != nil {
 		return err
 	}
-	explicitGroups := buildRoutingGroupAnnotations(rawExplicit, reqType)
+	explicitGroups := buildRoutingGroupAnnotations(rawExplicit)
 
 	effectiveHTTP := effectiveHTTPRule(m)
 	httpInfo, err := parseHTTPExtension(effectiveHTTP, m.InputType())
@@ -273,62 +332,44 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		implicitParams = make([]implicitRoutingParam, len(rawImplicit))
 		for i, sub := range rawImplicit {
 			implicitParams[i] = implicitRoutingParam{
-				IsFirst:          i == 0,
 				EncodedFieldPath: sub.EncodedFieldPath,
 				AccessorChain:    sub.AccessorChain,
 			}
 		}
 	}
 
-	hasHTTP := httpInfo != nil && methodProtoRawHTTP(s, m) != nil
 	mAnn := &methodAnnotations{
-		Service:                     sAnn,
-		Name:                        m.Name(),
-		GrpcStubMember:              stubMember,
-		RequestCppType:              reqType,
-		ResponseCppType:             respType,
-		RequestProtoFullName:        reqProtoFullName,
-		ResponseProtoFullName:       respProtoFullName,
-		PaginationItemProtoFullName: pageItemProto,
-		IsResponseEmpty:             isResponseTypeEmpty(m),
-		IsNonStreaming:              !streaming,
-		IsStreamingRead:             streamingRead,
-		IsStreamingWrite:            streamingWrite,
-		IsBidirStreaming:            bidir,
-		IsAlwaysAsync:               bidir || lroInfo != nil,
-		IsPaginated:                 pageInfo != nil,
-		Pagination:                  pageInfo,
-		IsLongrunning:               lroInfo != nil,
-		Longrunning:                 lroInfo,
-		IsPlainUnary:                !streaming && lroInfo == nil && pageInfo == nil,
-		IsAsyncImplMethod:           !streamingRead && !streamingWrite,
-		Idempotency:                 idem,
-		IsSetIamPolicy:              isSetIam,
-		IsIAMConcurrencySetMethod:   iamInfo != nil && iamInfo.SetMethod == m,
-		RequestIDFieldName:          reqIDField,
-		HasRequestID:                reqIDField != "",
-		ExplicitRouting:             explicitGroups,
-		HasExplicitRouting:          len(explicitGroups) > 0,
-		ExplicitRoutingCount:        len(explicitGroups),
-		ImplicitRouting:             implicitParams,
-		HasImplicitRouting:          hasImplicitRouting,
-		IsRestMethod:                !streaming && hasHTTP,
-		IsRestAsyncMethod:           !streaming && lroInfo == nil && hasHTTP,
-		RestHTTPVerb:                restHTTPVerb,
-		RequestResourceField:        requestResourceField,
-		RestPathPieces:              restPathPieces,
-		RestPathVerb:                restPathVerb,
-		HasRestPathVerb:             restPathVerb != "",
-		RestQueryParams:             restQueryParams,
-		HasRestQueryParams:          len(restQueryParams) > 0,
-		Deprecated:                  m.Deprecated(),
+		Service:                   sAnn,
+		Name:                      m.Name(),
+		GrpcStubMember:            stubMember,
+		RequestProtoFullName:      reqProtoFullName,
+		ResponseProtoFullName:     respProtoFullName,
+		IsResponseEmpty:           isResponseTypeEmpty(m),
+		IsStreamingRead:           streamingRead,
+		IsStreamingWrite:          streamingWrite,
+		IsBidirStreaming:          bidir,
+		Pagination:                pageInfo,
+		Longrunning:               lroInfo,
+		Idempotency:               idem,
+		IsIAMConcurrencySetMethod: iamInfo != nil && iamInfo.SetMethod == m,
+		RequestIDFieldName:        reqIDField,
+		ExplicitRouting:           explicitGroups,
+		ImplicitRouting:           implicitParams,
+		HasImplicitRouting:        hasImplicitRouting,
+		hasHTTP:                   httpInfo != nil && methodProtoRawHTTP(s, m) != nil,
+		RestHTTPVerb:              restHTTPVerb,
+		RequestResourceField:      requestResourceField,
+		RestPathPieces:            restPathPieces,
+		RestPathVerb:              restPathVerb,
+		RestQueryParams:           restQueryParams,
+		Deprecated:                m.Deprecated(),
 		ProtobufRequestComments: formatMethodComments(
 			m,
 			nil,
 			c.MethodCommentSubstitutions,
 			c.ParameterCommentSubstitutions,
 			model,
-			sAnn.IsDiscovery,
+			sAnn.IsDiscovery(),
 			c.PaginationOverrides,
 		),
 	}
@@ -396,14 +437,13 @@ func buildMethodSignatures(
 			c.MethodCommentSubstitutions,
 			c.ParameterCommentSubstitutions,
 			model,
-			mAnn.Service.IsDiscovery,
+			mAnn.Service.IsDiscovery(),
 			c.PaginationOverrides,
 		)
 		out = append(out, methodSignatureAnnotation{
-			Method:    mAnn,
-			Params:    params,
-			HasParams: len(params) > 0,
-			Comments:  comments,
+			Method:   mAnn,
+			Params:   params,
+			Comments: comments,
 		})
 	}
 	return out, usesDeprecated
@@ -447,7 +487,6 @@ func buildRestPathPieceAnnotations(pieces []restPathPiece) []restPathPieceAnnota
 	out := make([]restPathPieceAnnotation, len(pieces))
 	for i, p := range pieces {
 		ann := restPathPieceAnnotation{
-			IsFirst:       i == 0,
 			Literal:       p.Literal,
 			AccessorChain: p.AccessorChain,
 		}
@@ -482,36 +521,21 @@ func buildRestQueryParamAnnotations(params []queryParameter) []restQueryParamAnn
 	return out
 }
 
-func buildRoutingGroupAnnotations(groups []routingGroup, reqType string) []routingGroupAnnotation {
+func buildRoutingGroupAnnotations(groups []routingGroup) []routingGroupAnnotation {
 	if len(groups) == 0 {
 		return nil
 	}
 	out := make([]routingGroupAnnotation, len(groups))
 	usedVars := make(map[string]int, len(groups))
 	for i, g := range groups {
-		allMatchAll := true
 		variants := make([]routingVariantAnnotation, len(g.Variants))
 		for j, v := range g.Variants {
-			isMatchAll := v.Pattern == "(.*)"
-			if !isMatchAll {
-				allMatchAll = false
-			}
-			variants[j] = routingVariantAnnotation{
-				Key:            g.Key,
-				RequestCppType: reqType,
-				AccessorChain:  v.AccessorChain,
-				Pattern:        v.Pattern,
-				IsFirst:        j == 0,
-				IsMatchAll:     isMatchAll,
-			}
+			variants[j] = routingVariantAnnotation(v)
 		}
 		out[i] = routingGroupAnnotation{
-			Key:            g.Key,
-			VarName:        sanitizeRoutingVarName(g.Key, usedVars),
-			EncodedKey:     urlEncode(g.Key),
-			RequestCppType: reqType,
-			AllMatchAll:    allMatchAll,
-			Variants:       variants,
+			Key:      g.Key,
+			VarName:  sanitizeRoutingVarName(g.Key, usedVars),
+			Variants: variants,
 		}
 	}
 	return out

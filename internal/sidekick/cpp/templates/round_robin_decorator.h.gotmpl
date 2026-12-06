@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.RoundRobinDecoratorHeaderGuard }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_ROUND_ROBIN_DECORATOR_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_ROUND_ROBIN_DECORATOR_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.RoundRobinHeaderIncludes }}
 {{- "\n" }}
@@ -42,4 +43,4 @@ class {{ .Codec.RoundRobinClassName }} : public {{ .Codec.StubClassName }} {
 {{- "\n" }}
 {{- include "templates/partials/ports_undef" . }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.RoundRobinDecoratorHeaderGuard }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_ROUND_ROBIN_DECORATOR_H

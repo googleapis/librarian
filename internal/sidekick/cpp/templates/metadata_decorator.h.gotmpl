@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.MetadataDecoratorHeaderGuard }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_METADATA_DECORATOR_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_METADATA_DECORATOR_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.MetadataHeaderIncludes }}
 {{- "\n" }}
@@ -47,4 +48,4 @@ class {{ .Codec.MetadataClassName }} : public {{ .Codec.StubClassName }} {
 {{- "\n" }}
 {{- include "templates/partials/ports_undef" . }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.MetadataDecoratorHeaderGuard }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_METADATA_DECORATOR_H

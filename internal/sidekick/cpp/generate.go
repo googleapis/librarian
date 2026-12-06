@@ -81,7 +81,7 @@ func Generate(_ context.Context, model *api.API, outdir string, libCfg *config.C
 }
 
 func (c *codec) serviceFiles(sAnn *serviceAnnotations) []language.GeneratedFile {
-	p := sAnn.FilePrefix
+	p := sAnn.FilePrefix()
 	var files []language.GeneratedFile
 	if !c.OmitClient {
 		files = append(files,
@@ -110,7 +110,7 @@ func (c *codec) serviceFiles(sAnn *serviceAnnotations) []language.GeneratedFile 
 			language.GeneratedFile{TemplatePath: "templates/tracing_connection.h.gotmpl", OutputPath: path.Join("internal", p+"_tracing_connection.h")},
 			language.GeneratedFile{TemplatePath: "templates/tracing_connection.cc.gotmpl", OutputPath: path.Join("internal", p+"_tracing_connection.cc")},
 		)
-		if !c.OmitRetryTraits && len(sAnn.RetryableStatusCodes) > 0 {
+		if !c.OmitRetryTraits && sAnn.HasRetryableStatusCodes() {
 			files = append(files,
 				language.GeneratedFile{TemplatePath: "templates/retry_traits.h.gotmpl", OutputPath: path.Join("internal", p+"_retry_traits.h")},
 			)

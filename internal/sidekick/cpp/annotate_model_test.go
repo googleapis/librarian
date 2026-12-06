@@ -26,21 +26,22 @@ import (
 func TestAnnotateModel(t *testing.T) {
 	wantBulk := expectedBoilerPlate()
 	for _, test := range []struct {
-		name          string
-		copyrightYear string
-		model         *api.API
-		want          *modelAnnotations
+		name            string
+		copyrightYear   string
+		model           *api.API
+		want            *modelAnnotations
+		wantSourcesYear string
 	}{
 		{
 			name:          "clamps pre-2024 sources copyright year",
 			copyrightYear: "2021",
 			model:         api.NewTestAPI(nil, nil, nil),
 			want: &modelAnnotations{
-				CopyrightYear:        "2021",
-				SourcesCopyrightYear: "2024",
-				BoilerPlate:          wantBulk,
-				ProtoFileName:        "google/cloud/secretmanager/v1/service.proto",
+				CopyrightYear: "2021",
+				BoilerPlate:   wantBulk,
+				ProtoFileName: "google/cloud/secretmanager/v1/service.proto",
 			},
+			wantSourcesYear: "2024",
 		},
 		{
 			name:          "preserves post-2024 sources copyright year and traverses elements",
@@ -51,33 +52,33 @@ func TestAnnotateModel(t *testing.T) {
 				[]*api.Service{api.NewTestService("SecretManagerService")},
 			),
 			want: &modelAnnotations{
-				CopyrightYear:        "2026",
-				SourcesCopyrightYear: "2026",
-				BoilerPlate:          wantBulk,
-				ProtoFileName:        "google/cloud/secretmanager/v1/service.proto",
+				CopyrightYear: "2026",
+				BoilerPlate:   wantBulk,
+				ProtoFileName: "google/cloud/secretmanager/v1/service.proto",
 			},
+			wantSourcesYear: "2026",
 		},
 		{
 			name:          "compares sources copyright year numerically past 9999",
 			copyrightYear: "10000",
 			model:         api.NewTestAPI(nil, nil, nil),
 			want: &modelAnnotations{
-				CopyrightYear:        "10000",
-				SourcesCopyrightYear: "10000",
-				BoilerPlate:          wantBulk,
-				ProtoFileName:        "google/cloud/secretmanager/v1/service.proto",
+				CopyrightYear: "10000",
+				BoilerPlate:   wantBulk,
+				ProtoFileName: "google/cloud/secretmanager/v1/service.proto",
 			},
+			wantSourcesYear: "10000",
 		},
 		{
 			name:          "clamps non-numeric copyright year to 2024",
 			copyrightYear: "invalid",
 			model:         api.NewTestAPI(nil, nil, nil),
 			want: &modelAnnotations{
-				CopyrightYear:        "invalid",
-				SourcesCopyrightYear: "2024",
-				BoilerPlate:          wantBulk,
-				ProtoFileName:        "google/cloud/secretmanager/v1/service.proto",
+				CopyrightYear: "invalid",
+				BoilerPlate:   wantBulk,
+				ProtoFileName: "google/cloud/secretmanager/v1/service.proto",
 			},
+			wantSourcesYear: "2024",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -92,6 +93,9 @@ func TestAnnotateModel(t *testing.T) {
 			}
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+			if got.SourcesCopyrightYear() != test.wantSourcesYear {
+				t.Errorf("SourcesCopyrightYear() = %q, want %q", got.SourcesCopyrightYear(), test.wantSourcesYear)
 			}
 		})
 	}

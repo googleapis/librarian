@@ -134,46 +134,48 @@ func TestBuildNamespaces(t *testing.T) {
 		productPath   string
 		namespaceRoot string
 		want          cppNamespaces
+		wantInternal  string
+		wantMocks     string
 	}{
 		{
 			name:        "top-level google/cloud library",
 			productPath: "google/cloud/test",
 			want: cppNamespaces{
 				Public:       "test",
-				Internal:     "test_internal",
-				Mocks:        "test_mocks",
 				OptionsGroup: "google-cloud-test-options",
 			},
+			wantInternal: "test_internal",
+			wantMocks:    "test_mocks",
 		},
 		{
 			name:        "trailing slash ignored",
 			productPath: "google/cloud/test/",
 			want: cppNamespaces{
 				Public:       "test",
-				Internal:     "test_internal",
-				Mocks:        "test_mocks",
 				OptionsGroup: "google-cloud-test-options",
 			},
+			wantInternal: "test_internal",
+			wantMocks:    "test_mocks",
 		},
 		{
 			name:        "versioned google/cloud library",
 			productPath: "google/cloud/test/v1",
 			want: cppNamespaces{
 				Public:       "test_v1",
-				Internal:     "test_v1_internal",
-				Mocks:        "test_v1_mocks",
 				OptionsGroup: "google-cloud-test-options",
 			},
+			wantInternal: "test_v1_internal",
+			wantMocks:    "test_v1_mocks",
 		},
 		{
 			name:        "nested google/cloud library",
 			productPath: "google/cloud/test/foo/v1/",
 			want: cppNamespaces{
 				Public:       "test_foo_v1",
-				Internal:     "test_foo_v1_internal",
-				Mocks:        "test_foo_v1_mocks",
 				OptionsGroup: "google-cloud-test-options",
 			},
+			wantInternal: "test_foo_v1_internal",
+			wantMocks:    "test_foo_v1_mocks",
 		},
 		{
 			name:          "custom namespace root top-level",
@@ -181,10 +183,10 @@ func TestBuildNamespaces(t *testing.T) {
 			namespaceRoot: "blah",
 			want: cppNamespaces{
 				Public:       "golden",
-				Internal:     "golden_internal",
-				Mocks:        "golden_mocks",
 				OptionsGroup: "blah-golden-options",
 			},
+			wantInternal: "golden_internal",
+			wantMocks:    "golden_mocks",
 		},
 		{
 			name:          "custom namespace root versioned",
@@ -192,10 +194,10 @@ func TestBuildNamespaces(t *testing.T) {
 			namespaceRoot: "generator/integration_tests",
 			want: cppNamespaces{
 				Public:       "golden_v1",
-				Internal:     "golden_v1_internal",
-				Mocks:        "golden_v1_mocks",
 				OptionsGroup: "generator-integration_tests-golden-options",
 			},
+			wantInternal: "golden_v1_internal",
+			wantMocks:    "golden_v1_mocks",
 		},
 		{
 			name:          "custom namespace root with trailing slash",
@@ -203,20 +205,20 @@ func TestBuildNamespaces(t *testing.T) {
 			namespaceRoot: "custom/tests/",
 			want: cppNamespaces{
 				Public:       "demo_v2",
-				Internal:     "demo_v2_internal",
-				Mocks:        "demo_v2_mocks",
 				OptionsGroup: "custom-tests-demo-options",
 			},
+			wantInternal: "demo_v2_internal",
+			wantMocks:    "demo_v2_mocks",
 		},
 		{
 			name:        "golden path without namespace root uses last segment fallback",
 			productPath: "generator/integration_tests/golden/v1",
 			want: cppNamespaces{
 				Public:       "v1",
-				Internal:     "v1_internal",
-				Mocks:        "v1_mocks",
 				OptionsGroup: "generator-integration_tests-golden-v1-options",
 			},
+			wantInternal: "v1_internal",
+			wantMocks:    "v1_mocks",
 		},
 		{
 			name:          "non-matching namespace root falls back to google/cloud rule",
@@ -224,30 +226,30 @@ func TestBuildNamespaces(t *testing.T) {
 			namespaceRoot: "other/root",
 			want: cppNamespaces{
 				Public:       "test_v1",
-				Internal:     "test_v1_internal",
-				Mocks:        "test_v1_mocks",
 				OptionsGroup: "google-cloud-test-options",
 			},
+			wantInternal: "test_v1_internal",
+			wantMocks:    "test_v1_mocks",
 		},
 		{
 			name:        "non-cloud custom path",
 			productPath: "foo/bar/service",
 			want: cppNamespaces{
 				Public:       "service",
-				Internal:     "service_internal",
-				Mocks:        "service_mocks",
 				OptionsGroup: "foo-bar-service-options",
 			},
+			wantInternal: "service_internal",
+			wantMocks:    "service_mocks",
 		},
 		{
 			name:        "single-segment custom path avoids leading hyphen in OptionsGroup",
 			productPath: "foo",
 			want: cppNamespaces{
 				Public:       "foo",
-				Internal:     "foo_internal",
-				Mocks:        "foo_mocks",
 				OptionsGroup: "foo-options",
 			},
+			wantInternal: "foo_internal",
+			wantMocks:    "foo_mocks",
 		},
 		{
 			name:        "empty product path",
@@ -259,6 +261,12 @@ func TestBuildNamespaces(t *testing.T) {
 			got := buildNamespaces(test.productPath, test.namespaceRoot)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+			if got.Internal() != test.wantInternal {
+				t.Errorf("Internal() = %q, want %q", got.Internal(), test.wantInternal)
+			}
+			if got.Mocks() != test.wantMocks {
+				t.Errorf("Mocks() = %q, want %q", got.Mocks(), test.wantMocks)
 			}
 		})
 	}

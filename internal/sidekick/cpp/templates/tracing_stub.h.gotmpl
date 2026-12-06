@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.TracingStubHeaderGuard }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_STUB_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_STUB_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.TracingStubHeaderIncludes }}
 {{- "\n" }}
@@ -73,4 +74,4 @@ std::shared_ptr<{{ .Codec.StubClassName }}> Make{{ .Codec.TracingStubClassName }
 {{- "\n" }}
 {{- include "templates/partials/ports_undef" . }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.TracingStubHeaderGuard }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_STUB_H

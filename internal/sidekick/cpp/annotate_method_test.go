@@ -52,31 +52,22 @@ func TestAnnotateMethod(t *testing.T) {
 			want: &methodAnnotations{
 				Name:                  "GetSecret",
 				GrpcStubMember:        "grpc_stub_",
-				RequestCppType:        "google::cloud::secretmanager::v1::GetSecretRequest",
-				ResponseCppType:       "google::cloud::secretmanager::v1::Secret",
 				RequestProtoFullName:  "google.cloud.secretmanager.v1.GetSecretRequest",
 				ResponseProtoFullName: "google.cloud.secretmanager.v1.Secret",
-				IsNonStreaming:        true,
-				IsPlainUnary:          true,
-				IsAsyncImplMethod:     true,
 				Idempotency:           "kIdempotent",
 				RequestIDFieldName:    "request_id",
-				HasRequestID:          true,
 				ImplicitRouting: []implicitRoutingParam{
-					{IsFirst: true, EncodedFieldPath: "name", AccessorChain: []string{"name"}},
+					{EncodedFieldPath: "name", AccessorChain: []string{"name"}},
 				},
 				HasImplicitRouting: true,
-				IsRestMethod:       true,
-				IsRestAsyncMethod:  true,
 				RestHTTPVerb:       "Get",
 				RestPathPieces: []restPathPieceAnnotation{
-					{IsFirst: true, IsAPIVersion: true, Literal: "v1"},
+					{IsAPIVersion: true, Literal: "v1"},
 					{IsMultiSegment: true, AccessorChain: []string{"name"}},
 				},
 				RestQueryParams: []restQueryParamAnnotation{
 					{Name: "request_id", AccessorName: "request_id", IsString: true},
 				},
-				HasRestQueryParams: true,
 			},
 		},
 		{
@@ -96,23 +87,16 @@ func TestAnnotateMethod(t *testing.T) {
 			want: &methodAnnotations{
 				Name:                  "CreateSecret",
 				GrpcStubMember:        "grpc_stub_",
-				RequestCppType:        "google::cloud::secretmanager::v1::CreateSecretRequest",
-				ResponseCppType:       "google::cloud::secretmanager::v1::Secret",
 				RequestProtoFullName:  "google.cloud.secretmanager.v1.CreateSecretRequest",
 				ResponseProtoFullName: "google.cloud.secretmanager.v1.Secret",
-				IsNonStreaming:        true,
-				IsPlainUnary:          true,
-				IsAsyncImplMethod:     true,
 				Idempotency:           "kIdempotent",
 				ImplicitRouting: []implicitRoutingParam{
-					{IsFirst: true, EncodedFieldPath: "parent", AccessorChain: []string{"parent"}},
+					{EncodedFieldPath: "parent", AccessorChain: []string{"parent"}},
 				},
 				HasImplicitRouting: true,
-				IsRestMethod:       true,
-				IsRestAsyncMethod:  true,
 				RestHTTPVerb:       "Post",
 				RestPathPieces: []restPathPieceAnnotation{
-					{IsFirst: true, IsAPIVersion: true, Literal: "v1"},
+					{IsAPIVersion: true, Literal: "v1"},
 					{IsMultiSegment: true, AccessorChain: []string{"parent"}},
 					{IsLiteral: true, Literal: "secrets"},
 				},
@@ -131,15 +115,9 @@ func TestAnnotateMethod(t *testing.T) {
 			want: &methodAnnotations{
 				Name:                  "SetIamPolicy",
 				GrpcStubMember:        "grpc_stub_",
-				RequestCppType:        "google::iam::v1::SetIamPolicyRequest",
-				ResponseCppType:       "google::iam::v1::Policy",
 				RequestProtoFullName:  "google.iam.v1.SetIamPolicyRequest",
 				ResponseProtoFullName: "google.iam.v1.Policy",
-				IsNonStreaming:        true,
-				IsPlainUnary:          true,
-				IsAsyncImplMethod:     true,
 				Idempotency:           "kNonIdempotent",
-				IsSetIamPolicy:        true,
 			},
 		},
 		{
@@ -164,52 +142,32 @@ func TestAnnotateMethod(t *testing.T) {
 			want: &methodAnnotations{
 				Name:                  "Route",
 				GrpcStubMember:        "grpc_stub_",
-				RequestCppType:        "google::cloud::secretmanager::v1::RouteRequest",
-				ResponseCppType:       "google::protobuf::Empty",
 				RequestProtoFullName:  "google.cloud.secretmanager.v1.RouteRequest",
 				ResponseProtoFullName: "google.protobuf.Empty",
 				IsResponseEmpty:       true,
-				IsNonStreaming:        true,
-				IsPlainUnary:          true,
-				IsAsyncImplMethod:     true,
 				Idempotency:           "kNonIdempotent",
 				ExplicitRouting: []routingGroupAnnotation{
 					{
-						Key:            "loc",
-						VarName:        "loc",
-						EncodedKey:     "loc",
-						RequestCppType: "google::cloud::secretmanager::v1::RouteRequest",
-						AllMatchAll:    false,
+						Key:     "loc",
+						VarName: "loc",
 						Variants: []routingVariantAnnotation{
 							{
-								Key:            "loc",
-								RequestCppType: "google::cloud::secretmanager::v1::RouteRequest",
-								AccessorChain:  []string{"table"},
-								Pattern:        "(projects/[^/]+)/tables/[^/]+",
-								IsFirst:        true,
+								AccessorChain: []string{"table"},
+								Pattern:       "(projects/[^/]+)/tables/[^/]+",
 							},
 						},
 					},
 					{
-						Key:            "profile",
-						VarName:        "profile",
-						EncodedKey:     "profile",
-						RequestCppType: "google::cloud::secretmanager::v1::RouteRequest",
-						AllMatchAll:    true,
+						Key:     "profile",
+						VarName: "profile",
 						Variants: []routingVariantAnnotation{
 							{
-								Key:            "profile",
-								RequestCppType: "google::cloud::secretmanager::v1::RouteRequest",
-								AccessorChain:  []string{"profile"},
-								Pattern:        "(.*)",
-								IsFirst:        true,
-								IsMatchAll:     true,
+								AccessorChain: []string{"profile"},
+								Pattern:       "(.*)",
 							},
 						},
 					},
 				},
-				HasExplicitRouting:   true,
-				ExplicitRoutingCount: 2,
 			},
 		},
 		{
@@ -231,23 +189,16 @@ func TestAnnotateMethod(t *testing.T) {
 			want: &methodAnnotations{
 				Name:                  "GetCase",
 				GrpcStubMember:        "grpc_stub_",
-				RequestCppType:        "google::cloud::secretmanager::v1::GetCaseRequest",
-				ResponseCppType:       "google::cloud::secretmanager::v1::Secret",
 				RequestProtoFullName:  "google.cloud.secretmanager.v1.GetCaseRequest",
 				ResponseProtoFullName: "google.cloud.secretmanager.v1.Secret",
-				IsNonStreaming:        true,
-				IsPlainUnary:          true,
-				IsAsyncImplMethod:     true,
 				Idempotency:           "kIdempotent",
 				ImplicitRouting: []implicitRoutingParam{
-					{IsFirst: true, EncodedFieldPath: "case", AccessorChain: []string{"case_"}},
+					{EncodedFieldPath: "case", AccessorChain: []string{"case_"}},
 				},
 				HasImplicitRouting: true,
-				IsRestMethod:       true,
-				IsRestAsyncMethod:  true,
 				RestHTTPVerb:       "Get",
 				RestPathPieces: []restPathPieceAnnotation{
-					{IsFirst: true, IsAPIVersion: true, Literal: "v1"},
+					{IsAPIVersion: true, Literal: "v1"},
 					{AccessorChain: []string{"case_"}},
 				},
 			},
@@ -277,48 +228,31 @@ func TestAnnotateMethod(t *testing.T) {
 			want: &methodAnnotations{
 				Name:                  "Route",
 				GrpcStubMember:        "grpc_stub_",
-				RequestCppType:        "google::cloud::secretmanager::v1::SanitizedRouteRequest",
-				ResponseCppType:       "google::cloud::secretmanager::v1::Secret",
 				RequestProtoFullName:  "google.cloud.secretmanager.v1.SanitizedRouteRequest",
 				ResponseProtoFullName: "google.cloud.secretmanager.v1.Secret",
-				IsNonStreaming:        true,
-				IsPlainUnary:          true,
-				IsAsyncImplMethod:     true,
 				Idempotency:           "kNonIdempotent",
 				ExplicitRouting: []routingGroupAnnotation{
 					{
-						Key:            "x-y",
-						VarName:        "x_y",
-						EncodedKey:     "x-y",
-						RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
+						Key:     "x-y",
+						VarName: "x_y",
 						Variants: []routingVariantAnnotation{
 							{
-								Key:            "x-y",
-								RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
-								AccessorChain:  []string{"extra"},
-								Pattern:        "(locations/[^/]+)",
-								IsFirst:        true,
+								AccessorChain: []string{"extra"},
+								Pattern:       "(locations/[^/]+)",
 							},
 						},
 					},
 					{
-						Key:            "x.y",
-						VarName:        "x_y_2",
-						EncodedKey:     "x.y",
-						RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
+						Key:     "x.y",
+						VarName: "x_y_2",
 						Variants: []routingVariantAnnotation{
 							{
-								Key:            "x.y",
-								RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
-								AccessorChain:  []string{"nested", "namespace_"},
-								Pattern:        "(projects/[^/]+)",
-								IsFirst:        true,
+								AccessorChain: []string{"nested", "namespace_"},
+								Pattern:       "(projects/[^/]+)",
 							},
 						},
 					},
 				},
-				HasExplicitRouting:   true,
-				ExplicitRoutingCount: 2,
 			},
 		},
 	} {
@@ -337,7 +271,7 @@ func TestAnnotateMethod(t *testing.T) {
 			if !ok {
 				t.Fatalf("expected *methodAnnotations, got %T", method.Codec())
 			}
-			if diff := cmp.Diff(test.want, got, cmpopts.IgnoreFields(methodAnnotations{}, "Service")); diff != "" {
+			if diff := cmp.Diff(test.want, got, cmpopts.IgnoreUnexported(methodAnnotations{}), cmpopts.IgnoreFields(methodAnnotations{}, "Service")); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})

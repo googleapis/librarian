@@ -40,13 +40,12 @@ func TestNewCodec(t *testing.T) {
 				RetryableStatusCodes: []string{"kUnavailable"},
 			},
 			want: &codec{
-				ServiceProtoPath:        "google/cloud/secretmanager/v1/service.proto",
-				ProductPath:             "google/cloud/secretmanager/v1",
-				CopyrightYear:           currentYear,
-				OmittedServices:         map[string]bool{},
-				RetryableStatusCodes:    []string{"kUnavailable"},
-				HasRetryableStatusCodes: true,
-				GenerateGrpcTransport:   true,
+				ServiceProtoPath:      "google/cloud/secretmanager/v1/service.proto",
+				ProductPath:           "google/cloud/secretmanager/v1",
+				CopyrightYear:         currentYear,
+				OmittedServices:       map[string]bool{},
+				RetryableStatusCodes:  []string{"kUnavailable"},
+				GenerateGrpcTransport: true,
 			},
 		},
 		{
@@ -61,14 +60,13 @@ func TestNewCodec(t *testing.T) {
 				RetryableStatusCodes: []string{"kUnavailable"},
 			},
 			want: &codec{
-				ServiceProtoPath:        "generator/integration_tests/test.proto",
-				ProductPath:             "generator/integration_tests/golden/v1",
-				NamespaceRoot:           "generator/integration_tests",
-				CopyrightYear:           "2022",
-				OmittedServices:         map[string]bool{},
-				RetryableStatusCodes:    []string{"kUnavailable"},
-				HasRetryableStatusCodes: true,
-				GenerateGrpcTransport:   true,
+				ServiceProtoPath:      "generator/integration_tests/test.proto",
+				ProductPath:           "generator/integration_tests/golden/v1",
+				NamespaceRoot:         "generator/integration_tests",
+				CopyrightYear:         "2022",
+				OmittedServices:       map[string]bool{},
+				RetryableStatusCodes:  []string{"kUnavailable"},
+				GenerateGrpcTransport: true,
 			},
 		},
 		{
@@ -83,13 +81,12 @@ func TestNewCodec(t *testing.T) {
 				RetryableStatusCodes: []string{"kUnavailable"},
 			},
 			want: &codec{
-				ServiceProtoPath:        "google/cloud/secretmanager/v1/service.proto",
-				ProductPath:             "google/cloud/secretmanager/v1",
-				CopyrightYear:           "2024",
-				OmittedServices:         map[string]bool{},
-				RetryableStatusCodes:    []string{"kUnavailable"},
-				HasRetryableStatusCodes: true,
-				GenerateGrpcTransport:   true,
+				ServiceProtoPath:      "google/cloud/secretmanager/v1/service.proto",
+				ProductPath:           "google/cloud/secretmanager/v1",
+				CopyrightYear:         "2024",
+				OmittedServices:       map[string]bool{},
+				RetryableStatusCodes:  []string{"kUnavailable"},
+				GenerateGrpcTransport: true,
 			},
 		},
 		{
@@ -143,7 +140,6 @@ func TestNewCodec(t *testing.T) {
 				GenerateGrpcTransport:       false,
 				GenerateRestTransport:       true,
 				GenerateRoundRobinDecorator: true,
-				HasRetryableStatusCodes:     true,
 			},
 		},
 	} {
@@ -288,12 +284,11 @@ func TestNewCodec_Error(t *testing.T) {
 
 func newTestCodec() *codec {
 	return &codec{
-		ServiceProtoPath:        "google/cloud/secretmanager/v1/service.proto",
-		ProductPath:             "google/cloud/secretmanager/v1",
-		CopyrightYear:           "2021",
-		OmittedServices:         map[string]bool{},
-		RetryableStatusCodes:    []string{"kUnavailable"},
-		GenerateGrpcTransport:   true,
-		HasRetryableStatusCodes: true,
+		ServiceProtoPath:      "google/cloud/secretmanager/v1/service.proto",
+		ProductPath:           "google/cloud/secretmanager/v1",
+		CopyrightYear:         "2021",
+		OmittedServices:       map[string]bool{},
+		RetryableStatusCodes:  []string{"kUnavailable"},
+		GenerateGrpcTransport: true,
 	}
 }

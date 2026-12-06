@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.TracingConnectionHeaderGuard }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_CONNECTION_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_CONNECTION_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.TracingConnectionHeaderIncludes }}
 {{- "\n" }}
@@ -48,4 +49,4 @@ Make{{ .Codec.TracingConnectionClassName }}(
 {{- "\n" }}
 {{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.TracingConnectionHeaderGuard }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_CONNECTION_H

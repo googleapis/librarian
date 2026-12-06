@@ -35,9 +35,11 @@ func TestAnalyzeLongrunningMethod(t *testing.T) {
 	model := api.NewTestAPI([]*api.Message{lroOp, computeOp, respMsg, metaMsg}, nil, []*api.Service{svc})
 
 	for _, test := range []struct {
-		name   string
-		method *api.Method
-		want   *longrunningMethodInfo
+		name               string
+		method             *api.Method
+		want               *longrunningMethodInfo
+		wantDeducedCppType string
+		wantIsHTTP         bool
 	}{
 		{
 			name:   "non-LRO returns nil",
@@ -61,8 +63,8 @@ func TestAnalyzeLongrunningMethod(t *testing.T) {
 				MetadataCppType:          "test::v1::WidgetMetadata",
 				ResponseCppType:          "test::v1::Widget",
 				DeducedResponseProtoName: "test.v1.Widget",
-				DeducedResponseCppType:   "test::v1::Widget",
 			},
+			wantDeducedCppType: "test::v1::Widget",
 		},
 		{
 			name: "gRPC LRO with Empty response uses unqualified metadata type",
@@ -77,8 +79,8 @@ func TestAnalyzeLongrunningMethod(t *testing.T) {
 				MetadataCppType:          "test::v1::WidgetMetadata",
 				ResponseCppType:          "google::protobuf::Empty",
 				DeducedResponseProtoName: "test.v1.WidgetMetadata",
-				DeducedResponseCppType:   "test::v1::WidgetMetadata",
 			},
+			wantDeducedCppType: "test::v1::WidgetMetadata",
 		},
 		{
 			name: "Compute HTTP LRO",
@@ -87,18 +89,24 @@ func TestAnalyzeLongrunningMethod(t *testing.T) {
 				WithService(svc).
 				WithOperationService("ZoneOperations"),
 			want: &longrunningMethodInfo{
-				IsHTTP:                   true,
 				OperationCppType:         "google::cloud::cpp::compute::v1::Operation",
 				ResponseCppType:          "google::cloud::cpp::compute::v1::Operation",
 				DeducedResponseProtoName: "google.cloud.cpp.compute.v1.Operation",
-				DeducedResponseCppType:   "google::cloud::cpp::compute::v1::Operation",
 			},
+			wantDeducedCppType: "google::cloud::cpp::compute::v1::Operation",
+			wantIsHTTP:         true,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := analyzeLongrunningMethod(test.method, model)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+			if got.DeducedResponseCppType() != test.wantDeducedCppType {
+				t.Errorf("DeducedResponseCppType() = %q, want %q", got.DeducedResponseCppType(), test.wantDeducedCppType)
+			}
+			if got.IsHTTP() != test.wantIsHTTP {
+				t.Errorf("IsHTTP() = %v, want %v", got.IsHTTP(), test.wantIsHTTP)
 			}
 		})
 	}

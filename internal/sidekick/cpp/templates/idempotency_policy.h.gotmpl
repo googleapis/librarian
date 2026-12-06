@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.IdempotencyPolicyHeaderGuard }}
+#ifndef {{ .Codec.PublicHeaderGuardPrefix }}_CONNECTION_IDEMPOTENCY_POLICY_H
+#define {{ .Codec.PublicHeaderGuardPrefix }}_CONNECTION_IDEMPOTENCY_POLICY_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.IdempotencyPolicyHeaderIncludes }}
 {{- "\n" }}
@@ -45,4 +46,4 @@ std::unique_ptr<{{ .Codec.IdempotencyClassName }}>
 {{- "\n" }}
 {{- include "templates/partials/namespace_close" .Codec.Namespaces.Public }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.IdempotencyPolicyHeaderGuard }}
+#endif  // {{ .Codec.PublicHeaderGuardPrefix }}_CONNECTION_IDEMPOTENCY_POLICY_H

@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.MockConnectionHeaderGuard }}
+#ifndef {{ .Codec.MockHeaderGuardPrefix }}_CONNECTION_H
+#define {{ .Codec.MockHeaderGuardPrefix }}_CONNECTION_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.MockConnectionHeaderIncludes }}
 {{- "\n" }}
@@ -110,4 +111,4 @@ class {{ .Codec.MockConnectionClassName }} : public {{ .Codec.Namespaces.Public 
 {{- "\n" }}
 {{- include "templates/partials/namespace_close" .Codec.Namespaces.Mocks }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.MockConnectionHeaderGuard }}
+#endif  // {{ .Codec.MockHeaderGuardPrefix }}_CONNECTION_H

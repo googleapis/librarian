@@ -75,7 +75,6 @@ type codec struct {
 	GenerateGrpcTransport         bool
 	GenerateRestTransport         bool
 	GenerateRoundRobinDecorator   bool
-	HasRetryableStatusCodes       bool
 	Experimental                  bool
 	ExperimentalOperationContext  bool
 	PreserveProtoFieldNamesInJSON bool
@@ -197,7 +196,6 @@ func newCodec(libCfg *config.CppLibrary, svcCfg *config.CppService) (*codec, err
 		GenerateGrpcTransport:         generateGrpcTransport,
 		GenerateRestTransport:         svcCfg.GenerateRestTransport,
 		GenerateRoundRobinDecorator:   svcCfg.GenerateRoundRobinDecorator,
-		HasRetryableStatusCodes:       len(svcCfg.RetryableStatusCodes) > 0,
 		Experimental:                  svcCfg.Experimental,
 		ExperimentalOperationContext:  svcCfg.ExperimentalOperationContext,
 		PreserveProtoFieldNamesInJSON: svcCfg.PreserveProtoFieldNamesInJSON,

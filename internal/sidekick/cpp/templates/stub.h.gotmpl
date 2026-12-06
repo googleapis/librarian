@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.StubHeaderGuard }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_STUB_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_STUB_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.StubHeaderIncludes }}
 {{- "\n" }}
@@ -168,4 +169,4 @@ class Default{{ .Codec.StubClassName }} : public {{ .Codec.StubClassName }} {
 {{- "\n" }}
 {{- include "templates/partials/ports_undef" . }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.StubHeaderGuard }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_STUB_H

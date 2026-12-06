@@ -22,7 +22,7 @@ limitations under the License.
     SetMetadata({{ if .ContextIsPtr }}*{{ end }}context, {{ if .OptionsIsPtr }}*{{ end }}options, absl::StrJoin(params, "&"));
   }
   {{- else if .Method.HasImplicitRouting }}
-  SetMetadata({{ if .ContextIsPtr }}*{{ end }}context, {{ if .OptionsIsPtr }}*{{ end }}options, absl::StrCat({{- range .Method.ImplicitRouting }}{{- if not .IsFirst }}, "&",{{- end }}"{{ .EncodedFieldPath }}=", internal::UrlEncode(request{{- range .AccessorChain }}.{{ . }}(){{- end }}){{- end }}));
+  SetMetadata({{ if .ContextIsPtr }}*{{ end }}context, {{ if .OptionsIsPtr }}*{{ end }}options, absl::StrCat({{- range $i, $p := .Method.ImplicitRouting }}{{- if $i }}, "&",{{- end }}"{{ $p.EncodedFieldPath }}=", internal::UrlEncode(request{{- range $p.AccessorChain }}.{{ . }}(){{- end }}){{- end }}));
   {{- else }}
   SetMetadata({{ if .ContextIsPtr }}*{{ end }}context, {{ if .OptionsIsPtr }}*{{ end }}options);
   {{- end }}

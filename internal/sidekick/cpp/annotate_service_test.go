@@ -17,6 +17,7 @@ package cpp
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -26,10 +27,18 @@ import (
 
 func TestAnnotateService(t *testing.T) {
 	for _, test := range []struct {
-		name       string
-		service    *api.Service
-		setupCodec func(*codec)
-		want       *serviceAnnotations
+		name           string
+		service        *api.Service
+		setupCodec     func(*codec)
+		want           *serviceAnnotations
+		wantFilePrefix string
+		wantEndpoint   string
+		wantAuthority  string
+		wantGuard      string
+		wantRetryCodes []string
+		wantLocParam   bool
+		wantOptDep     bool
+		wantCompatOpt  bool
 	}{
 		{
 			name: "strips trailing Service suffix and computes header guards and env vars",
@@ -40,16 +49,17 @@ func TestAnnotateService(t *testing.T) {
 				c.RetryableStatusCodes = []string{"kUnavailable", "SecretManagerService.kInternal", "Other.kAborted"}
 			},
 			want: &serviceAnnotations{
-				Name:                   "SecretManagerService",
-				OriginalName:           "SecretManagerService",
-				FilePrefix:             "secret_manager",
-				Namespaces:             cppNamespaces{Public: "secretmanager_v1", Internal: "secretmanager_v1_internal", Mocks: "secretmanager_v1_mocks", OptionsGroup: "google-cloud-secretmanager-options"},
-				ServiceEndpoint:        "secretmanager.googleapis.com",
-				ServiceEndpointEnvVar:  "GOOGLE_CLOUD_CPP_SECRET_MANAGER_SERVICE_ENDPOINT",
-				ServiceAuthorityEnvVar: "GOOGLE_CLOUD_CPP_SECRET_MANAGER_SERVICE_AUTHORITY",
-				ClientHeaderGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_SECRET_MANAGER_CLIENT_H",
-				RetryableStatusCodes:   []string{"kInternal", "kUnavailable"},
+				Name:            "SecretManagerService",
+				OriginalName:    "SecretManagerService",
+				Namespaces:      cppNamespaces{Public: "secretmanager_v1", OptionsGroup: "google-cloud-secretmanager-options"},
+				ProtoFileName:   "google/cloud/secretmanager/v1/service.proto",
+				ServiceEndpoint: "secretmanager.googleapis.com",
 			},
+			wantFilePrefix: "secret_manager",
+			wantEndpoint:   "GOOGLE_CLOUD_CPP_SECRET_MANAGER_SERVICE_ENDPOINT",
+			wantAuthority:  "GOOGLE_CLOUD_CPP_SECRET_MANAGER_SERVICE_AUTHORITY",
+			wantGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_SECRET_MANAGER_CLIENT_H",
+			wantRetryCodes: []string{"kInternal", "kUnavailable"},
 		},
 		{
 			name:    "applies service_name_mapping while keeping original proto name for env var",
@@ -58,15 +68,16 @@ func TestAnnotateService(t *testing.T) {
 				c.ServiceNameMapping = map[string]string{"Publisher": "TopicAdmin"}
 			},
 			want: &serviceAnnotations{
-				Name:                   "TopicAdmin",
-				OriginalName:           "Publisher",
-				FilePrefix:             "topic_admin",
-				Namespaces:             cppNamespaces{Public: "secretmanager_v1", Internal: "secretmanager_v1_internal", Mocks: "secretmanager_v1_mocks", OptionsGroup: "google-cloud-secretmanager-options"},
-				ServiceEndpointEnvVar:  "GOOGLE_CLOUD_CPP_PUBLISHER_ENDPOINT",
-				ServiceAuthorityEnvVar: "GOOGLE_CLOUD_CPP_PUBLISHER_AUTHORITY",
-				ClientHeaderGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_TOPIC_ADMIN_CLIENT_H",
-				RetryableStatusCodes:   []string{"kUnavailable"},
+				Name:          "TopicAdmin",
+				OriginalName:  "Publisher",
+				Namespaces:    cppNamespaces{Public: "secretmanager_v1", OptionsGroup: "google-cloud-secretmanager-options"},
+				ProtoFileName: "google/cloud/secretmanager/v1/service.proto",
 			},
+			wantFilePrefix: "topic_admin",
+			wantEndpoint:   "GOOGLE_CLOUD_CPP_PUBLISHER_ENDPOINT",
+			wantAuthority:  "GOOGLE_CLOUD_CPP_PUBLISHER_AUTHORITY",
+			wantGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_TOPIC_ADMIN_CLIENT_H",
+			wantRetryCodes: []string{"kUnavailable"},
 		},
 		{
 			name:    "custom env var, location style, and namespace_root",
@@ -78,36 +89,37 @@ func TestAnnotateService(t *testing.T) {
 				c.EndpointLocationStyle = endpointLocationOptionallyDependent
 			},
 			want: &serviceAnnotations{
-				Name:                          "DemoService",
-				OriginalName:                  "DemoService",
-				FilePrefix:                    "demo",
-				Namespaces:                    cppNamespaces{Public: "demo_v1", Internal: "demo_v1_internal", Mocks: "demo_v1_mocks", OptionsGroup: "custom-tests-demo-options"},
-				ServiceEndpointEnvVar:         "CUSTOM_ENDPOINT",
-				ServiceAuthorityEnvVar:        "CUSTOM_AUTHORITY",
-				HasLocationEndpointParam:      true,
-				IsLocationOptionallyDependent: true,
-				HasLocationCompatOrOptional:   true,
-				ClientHeaderGuard:             "GOOGLE_CLOUD_CPP_CUSTOM_TESTS_DEMO_V1_DEMO_CLIENT_H",
-				RetryableStatusCodes:          []string{"kUnavailable"},
+				Name:          "DemoService",
+				OriginalName:  "DemoService",
+				Namespaces:    cppNamespaces{Public: "demo_v1", OptionsGroup: "custom-tests-demo-options"},
+				ProtoFileName: "google/cloud/secretmanager/v1/service.proto",
 			},
+			wantFilePrefix: "demo",
+			wantEndpoint:   "CUSTOM_ENDPOINT",
+			wantAuthority:  "CUSTOM_AUTHORITY",
+			wantGuard:      "GOOGLE_CLOUD_CPP_CUSTOM_TESTS_DEMO_V1_DEMO_CLIENT_H",
+			wantRetryCodes: []string{"kUnavailable"},
+			wantLocParam:   true,
+			wantOptDep:     true,
+			wantCompatOpt:  true,
 		},
 		{
 			name:    "omit_retry_traits allows filtered empty per-service codes",
 			service: api.NewTestService("WidgetService").WithPackage("google.cloud.secretmanager.v1"),
 			setupCodec: func(c *codec) {
 				c.OmitRetryTraits = true
-				c.HasRetryableStatusCodes = true
 				c.RetryableStatusCodes = []string{"OtherService.kUnavailable"}
 			},
 			want: &serviceAnnotations{
-				Name:                   "WidgetService",
-				OriginalName:           "WidgetService",
-				FilePrefix:             "widget",
-				Namespaces:             cppNamespaces{Public: "secretmanager_v1", Internal: "secretmanager_v1_internal", Mocks: "secretmanager_v1_mocks", OptionsGroup: "google-cloud-secretmanager-options"},
-				ServiceEndpointEnvVar:  "GOOGLE_CLOUD_CPP_WIDGET_SERVICE_ENDPOINT",
-				ServiceAuthorityEnvVar: "GOOGLE_CLOUD_CPP_WIDGET_SERVICE_AUTHORITY",
-				ClientHeaderGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_WIDGET_CLIENT_H",
+				Name:          "WidgetService",
+				OriginalName:  "WidgetService",
+				Namespaces:    cppNamespaces{Public: "secretmanager_v1", OptionsGroup: "google-cloud-secretmanager-options"},
+				ProtoFileName: "google/cloud/secretmanager/v1/service.proto",
 			},
+			wantFilePrefix: "widget",
+			wantEndpoint:   "GOOGLE_CLOUD_CPP_WIDGET_SERVICE_ENDPOINT",
+			wantAuthority:  "GOOGLE_CLOUD_CPP_WIDGET_SERVICE_AUTHORITY",
+			wantGuard:      "GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_WIDGET_CLIENT_H",
 		},
 		{
 			name:    "short-circuits omitted service by short name",
@@ -145,28 +157,45 @@ func TestAnnotateService(t *testing.T) {
 				t.Fatalf("expected *serviceAnnotations, got %T", test.service.Codec())
 			}
 			opts := []cmp.Option{
+				cmpopts.IgnoreUnexported(serviceAnnotations{}),
 				cmpopts.IgnoreTypes(serviceIncludes{}),
-				cmpopts.IgnoreFields(serviceAnnotations{},
-					"Model", "License", "SourcesLicense", "ClassComments",
-					"RetryPolicyName", "LimitedTimeRetryPolicyName", "LimitedErrorCountRetryPolicyName",
-					"RetryTraitsName", "IdempotencyClassName", "ConnectionClassName", "ClientClassName",
-					"MockConnectionClassName", "TracingConnectionClassName", "StubClassName",
-					"AuthClassName", "LoggingClassName", "MetadataClassName", "TracingStubClassName",
-					"RoundRobinClassName", "RestConnectionImplClassName", "RestStubClassName",
-					"RestLoggingClassName", "RestMetadataClassName", "MergeOptionsFn",
-					"GrpcServiceName", "GrpcStubFQN", "GenerateGrpcTransport", "HasRetryableStatusCodes",
-					"ConnectionHeaderGuard", "IdempotencyPolicyHeaderGuard", "MockConnectionHeaderGuard",
-					"OptionDefaultsHeaderGuard", "OptionsHeaderGuard", "RetryTraitsHeaderGuard",
-					"TracingConnectionHeaderGuard", "ConnectionImplHeaderGuard", "StubFactoryHeaderGuard",
-					"AuthDecoratorHeaderGuard", "LoggingDecoratorHeaderGuard", "MetadataDecoratorHeaderGuard",
-					"StubHeaderGuard", "TracingStubHeaderGuard", "RoundRobinDecoratorHeaderGuard",
-					"RestConnectionHeaderGuard", "RestConnectionImplHeaderGuard",
-					"RestLoggingDecoratorHeaderGuard", "RestMetadataDecoratorHeaderGuard",
-					"RestStubFactoryHeaderGuard", "RestStubHeaderGuard",
-				),
+				cmpopts.IgnoreFields(serviceAnnotations{}, "Model", "ClassComments", "GrpcServiceName"),
 			}
 			if diff := cmp.Diff(test.want, got, opts...); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+			if got.Omitted {
+				return
+			}
+			if got.FilePrefix() != test.wantFilePrefix {
+				t.Errorf("FilePrefix() = %q, want %q", got.FilePrefix(), test.wantFilePrefix)
+			}
+			if got.ServiceEndpointEnvVar() != test.wantEndpoint {
+				t.Errorf("ServiceEndpointEnvVar() = %q, want %q", got.ServiceEndpointEnvVar(), test.wantEndpoint)
+			}
+			if got.ServiceAuthorityEnvVar() != test.wantAuthority {
+				t.Errorf("ServiceAuthorityEnvVar() = %q, want %q", got.ServiceAuthorityEnvVar(), test.wantAuthority)
+			}
+			if got.PublicHeaderGuardPrefix()+"_CLIENT_H" != test.wantGuard {
+				t.Errorf("PublicHeaderGuardPrefix()+_CLIENT_H = %q, want %q", got.PublicHeaderGuardPrefix()+"_CLIENT_H", test.wantGuard)
+			}
+			if !strings.Contains(got.InternalHeaderGuardPrefix(), "_INTERNAL_") {
+				t.Errorf("InternalHeaderGuardPrefix() = %q, expected _INTERNAL_", got.InternalHeaderGuardPrefix())
+			}
+			if !strings.Contains(got.MockHeaderGuardPrefix(), "_MOCKS_MOCK_") {
+				t.Errorf("MockHeaderGuardPrefix() = %q, expected _MOCKS_MOCK_", got.MockHeaderGuardPrefix())
+			}
+			if diff := cmp.Diff(test.wantRetryCodes, got.RetryableStatusCodes()); diff != "" {
+				t.Errorf("RetryableStatusCodes() mismatch (-want +got):\n%s", diff)
+			}
+			if got.HasLocationEndpointParam() != test.wantLocParam {
+				t.Errorf("HasLocationEndpointParam() = %v, want %v", got.HasLocationEndpointParam(), test.wantLocParam)
+			}
+			if got.IsLocationOptionallyDependent() != test.wantOptDep {
+				t.Errorf("IsLocationOptionallyDependent() = %v, want %v", got.IsLocationOptionallyDependent(), test.wantOptDep)
+			}
+			if got.HasLocationCompatOrOptional() != test.wantCompatOpt {
+				t.Errorf("HasLocationCompatOrOptional() = %v, want %v", got.HasLocationCompatOrOptional(), test.wantCompatOpt)
 			}
 		})
 	}
@@ -206,7 +235,7 @@ func TestAnnotateService_OmittedAndInactiveSkipped(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected *serviceAnnotations, got %T", svc.Codec())
 		}
-		if diff := cmp.Diff(&serviceAnnotations{Omitted: true}, got, cmpopts.IgnoreTypes(serviceIncludes{})); diff != "" {
+		if diff := cmp.Diff(&serviceAnnotations{Omitted: true}, got, cmpopts.IgnoreUnexported(serviceAnnotations{}), cmpopts.IgnoreTypes(serviceIncludes{})); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
 	})
@@ -255,8 +284,8 @@ func TestAnnotateService_OmittedAndInactiveSkipped(t *testing.T) {
 		if diff := cmp.Diff([]string{"GetWidget"}, gotMethods); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
-		if got.HasRequestID {
-			t.Error("HasRequestID = true, want false when request_id appears only on omitted/inactive methods")
+		if got.HasRequestID() {
+			t.Error("HasRequestID() = true, want false when request_id appears only on omitted/inactive methods")
 		}
 		if slices.Contains(got.ClientCcIncludes, includeEntry{Path: "google/cloud/internal/disable_deprecation_warnings.inc"}) {
 			t.Error("ClientCcIncludes unexpectedly contains disable_deprecation_warnings.inc")

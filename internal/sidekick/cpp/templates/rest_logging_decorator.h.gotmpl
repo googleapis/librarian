@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.RestLoggingDecoratorHeaderGuard }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_REST_LOGGING_DECORATOR_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_REST_LOGGING_DECORATOR_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.RestLoggingHeaderIncludes }}
 {{- "\n" }}
@@ -81,4 +82,4 @@ class {{ .Codec.RestLoggingClassName }} : public {{ .Codec.RestStubClassName }} 
 {{- "\n" }}
 {{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.RestLoggingDecoratorHeaderGuard }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_REST_LOGGING_DECORATOR_H

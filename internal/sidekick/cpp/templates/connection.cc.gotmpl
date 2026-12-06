@@ -108,7 +108,7 @@ future<StatusOr<{{ .Codec.ResponseCppType }}>>
 {{- end }}
 {{- range .Codec.BespokeMethods }}
 {{- "\n" }}
-{{ .ReturnType }} {{ .ConnectionClassName }}::{{ .Name }}{{ .CcParams }} {
+{{ .ReturnType }} {{ $.Codec.ConnectionClassName }}::{{ .Name }}{{ .CcParams }} {
   return {{ if .ReturnIsFuture }}google::cloud::make_ready_{{ end }}{{ .ReturnType }}(
       Status(StatusCode::kUnimplemented, "not implemented"));
 }

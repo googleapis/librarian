@@ -46,8 +46,11 @@ type iamConcurrencyAnnotation struct {
 }
 
 type lroOperationField struct {
-	Name        string
-	IsOperation bool
+	Name string
+}
+
+func (f lroOperationField) IsOperation() bool {
+	return f.Name == "operation"
 }
 
 type longrunningServiceAnnotation struct {
@@ -64,106 +67,331 @@ type longrunningServiceAnnotation struct {
 }
 
 type bespokeMethodAnnotation struct {
-	ConnectionClassName string
-	Name                string
-	ReturnType          string
-	HeaderParams        string
-	CcParams            string
-	ClientHeaderParams  string
-	ClientCcParams      string
-	CommentLines        []string
-	HasComment          bool
-	ReturnIsFuture      bool
+	Name               string
+	ReturnType         string
+	ClientHeaderParams string
+	CommentLines       []string
+}
+
+func (b bespokeMethodAnnotation) HeaderParams() string {
+	return strings.ReplaceAll(b.ClientHeaderParams, ", Options opts = {}", "")
+}
+
+func (b bespokeMethodAnnotation) CcParams() string {
+	return strings.ReplaceAll(b.ClientHeaderParams, " request, Options opts = {}", "")
+}
+
+func (b bespokeMethodAnnotation) ClientCcParams() string {
+	return strings.ReplaceAll(b.ClientHeaderParams, " = {}", "")
+}
+
+func (b bespokeMethodAnnotation) HasComment() bool {
+	return len(b.CommentLines) > 0
+}
+
+func (b bespokeMethodAnnotation) ReturnIsFuture() bool {
+	return strings.Contains(b.ReturnType, "future")
 }
 
 type serviceAnnotations struct {
-	Model                            *modelAnnotations
-	Name                             string
-	OriginalName                     string
-	FilePrefix                       string
-	Omitted                          bool
-	Deprecated                       bool
-	IsDiscovery                      bool
-	Namespaces                       cppNamespaces
-	License                          *licenseAnnotations
-	SourcesLicense                   *licenseAnnotations
-	RetryPolicyName                  string
-	LimitedTimeRetryPolicyName       string
-	LimitedErrorCountRetryPolicyName string
-	RetryTraitsName                  string
-	IdempotencyClassName             string
-	ConnectionClassName              string
-	ClientClassName                  string
-	MockConnectionClassName          string
-	TracingConnectionClassName       string
-	StubClassName                    string
-	AuthClassName                    string
-	LoggingClassName                 string
-	MetadataClassName                string
-	TracingStubClassName             string
-	RoundRobinClassName              string
-	RestConnectionImplClassName      string
-	RestStubClassName                string
-	RestLoggingClassName             string
-	RestMetadataClassName            string
-	MergeOptionsFn                   string
-	PreserveProtoFieldNamesInJSON    bool
-	LongrunningService               *longrunningServiceAnnotation
-	ClassComments                    classComments
-	HasClassCommentReferences        bool
-	IAMConcurrency                   *iamConcurrencyAnnotation
-	HasBespokeMethods                bool
-	GrpcServiceName                  string
-	GrpcStubFQN                      string
-	APIVersion                       string
-	HasAPIVersion                    bool
-	HasExperimentalOperationContext  bool
-	ServiceEndpoint                  string
-	ServiceEndpointEnvVar            string
-	ServiceAuthorityEnvVar           string
-	EmulatorEndpointEnvVar           string
-	HasLocationEndpointParam         bool
-	IsLocationDependent              bool
-	IsLocationDependentCompat        bool
-	IsLocationOptionallyDependent    bool
-	HasLocationCompatOrOptional      bool
-	IsExperimental                   bool
-	OmitStreamingUpdater             bool
-	GenerateGrpcTransport            bool
-	DisableOpenTelemetryTracing      bool
-	HasRetryableStatusCodes          bool
-	RetryableStatusCodes             []string
-	HasLongrunningMethod             bool
-	HasGRPCLongrunningMethod         bool
-	HasRequestID                     bool
-	HasStreamingMethod               bool
-	NonLROMixinStubs                 []mixinStubInfo
-	Methods                          []*api.Method
-	AsyncMethods                     []*api.Method
-	BespokeMethods                   []bespokeMethodAnnotation
+	codec              *codec
+	Model              *modelAnnotations
+	Name               string
+	OriginalName       string
+	Omitted            bool
+	Deprecated         bool
+	Namespaces         cppNamespaces
+	ProtoFileName      string
+	LongrunningService *longrunningServiceAnnotation
+	ClassComments      classComments
+	IAMConcurrency     *iamConcurrencyAnnotation
+	GrpcServiceName    string
+	APIVersion         string
+	ServiceEndpoint    string
+	NonLROMixinStubs   []mixinStubInfo
+	Methods            []*api.Method
+	AsyncMethods       []*api.Method
+	BespokeMethods     []bespokeMethodAnnotation
 	serviceIncludes
-	ClientHeaderGuard                string
-	ConnectionHeaderGuard            string
-	IdempotencyPolicyHeaderGuard     string
-	MockConnectionHeaderGuard        string
-	OptionDefaultsHeaderGuard        string
-	OptionsHeaderGuard               string
-	RetryTraitsHeaderGuard           string
-	TracingConnectionHeaderGuard     string
-	ConnectionImplHeaderGuard        string
-	StubFactoryHeaderGuard           string
-	AuthDecoratorHeaderGuard         string
-	LoggingDecoratorHeaderGuard      string
-	MetadataDecoratorHeaderGuard     string
-	StubHeaderGuard                  string
-	TracingStubHeaderGuard           string
-	RoundRobinDecoratorHeaderGuard   string
-	RestConnectionHeaderGuard        string
-	RestConnectionImplHeaderGuard    string
-	RestLoggingDecoratorHeaderGuard  string
-	RestMetadataDecoratorHeaderGuard string
-	RestStubFactoryHeaderGuard       string
-	RestStubHeaderGuard              string
+}
+
+func (s *serviceAnnotations) FilePrefix() string {
+	if s == nil || s.codec == nil {
+		return ""
+	}
+	return serviceNameToFilePath(s.Name, s.codec.Acronyms...)
+}
+
+func (s *serviceAnnotations) headerGuard(relPath string) string {
+	if s == nil || s.codec == nil {
+		return ""
+	}
+	return formatHeaderIncludeGuard(path.Join(s.codec.ProductPath, relPath))
+}
+
+func (s *serviceAnnotations) PublicHeaderGuardPrefix() string {
+	return s.headerGuard(s.FilePrefix())
+}
+
+func (s *serviceAnnotations) InternalHeaderGuardPrefix() string {
+	return s.headerGuard(path.Join("internal", s.FilePrefix()))
+}
+
+func (s *serviceAnnotations) MockHeaderGuardPrefix() string {
+	return s.headerGuard(path.Join("mocks", "mock_"+s.FilePrefix()))
+}
+
+func (s *serviceAnnotations) License() *licenseAnnotations {
+	if s == nil || s.Model == nil {
+		return nil
+	}
+	return &licenseAnnotations{
+		CopyrightYear: s.Model.CopyrightYear,
+		BoilerPlate:   s.Model.BoilerPlate,
+		ProtoFileName: s.ProtoFileName,
+	}
+}
+
+func (s *serviceAnnotations) SourcesLicense() *licenseAnnotations {
+	if s == nil || s.Model == nil {
+		return nil
+	}
+	return &licenseAnnotations{
+		CopyrightYear: s.Model.SourcesCopyrightYear(),
+		BoilerPlate:   s.Model.BoilerPlate,
+		ProtoFileName: s.ProtoFileName,
+	}
+}
+
+func (s *serviceAnnotations) RetryPolicyName() string {
+	return s.Name + "RetryPolicy"
+}
+
+func (s *serviceAnnotations) LimitedTimeRetryPolicyName() string {
+	return s.Name + "LimitedTimeRetryPolicy"
+}
+
+func (s *serviceAnnotations) LimitedErrorCountRetryPolicyName() string {
+	return s.Name + "LimitedErrorCountRetryPolicy"
+}
+
+func (s *serviceAnnotations) RetryTraitsName() string {
+	return s.Name + "RetryTraits"
+}
+
+func (s *serviceAnnotations) IdempotencyClassName() string {
+	return s.Name + "ConnectionIdempotencyPolicy"
+}
+
+func (s *serviceAnnotations) ConnectionClassName() string {
+	return s.Name + "Connection"
+}
+
+func (s *serviceAnnotations) ClientClassName() string {
+	return s.Name + "Client"
+}
+
+func (s *serviceAnnotations) MockConnectionClassName() string {
+	return "Mock" + s.Name + "Connection"
+}
+
+func (s *serviceAnnotations) TracingConnectionClassName() string {
+	return s.Name + "TracingConnection"
+}
+
+func (s *serviceAnnotations) StubClassName() string {
+	return s.Name + "Stub"
+}
+
+func (s *serviceAnnotations) AuthClassName() string {
+	return s.Name + "Auth"
+}
+
+func (s *serviceAnnotations) LoggingClassName() string {
+	return s.Name + "Logging"
+}
+
+func (s *serviceAnnotations) MetadataClassName() string {
+	return s.Name + "Metadata"
+}
+
+func (s *serviceAnnotations) TracingStubClassName() string {
+	return s.Name + "TracingStub"
+}
+
+func (s *serviceAnnotations) RoundRobinClassName() string {
+	return s.Name + "RoundRobin"
+}
+
+func (s *serviceAnnotations) RestConnectionImplClassName() string {
+	return s.Name + "RestConnectionImpl"
+}
+
+func (s *serviceAnnotations) RestStubClassName() string {
+	return s.Name + "RestStub"
+}
+
+func (s *serviceAnnotations) RestLoggingClassName() string {
+	return s.Name + "RestLogging"
+}
+
+func (s *serviceAnnotations) RestMetadataClassName() string {
+	return s.Name + "RestMetadata"
+}
+
+func (s *serviceAnnotations) GrpcStubFQN() string {
+	return protoNameToCppName(s.GrpcServiceName)
+}
+
+func (s *serviceAnnotations) ServiceEndpointEnvVar() string {
+	if s == nil || s.codec == nil {
+		return ""
+	}
+	if s.codec.ServiceEndpointEnvVar != "" {
+		return s.codec.ServiceEndpointEnvVar
+	}
+	return "GOOGLE_CLOUD_CPP_" + strings.ToUpper(camelCaseToSnakeCase(s.OriginalName, s.codec.Acronyms...)) + "_ENDPOINT"
+}
+
+func (s *serviceAnnotations) ServiceAuthorityEnvVar() string {
+	prefix, _ := strings.CutSuffix(s.ServiceEndpointEnvVar(), "_ENDPOINT")
+	return prefix + "_AUTHORITY"
+}
+
+func (s *serviceAnnotations) EmulatorEndpointEnvVar() string {
+	if s == nil || s.codec == nil {
+		return ""
+	}
+	return s.codec.EmulatorEndpointEnvVar
+}
+
+func (s *serviceAnnotations) MergeOptionsFn() string {
+	if s == nil || s.codec == nil || s.codec.MergeOptionsFn == "" {
+		return "internal::MergeOptions"
+	}
+	return s.codec.MergeOptionsFn
+}
+
+func (s *serviceAnnotations) MergeOptionsHeader() string {
+	if s == nil || s.codec == nil {
+		return ""
+	}
+	return s.codec.MergeOptionsHeader
+}
+
+func (s *serviceAnnotations) IsDiscovery() bool {
+	return s != nil && s.codec != nil && s.codec.ProtoFileSource == "discovery_document"
+}
+
+func (s *serviceAnnotations) IsExperimental() bool {
+	return s != nil && s.codec != nil && s.codec.Experimental
+}
+
+func (s *serviceAnnotations) Experimental() bool {
+	return s.IsExperimental()
+}
+
+func (s *serviceAnnotations) HasExperimentalOperationContext() bool {
+	return s != nil && s.codec != nil && s.codec.ExperimentalOperationContext
+}
+
+func (s *serviceAnnotations) ExperimentalOperationContext() bool {
+	return s.HasExperimentalOperationContext()
+}
+
+func (s *serviceAnnotations) OmitRetryTraits() bool {
+	return s != nil && s.codec != nil && s.codec.OmitRetryTraits
+}
+
+func (s *serviceAnnotations) OmitStreamingUpdater() bool {
+	return s != nil && s.codec != nil && s.codec.OmitStreamingUpdater
+}
+
+func (s *serviceAnnotations) GenerateGrpcTransport() bool {
+	return s != nil && s.codec != nil && s.codec.GenerateGrpcTransport
+}
+
+func (s *serviceAnnotations) GenerateRestTransport() bool {
+	return s != nil && s.codec != nil && s.codec.GenerateRestTransport
+}
+
+func (s *serviceAnnotations) GenerateRoundRobinDecorator() bool {
+	return s != nil && s.codec != nil && s.codec.GenerateRoundRobinDecorator
+}
+
+func (s *serviceAnnotations) DisableOpenTelemetryTracing() bool {
+	return s != nil && s.codec != nil && s.codec.DisableOpenTelemetryTracing
+}
+
+func (s *serviceAnnotations) PreserveProtoFieldNamesInJSON() bool {
+	return s != nil && s.codec != nil && s.codec.PreserveProtoFieldNamesInJSON
+}
+
+func (s *serviceAnnotations) RetryableStatusCodes() []string {
+	if s == nil || s.codec == nil {
+		return nil
+	}
+	return retryableStatusCodesForService(s.codec.RetryableStatusCodes, s.Name)
+}
+
+func (s *serviceAnnotations) HasRetryableStatusCodes() bool {
+	return len(s.RetryableStatusCodes()) > 0
+}
+
+func (s *serviceAnnotations) HasClassCommentReferences() bool {
+	return len(s.ClassComments.References) > 0
+}
+
+func (s *serviceAnnotations) HasBespokeMethods() bool {
+	return len(s.BespokeMethods) > 0
+}
+
+func (s *serviceAnnotations) HasAPIVersion() bool {
+	return s.APIVersion != ""
+}
+
+func (s *serviceAnnotations) HasLongrunningMethod() bool {
+	return s.LongrunningService != nil
+}
+
+func (s *serviceAnnotations) HasGRPCLongrunningMethod() bool {
+	return s.LongrunningService != nil && s.LongrunningService.IsGRPC
+}
+
+func (s *serviceAnnotations) HasStreamingMethod() bool {
+	return slices.ContainsFunc(s.Methods, isStreaming)
+}
+
+func (s *serviceAnnotations) HasRequestID() bool {
+	hasReqID := func(m *api.Method) bool { return requestIDFieldName(m) != "" }
+	return slices.ContainsFunc(s.Methods, hasReqID) || slices.ContainsFunc(s.AsyncMethods, hasReqID)
+}
+
+func (s *serviceAnnotations) locationStyle() string {
+	if s == nil || s.codec == nil || s.codec.EndpointLocationStyle == "" {
+		return endpointLocationIndependent
+	}
+	return s.codec.EndpointLocationStyle
+}
+
+func (s *serviceAnnotations) IsLocationDependent() bool {
+	return s.locationStyle() == endpointLocationDependent
+}
+
+func (s *serviceAnnotations) IsLocationDependentCompat() bool {
+	return s.locationStyle() == endpointLocationDependentCompat
+}
+
+func (s *serviceAnnotations) IsLocationOptionallyDependent() bool {
+	return s.locationStyle() == endpointLocationOptionallyDependent
+}
+
+func (s *serviceAnnotations) HasLocationCompatOrOptional() bool {
+	return s.IsLocationDependentCompat() || s.IsLocationOptionallyDependent()
+}
+
+func (s *serviceAnnotations) HasLocationEndpointParam() bool {
+	return s.IsLocationDependent() || s.HasLocationCompatOrOptional()
 }
 
 func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnotations) error {
@@ -175,53 +403,26 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	if !isValidCppIdentifier(effectiveName) {
 		return fmt.Errorf("%w: %q", ErrInvalidServiceName, effectiveName)
 	}
-	svcRetryCodes := retryableStatusCodesForService(c.RetryableStatusCodes, effectiveName)
-	if !c.OmitConnection && !c.OmitRetryTraits && len(svcRetryCodes) == 0 {
+	if !c.OmitConnection && !c.OmitRetryTraits && len(retryableStatusCodesForService(c.RetryableStatusCodes, effectiveName)) == 0 {
 		return fmt.Errorf("%w: service %q", ErrMissingRetryableStatusCodes, effectiveName)
 	}
-	prefix := serviceNameToFilePath(effectiveName, c.Acronyms...)
 	namespaces := buildNamespaces(c.ProductPath, c.NamespaceRoot)
 	protoFile := s.SourceFile()
 	if protoFile == "" {
 		protoFile = mAnn.ProtoFileName
 	}
 
-	endpointEnvVar := c.ServiceEndpointEnvVar
-	if endpointEnvVar == "" {
-		endpointEnvVar = "GOOGLE_CLOUD_CPP_" + strings.ToUpper(camelCaseToSnakeCase(s.Name(), c.Acronyms...)) + "_ENDPOINT"
-	}
-	authorityPrefix, ok := strings.CutSuffix(endpointEnvVar, "_ENDPOINT")
-	if !ok {
-		return fmt.Errorf("%w: %q", ErrInvalidEndpointEnvVar, endpointEnvVar)
-	}
-	authorityEnvVar := authorityPrefix + "_AUTHORITY"
-
-	locationStyle := c.EndpointLocationStyle
-	if locationStyle == "" {
-		locationStyle = endpointLocationIndependent
-	}
-	isLocationDep := locationStyle == endpointLocationDependent
-	isLocationDepCompat := locationStyle == endpointLocationDependentCompat
-	isLocationOptDep := locationStyle == endpointLocationOptionallyDependent
-	hasLocationParam := isLocationDep || isLocationDepCompat || isLocationOptDep
-
 	nativeMethods, mixinMethods := activeServiceMethods(s, c.OmittedRPCs)
 	methods := slices.Concat(nativeMethods, mixinMethods)
 	asyncMethods := activeAsyncMethods(s, c.GenAsyncRPCs)
-	allActiveMethods := uniqueActiveMethods(methods, asyncMethods)
 	hasLongrunning := slices.ContainsFunc(methods, isLongrunningOperation)
-	hasGRPCLongrunning := slices.ContainsFunc(methods, isGRPCLongrunningOperation)
 	hasPaginated := slices.ContainsFunc(methods, func(m *api.Method) bool {
 		return isPaginated(m, c.PaginationOverrides)
-	})
-	hasRequestID := slices.ContainsFunc(allActiveMethods, func(m *api.Method) bool {
-		return requestIDFieldName(m) != ""
 	})
 	hasAsync := len(asyncMethods) > 0 || hasLongrunning
 	hasStreamingRead := slices.ContainsFunc(methods, isStreamingRead)
 	hasStreamingWrite := slices.ContainsFunc(methods, isStreamingWrite)
 	hasBidirStreaming := slices.ContainsFunc(methods, isBidirStreaming)
-	hasStreaming := hasStreamingRead || hasStreamingWrite || hasBidirStreaming
 	hasAsyncStreamingRead := slices.ContainsFunc(asyncMethods, isStreamingRead)
 	hasAsyncStreamingWrite := slices.ContainsFunc(asyncMethods, isStreamingWrite)
 	hasExplicitRouting := slices.ContainsFunc(methods, func(m *api.Method) bool {
@@ -256,12 +457,7 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 			ResponseCppType:   protoNameToCppName(iamInfo.SetMethod.OutputType().ID()),
 		}
 	}
-	hasIAM := iamAnn != nil
 
-	mergeOptionsFn := c.MergeOptionsFn
-	if mergeOptionsFn == "" {
-		mergeOptionsFn = "internal::MergeOptions"
-	}
 	classComment := formatClassComments(
 		s,
 		effectiveName,
@@ -269,21 +465,43 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		c.ClassCommentSubstitutions,
 		model,
 	)
-	bespokeMethods := buildBespokeMethods(effectiveName+"Connection", c.BespokeMethods)
+	bespokeMethods := buildBespokeMethods(c.BespokeMethods)
 
-	includes := buildServiceIncludes(serviceIncludeInput{
+	sAnn := &serviceAnnotations{
+		codec:              c,
+		Model:              mAnn,
+		Name:               effectiveName,
+		OriginalName:       s.Name(),
+		Deprecated:         s.Deprecated(),
+		Namespaces:         namespaces,
+		ProtoFileName:      protoFile,
+		LongrunningService: lroSvcAnn,
+		ClassComments:      classComment,
+		IAMConcurrency:     iamAnn,
+		GrpcServiceName:    protoFullName(s.ID()),
+		APIVersion:         s.APIVersion(),
+		ServiceEndpoint:    s.DefaultHost(),
+		NonLROMixinStubs:   nonLROMixinStubs,
+		Methods:            methods,
+		AsyncMethods:       asyncMethods,
+		BespokeMethods:     bespokeMethods,
+	}
+	if !strings.HasSuffix(sAnn.ServiceEndpointEnvVar(), "_ENDPOINT") {
+		return fmt.Errorf("%w: %q", ErrInvalidEndpointEnvVar, sAnn.ServiceEndpointEnvVar())
+	}
+	sAnn.serviceIncludes = buildServiceIncludes(serviceIncludeInput{
 		codec:                  c,
-		prefix:                 prefix,
+		prefix:                 sAnn.FilePrefix(),
 		protoFile:              protoFile,
 		methods:                methods,
 		mixinMethods:           mixinMethods,
 		asyncMethods:           asyncMethods,
 		lroIncludeHeader:       lroIncludeHeader,
-		hasLocationParam:       hasLocationParam,
-		hasLongrunning:         hasLongrunning,
-		hasGRPCLongrunning:     hasGRPCLongrunning,
+		hasLocationParam:       sAnn.HasLocationEndpointParam(),
+		hasLongrunning:         sAnn.HasLongrunningMethod(),
+		hasGRPCLongrunning:     sAnn.HasGRPCLongrunningMethod(),
 		hasPaginated:           hasPaginated,
-		hasRequestID:           hasRequestID,
+		hasRequestID:           sAnn.HasRequestID(),
 		hasAsync:               hasAsync,
 		hasStreamingRead:       hasStreamingRead,
 		hasStreamingWrite:      hasStreamingWrite,
@@ -291,112 +509,11 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		hasAsyncStreamingRead:  hasAsyncStreamingRead,
 		hasAsyncStreamingWrite: hasAsyncStreamingWrite,
 		hasExplicitRouting:     hasExplicitRouting,
-		hasIAM:                 hasIAM,
+		hasIAM:                 iamAnn != nil,
 	})
-
-	guard := func(relPath string) string {
-		return formatHeaderIncludeGuard(path.Join(c.ProductPath, relPath))
-	}
-
-	sAnn := &serviceAnnotations{
-		Model:        mAnn,
-		Name:         effectiveName,
-		OriginalName: s.Name(),
-		FilePrefix:   prefix,
-		Deprecated:   s.Deprecated(),
-		IsDiscovery:  c.ProtoFileSource == "discovery_document",
-		Namespaces:   namespaces,
-		License: &licenseAnnotations{
-			CopyrightYear: mAnn.CopyrightYear,
-			BoilerPlate:   mAnn.BoilerPlate,
-			ProtoFileName: protoFile,
-		},
-		SourcesLicense: &licenseAnnotations{
-			CopyrightYear: mAnn.SourcesCopyrightYear,
-			BoilerPlate:   mAnn.BoilerPlate,
-			ProtoFileName: protoFile,
-		},
-		RetryPolicyName:                  effectiveName + "RetryPolicy",
-		LimitedTimeRetryPolicyName:       effectiveName + "LimitedTimeRetryPolicy",
-		LimitedErrorCountRetryPolicyName: effectiveName + "LimitedErrorCountRetryPolicy",
-		RetryTraitsName:                  effectiveName + "RetryTraits",
-		IdempotencyClassName:             effectiveName + "ConnectionIdempotencyPolicy",
-		ConnectionClassName:              effectiveName + "Connection",
-		ClientClassName:                  effectiveName + "Client",
-		MockConnectionClassName:          "Mock" + effectiveName + "Connection",
-		TracingConnectionClassName:       effectiveName + "TracingConnection",
-		StubClassName:                    effectiveName + "Stub",
-		AuthClassName:                    effectiveName + "Auth",
-		LoggingClassName:                 effectiveName + "Logging",
-		MetadataClassName:                effectiveName + "Metadata",
-		TracingStubClassName:             effectiveName + "TracingStub",
-		RoundRobinClassName:              effectiveName + "RoundRobin",
-		RestConnectionImplClassName:      effectiveName + "RestConnectionImpl",
-		RestStubClassName:                effectiveName + "RestStub",
-		RestLoggingClassName:             effectiveName + "RestLogging",
-		RestMetadataClassName:            effectiveName + "RestMetadata",
-		MergeOptionsFn:                   mergeOptionsFn,
-		PreserveProtoFieldNamesInJSON:    c.PreserveProtoFieldNamesInJSON,
-		LongrunningService:               lroSvcAnn,
-		ClassComments:                    classComment,
-		HasClassCommentReferences:        len(classComment.References) > 0,
-		IAMConcurrency:                   iamAnn,
-		HasBespokeMethods:                len(bespokeMethods) > 0,
-		GrpcServiceName:                  protoFullName(s.ID()),
-		GrpcStubFQN:                      protoNameToCppName(s.ID()),
-		APIVersion:                       s.APIVersion(),
-		HasAPIVersion:                    s.APIVersion() != "",
-		HasExperimentalOperationContext:  c.ExperimentalOperationContext,
-		ServiceEndpoint:                  s.DefaultHost(),
-		ServiceEndpointEnvVar:            endpointEnvVar,
-		ServiceAuthorityEnvVar:           authorityEnvVar,
-		EmulatorEndpointEnvVar:           c.EmulatorEndpointEnvVar,
-		HasLocationEndpointParam:         hasLocationParam,
-		IsLocationDependent:              isLocationDep,
-		IsLocationDependentCompat:        isLocationDepCompat,
-		IsLocationOptionallyDependent:    isLocationOptDep,
-		HasLocationCompatOrOptional:      isLocationDepCompat || isLocationOptDep,
-		IsExperimental:                   c.Experimental,
-		OmitStreamingUpdater:             c.OmitStreamingUpdater,
-		GenerateGrpcTransport:            c.GenerateGrpcTransport,
-		DisableOpenTelemetryTracing:      c.DisableOpenTelemetryTracing,
-		HasRetryableStatusCodes:          len(svcRetryCodes) > 0,
-		RetryableStatusCodes:             svcRetryCodes,
-		HasLongrunningMethod:             hasLongrunning,
-		HasGRPCLongrunningMethod:         hasGRPCLongrunning,
-		HasRequestID:                     hasRequestID,
-		HasStreamingMethod:               hasStreaming,
-		NonLROMixinStubs:                 nonLROMixinStubs,
-		Methods:                          methods,
-		AsyncMethods:                     asyncMethods,
-		BespokeMethods:                   bespokeMethods,
-		serviceIncludes:                  includes,
-		ClientHeaderGuard:                guard(prefix + "_client.h"),
-		ConnectionHeaderGuard:            guard(prefix + "_connection.h"),
-		IdempotencyPolicyHeaderGuard:     guard(prefix + "_connection_idempotency_policy.h"),
-		MockConnectionHeaderGuard:        guard(path.Join("mocks", "mock_"+prefix+"_connection.h")),
-		OptionDefaultsHeaderGuard:        guard(path.Join("internal", prefix+"_option_defaults.h")),
-		OptionsHeaderGuard:               guard(prefix + "_options.h"),
-		RetryTraitsHeaderGuard:           guard(path.Join("internal", prefix+"_retry_traits.h")),
-		TracingConnectionHeaderGuard:     guard(path.Join("internal", prefix+"_tracing_connection.h")),
-		ConnectionImplHeaderGuard:        guard(path.Join("internal", prefix+"_connection_impl.h")),
-		StubFactoryHeaderGuard:           guard(path.Join("internal", prefix+"_stub_factory.h")),
-		AuthDecoratorHeaderGuard:         guard(path.Join("internal", prefix+"_auth_decorator.h")),
-		LoggingDecoratorHeaderGuard:      guard(path.Join("internal", prefix+"_logging_decorator.h")),
-		MetadataDecoratorHeaderGuard:     guard(path.Join("internal", prefix+"_metadata_decorator.h")),
-		StubHeaderGuard:                  guard(path.Join("internal", prefix+"_stub.h")),
-		TracingStubHeaderGuard:           guard(path.Join("internal", prefix+"_tracing_stub.h")),
-		RoundRobinDecoratorHeaderGuard:   guard(path.Join("internal", prefix+"_round_robin_decorator.h")),
-		RestConnectionHeaderGuard:        guard(prefix + "_rest_connection.h"),
-		RestConnectionImplHeaderGuard:    guard(path.Join("internal", prefix+"_rest_connection_impl.h")),
-		RestLoggingDecoratorHeaderGuard:  guard(path.Join("internal", prefix+"_rest_logging_decorator.h")),
-		RestMetadataDecoratorHeaderGuard: guard(path.Join("internal", prefix+"_rest_metadata_decorator.h")),
-		RestStubFactoryHeaderGuard:       guard(path.Join("internal", prefix+"_rest_stub_factory.h")),
-		RestStubHeaderGuard:              guard(path.Join("internal", prefix+"_rest_stub.h")),
-	}
 	s.SetAnnotations(sAnn)
 	usesDeprecatedSigField := false
-	for _, m := range allActiveMethods {
+	for _, m := range uniqueActiveMethods(methods, asyncMethods) {
 		if err := c.annotateMethod(model, s, m, sAnn, iamInfo); err != nil {
 			return err
 		}
@@ -404,11 +521,12 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 			usesDeprecatedSigField = true
 		}
 	}
+	prefix := sAnn.FilePrefix()
 	sAnn.ClientCcIncludes = buildClientCcIncludes(
 		usesDeprecatedSigField,
 		path.Join(c.ProductPath, prefix+"_client.h"),
 		c.MergeOptionsHeader,
-		hasIAM,
+		iamAnn != nil,
 		path.Join(c.ProductPath, prefix+"_options.h"),
 	)
 	return nil
@@ -421,8 +539,7 @@ func buildLongrunningServiceAnnotation(info *longrunningServiceInfo) *longrunnin
 	var opFields []lroOperationField
 	for _, name := range info.OperationFieldNames {
 		opFields = append(opFields, lroOperationField{
-			Name:        name,
-			IsOperation: name == "operation",
+			Name: name,
 		})
 	}
 	return &longrunningServiceAnnotation{
@@ -442,9 +559,7 @@ func buildLongrunningServiceAnnotation(info *longrunningServiceInfo) *longrunnin
 func buildLROPathContext(pieces []longrunningPathPiece, verb string) restPathContext {
 	out := make([]restPathPieceAnnotation, len(pieces))
 	for i, p := range pieces {
-		ann := restPathPieceAnnotation{
-			IsFirst: i == 0,
-		}
+		var ann restPathPieceAnnotation
 		switch p.Kind {
 		case lroPathLiteral:
 			ann.IsLiteral = true
@@ -463,12 +578,11 @@ func buildLROPathContext(pieces []longrunningPathPiece, verb string) restPathCon
 	return restPathContext{
 		Pieces:  out,
 		Verb:    verb,
-		HasVerb: verb != "",
 		IsAsync: true,
 	}
 }
 
-func buildBespokeMethods(connectionClassName string, raw []*config.CppBespokeMethod) []bespokeMethodAnnotation {
+func buildBespokeMethods(raw []*config.CppBespokeMethod) []bespokeMethodAnnotation {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -482,16 +596,10 @@ func buildBespokeMethods(connectionClassName string, raw []*config.CppBespokeMet
 			commentLines = strings.Split(strings.TrimSuffix(m.Comment, "\n"), "\n")
 		}
 		out = append(out, bespokeMethodAnnotation{
-			ConnectionClassName: connectionClassName,
-			Name:                m.Name,
-			ReturnType:          m.ReturnType,
-			HeaderParams:        strings.ReplaceAll(m.Parameters, ", Options opts = {}", ""),
-			CcParams:            strings.ReplaceAll(m.Parameters, " request, Options opts = {}", ""),
-			ClientHeaderParams:  m.Parameters,
-			ClientCcParams:      strings.ReplaceAll(m.Parameters, " = {}", ""),
-			CommentLines:        commentLines,
-			HasComment:          len(commentLines) > 0,
-			ReturnIsFuture:      strings.Contains(m.ReturnType, "future"),
+			Name:               m.Name,
+			ReturnType:         m.ReturnType,
+			ClientHeaderParams: m.Parameters,
+			CommentLines:       commentLines,
 		})
 	}
 	return out

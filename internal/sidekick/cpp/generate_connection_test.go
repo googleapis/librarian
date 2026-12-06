@@ -308,7 +308,7 @@ func TestGenerate_ConnectionConfigVariants(t *testing.T) {
 }
 
 func TestBuildBespokeMethods(t *testing.T) {
-	got := buildBespokeMethods("FooConnection", []*config.CppBespokeMethod{
+	got := buildBespokeMethods([]*config.CppBespokeMethod{
 		nil,
 		{
 			Name:       "Wait",
@@ -324,30 +324,26 @@ func TestBuildBespokeMethods(t *testing.T) {
 	})
 	want := []bespokeMethodAnnotation{
 		{
-			ConnectionClassName: "FooConnection",
-			Name:                "Wait",
-			ReturnType:          "future<StatusOr<Bar>>",
-			HeaderParams:        "(BarRequest const& request)",
-			CcParams:            "(BarRequest const&)",
-			ClientHeaderParams:  "(BarRequest const& request, Options opts = {})",
-			ClientCcParams:      "(BarRequest const& request, Options opts)",
-			ReturnIsFuture:      true,
+			Name:               "Wait",
+			ReturnType:         "future<StatusOr<Bar>>",
+			ClientHeaderParams: "(BarRequest const& request, Options opts = {})",
 		},
 		{
-			ConnectionClassName: "FooConnection",
-			Name:                "Check",
-			ReturnType:          "StatusOr<Bar>",
-			HeaderParams:        "(BarRequest const& request)",
-			CcParams:            "(BarRequest const&)",
-			ClientHeaderParams:  "(BarRequest const& request, Options opts = {})",
-			ClientCcParams:      "(BarRequest const& request, Options opts)",
-			CommentLines:        []string{"Checks bar status."},
-			HasComment:          true,
-			ReturnIsFuture:      false,
+			Name:               "Check",
+			ReturnType:         "StatusOr<Bar>",
+			ClientHeaderParams: "(BarRequest const& request, Options opts = {})",
+			CommentLines:       []string{"Checks bar status."},
 		},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if got[0].HeaderParams() != "(BarRequest const& request)" || got[0].CcParams() != "(BarRequest const&)" ||
+		got[0].ClientCcParams() != "(BarRequest const& request, Options opts)" || !got[0].ReturnIsFuture() || got[0].HasComment() {
+		t.Errorf("unexpected derived values on got[0]: %+v", got[0])
+	}
+	if got[1].ReturnIsFuture() || !got[1].HasComment() {
+		t.Errorf("unexpected derived values on got[1]: %+v", got[1])
 	}
 }
 

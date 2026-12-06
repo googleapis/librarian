@@ -33,13 +33,22 @@ var (
 
 type longrunningMethodInfo struct {
 	IsGRPC                   bool
-	IsHTTP                   bool
 	MetadataUsedAsResponse   bool
 	OperationCppType         string
 	MetadataCppType          string
 	ResponseCppType          string
 	DeducedResponseProtoName string
-	DeducedResponseCppType   string
+}
+
+func (l *longrunningMethodInfo) IsHTTP() bool {
+	return l != nil && !l.IsGRPC
+}
+
+func (l *longrunningMethodInfo) DeducedResponseCppType() string {
+	if l == nil {
+		return ""
+	}
+	return protoNameToCppName(l.DeducedResponseProtoName)
 }
 
 type longrunningPathPieceKind int
@@ -108,16 +117,13 @@ func analyzeLongrunningMethod(method *api.Method, model *api.API) *longrunningMe
 			deducedName = metaName
 		}
 		info.DeducedResponseProtoName = deducedName
-		info.DeducedResponseCppType = protoNameToCppName(deducedName)
 		return info
 	}
 
 	outMsg := method.OutputType()
 	outFullName := protoFullName(outMsg.ID())
-	info.IsHTTP = true
 	info.ResponseCppType = protoNameToCppName(outFullName)
 	info.DeducedResponseProtoName = outFullName
-	info.DeducedResponseCppType = protoNameToCppName(outFullName)
 	return info
 }
 

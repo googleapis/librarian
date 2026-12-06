@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_open" .Codec.RestConnectionHeaderGuard }}
+#ifndef {{ .Codec.PublicHeaderGuardPrefix }}_REST_CONNECTION_H
+#define {{ .Codec.PublicHeaderGuardPrefix }}_REST_CONNECTION_H
 {{- "\n" }}
 {{- include "templates/partials/includes" .Codec.RestConnectionHeaderIncludes }}
 {{- "\n" }}
@@ -75,4 +76,4 @@ std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassN
 {{- "\n" }}
 {{- include "templates/partials/namespace_close" .Codec.Namespaces.Public }}
 {{- "\n" }}
-{{- include "templates/partials/header_guard_close" .Codec.RestConnectionHeaderGuard }}
+#endif  // {{ .Codec.PublicHeaderGuardPrefix }}_REST_CONNECTION_H
