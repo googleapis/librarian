@@ -144,7 +144,7 @@ type cppNamespaces struct {
 	OptionsGroup string
 }
 
-func camelCaseToSnakeCase(input string) string {
+func camelCaseToSnakeCase(input string, acronyms ...string) string {
 	var out strings.Builder
 	out.Grow(len(input) + 4)
 	for i := range len(input) {
@@ -162,17 +162,28 @@ func camelCaseToSnakeCase(input string) string {
 		}
 		out.WriteByte(lower)
 	}
-	return strings.ReplaceAll(out.String(), "big_query", "bigquery")
+	result := out.String()
+	for _, acronym := range acronyms {
+		if acronym == "" {
+			continue
+		}
+		snakeAcronym := camelCaseToSnakeCase(acronym)
+		lowerAcronym := toLowerASCIIString(acronym)
+		if snakeAcronym != "" && snakeAcronym != lowerAcronym {
+			result = strings.ReplaceAll(result, snakeAcronym, lowerAcronym)
+		}
+	}
+	return result
 }
 
-func serviceNameToFilePath(serviceName string) string {
+func serviceNameToFilePath(serviceName string, acronyms ...string) string {
 	components := strings.Split(serviceName, ".")
 	last := components[len(components)-1]
 	if last != "Service" {
 		components[len(components)-1] = strings.TrimSuffix(last, "Service")
 	}
 	for i, comp := range components {
-		components[i] = camelCaseToSnakeCase(comp)
+		components[i] = camelCaseToSnakeCase(comp, acronyms...)
 	}
 	return strings.Join(components, "/")
 }

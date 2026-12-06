@@ -30,24 +30,20 @@ const (
 type mixinServiceSpec struct {
 	protoPath string
 	stubName  string
-	stubFQN   string
 }
 
 var knownMixinServices = map[string]mixinServiceSpec{
 	mixinLocationsService: {
 		protoPath: "google/cloud/location/locations.proto",
 		stubName:  "locations_stub",
-		stubFQN:   "google::cloud::location::Locations",
 	},
 	mixinIAMPolicyService: {
 		protoPath: "google/iam/v1/iam_policy.proto",
 		stubName:  "iampolicy_stub",
-		stubFQN:   "google::iam::v1::IAMPolicy",
 	},
 	mixinOperationsService: {
 		protoPath: "google/longrunning/operations.proto",
 		stubName:  "operations_stub",
-		stubFQN:   "google::longrunning::Operations",
 	},
 }
 
@@ -62,10 +58,10 @@ type iamConcurrencyInfo struct {
 	SetMethod *api.Method
 }
 
-func mixinStubInfoFromSpec(spec mixinServiceSpec, isLRO bool) mixinStubInfo {
+func mixinStubInfoFromService(fullName string, spec mixinServiceSpec, isLRO bool) mixinStubInfo {
 	return mixinStubInfo{
 		StubName:        spec.stubName,
-		StubFQN:         spec.stubFQN,
+		StubFQN:         protoNameToCppName(fullName),
 		IsLROOperations: isLRO,
 	}
 }
@@ -86,8 +82,9 @@ func mixinStubForMethod(svc *api.Service, method *api.Method) (mixinStubInfo, bo
 	if !isMixinMethod(svc, method) {
 		return mixinStubInfo{}, false
 	}
-	spec := knownMixinServices[protoFullName(method.SourceServiceID())]
-	return mixinStubInfoFromSpec(spec, false), true
+	fullName := protoFullName(method.SourceServiceID())
+	spec := knownMixinServices[fullName]
+	return mixinStubInfoFromService(fullName, spec, false), true
 }
 
 func activeServiceMethods(svc *api.Service, omittedRPCs []string) ([]*api.Method, []*api.Method) {
@@ -130,16 +127,16 @@ func orderedMixinStubs(mixinMethods []*api.Method, hasLongrunningMethod bool) []
 	//   4. operations_stub (last when service has any LRO method)
 	var stubs []mixinStubInfo
 	if present[mixinOperationsService] && !hasLongrunningMethod {
-		stubs = append(stubs, mixinStubInfoFromSpec(knownMixinServices[mixinOperationsService], false))
+		stubs = append(stubs, mixinStubInfoFromService(mixinOperationsService, knownMixinServices[mixinOperationsService], false))
 	}
 	if present[mixinIAMPolicyService] {
-		stubs = append(stubs, mixinStubInfoFromSpec(knownMixinServices[mixinIAMPolicyService], false))
+		stubs = append(stubs, mixinStubInfoFromService(mixinIAMPolicyService, knownMixinServices[mixinIAMPolicyService], false))
 	}
 	if present[mixinLocationsService] {
-		stubs = append(stubs, mixinStubInfoFromSpec(knownMixinServices[mixinLocationsService], false))
+		stubs = append(stubs, mixinStubInfoFromService(mixinLocationsService, knownMixinServices[mixinLocationsService], false))
 	}
 	if hasLongrunningMethod {
-		stubs = append(stubs, mixinStubInfoFromSpec(knownMixinServices[mixinOperationsService], true))
+		stubs = append(stubs, mixinStubInfoFromService(mixinOperationsService, knownMixinServices[mixinOperationsService], true))
 	}
 	return stubs
 }
@@ -155,7 +152,11 @@ func mixinHeaderPaths(mixinMethods []*api.Method, grpc bool) []string {
 		if !ok {
 			continue
 		}
-		hdr := protoFileToHeaderPath(spec.protoPath, grpc)
+		protoPath := m.SourceFile()
+		if protoPath == "" {
+			protoPath = spec.protoPath
+		}
+		hdr := protoFileToHeaderPath(protoPath, grpc)
 		if !seen[hdr] {
 			seen[hdr] = true
 			headers = append(headers, hdr)

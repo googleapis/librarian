@@ -287,23 +287,8 @@ func TestAnnotateMethod(t *testing.T) {
 				Idempotency:           "kNonIdempotent",
 				ExplicitRouting: []routingGroupAnnotation{
 					{
-						Key:            "x.y",
-						VarName:        "x_y",
-						EncodedKey:     "x.y",
-						RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
-						Variants: []routingVariantAnnotation{
-							{
-								Key:            "x.y",
-								RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
-								AccessorChain:  []string{"nested", "namespace_"},
-								Pattern:        "(projects/[^/]+)",
-								IsFirst:        true,
-							},
-						},
-					},
-					{
 						Key:            "x-y",
-						VarName:        "x_y_2",
+						VarName:        "x_y",
 						EncodedKey:     "x-y",
 						RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
 						Variants: []routingVariantAnnotation{
@@ -312,6 +297,21 @@ func TestAnnotateMethod(t *testing.T) {
 								RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
 								AccessorChain:  []string{"extra"},
 								Pattern:        "(locations/[^/]+)",
+								IsFirst:        true,
+							},
+						},
+					},
+					{
+						Key:            "x.y",
+						VarName:        "x_y_2",
+						EncodedKey:     "x.y",
+						RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
+						Variants: []routingVariantAnnotation{
+							{
+								Key:            "x.y",
+								RequestCppType: "google::cloud::secretmanager::v1::SanitizedRouteRequest",
+								AccessorChain:  []string{"nested", "namespace_"},
+								Pattern:        "(projects/[^/]+)",
 								IsFirst:        true,
 							},
 						},

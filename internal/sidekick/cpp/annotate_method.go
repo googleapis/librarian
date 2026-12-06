@@ -213,7 +213,7 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		respProtoFullName = protoFullName(m.OutputType().ID())
 		respType = protoNameToCppName(m.OutputType().ID())
 	}
-	pageInfo, err := determinePagination(m)
+	pageInfo, err := determinePagination(m, c.PaginationOverrides)
 	if err != nil {
 		return err
 	}
@@ -329,6 +329,7 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 			c.ParameterCommentSubstitutions,
 			model,
 			sAnn.IsDiscovery,
+			c.PaginationOverrides,
 		),
 	}
 	mAnn.Signatures, mAnn.UsesDeprecatedSignatureField = buildMethodSignatures(model, s, m, mAnn, c)
@@ -396,6 +397,7 @@ func buildMethodSignatures(
 			c.ParameterCommentSubstitutions,
 			model,
 			mAnn.Service.IsDiscovery,
+			c.PaginationOverrides,
 		)
 		out = append(out, methodSignatureAnnotation{
 			Method:    mAnn,

@@ -206,14 +206,13 @@ func TestGenerateRestTransport_StandardService(t *testing.T) {
 
 func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 	for _, test := range []struct {
-		name               string
-		opService          string
-		wantOpHeader       string
-		wantGetReqType     string
-		wantDeleteReqType  string
-		wantClangFormatOff bool
-		wantPathPieces     []string
-		wantInfoSetters    []string
+		name              string
+		opService         string
+		wantOpHeader      string
+		wantGetReqType    string
+		wantDeleteReqType string
+		wantPathPieces    []string
+		wantInfoSetters   []string
 	}{
 		{
 			name:              "ZoneOperations",
@@ -243,14 +242,13 @@ func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 			wantInfoSetters:   []string{"r.set_project(info.project);", "r.set_operation(info.operation);"},
 		},
 		{
-			name:               "GlobalOrganizationOperations",
-			opService:          "GlobalOrganizationOperations",
-			wantOpHeader:       "google/cloud/compute/global_organization_operations/v1/global_organization_operations.pb.h",
-			wantGetReqType:     "google::cloud::cpp::compute::global_organization_operations::v1::GetOperationRequest",
-			wantDeleteReqType:  "google::cloud::cpp::compute::global_organization_operations::v1::DeleteOperationRequest",
-			wantClangFormatOff: true,
-			wantPathPieces:     []string{`"compute"`, `"locations"`, `"global"`, `"operations"`, `request.operation()`},
-			wantInfoSetters:    []string{"r.set_operation(info.operation);"},
+			name:              "GlobalOrganizationOperations",
+			opService:         "GlobalOrganizationOperations",
+			wantOpHeader:      "google/cloud/compute/global_organization_operations/v1/global_organization_operations.pb.h",
+			wantGetReqType:    "google::cloud::cpp::compute::global_organization_operations::v1::GetOperationRequest",
+			wantDeleteReqType: "google::cloud::cpp::compute::global_organization_operations::v1::DeleteOperationRequest",
+			wantPathPieces:    []string{`"compute"`, `"locations"`, `"global"`, `"operations"`, `request.operation()`},
+			wantInfoSetters:   []string{"r.set_operation(info.operation);"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -332,6 +330,36 @@ func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 				GenerateGrpcTransport: &grpcDisabled,
 				GenerateRestTransport: true,
 				RetryableStatusCodes:  []string{"kUnavailable"},
+				HTTPOperationServices: []*config.CppHTTPOperationService{
+					{
+						Service:                    "GlobalOperations",
+						IncludeHeader:              "google/cloud/compute/global_operations/v1/global_operations.pb.h",
+						GetOperationRequestType:    "google::cloud::cpp::compute::global_operations::v1::GetOperationRequest",
+						CancelOperationRequestType: "google::cloud::cpp::compute::global_operations::v1::DeleteOperationRequest",
+						OperationPathTemplate:      "/compute/v1/projects/{project}/global/operations/{operation}",
+					},
+					{
+						Service:                    "GlobalOrganizationOperations",
+						IncludeHeader:              "google/cloud/compute/global_organization_operations/v1/global_organization_operations.pb.h",
+						GetOperationRequestType:    "google::cloud::cpp::compute::global_organization_operations::v1::GetOperationRequest",
+						CancelOperationRequestType: "google::cloud::cpp::compute::global_organization_operations::v1::DeleteOperationRequest",
+						OperationPathTemplate:      "/compute/v1/locations/global/operations/{operation}",
+					},
+					{
+						Service:                    "RegionOperations",
+						IncludeHeader:              "google/cloud/compute/region_operations/v1/region_operations.pb.h",
+						GetOperationRequestType:    "google::cloud::cpp::compute::region_operations::v1::GetOperationRequest",
+						CancelOperationRequestType: "google::cloud::cpp::compute::region_operations::v1::DeleteOperationRequest",
+						OperationPathTemplate:      "/compute/v1/projects/{project}/regions/{region}/operations/{operation}",
+					},
+					{
+						Service:                    "ZoneOperations",
+						IncludeHeader:              "google/cloud/compute/zone_operations/v1/zone_operations.pb.h",
+						GetOperationRequestType:    "google::cloud::cpp::compute::zone_operations::v1::GetOperationRequest",
+						CancelOperationRequestType: "google::cloud::cpp::compute::zone_operations::v1::DeleteOperationRequest",
+						OperationPathTemplate:      "/compute/v1/projects/{project}/zones/{zone}/operations/{operation}",
+					},
+				},
 			}
 
 			if err := Generate(t.Context(), model, outDir, nil, svcCfg); err != nil {
@@ -355,10 +383,6 @@ func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 				if !strings.Contains(connImplCc, want) {
 					t.Errorf("disks_rest_connection_impl.cc missing %q", want)
 				}
-			}
-			hasClangOff := strings.Contains(connImplCc, "// clang-format off\n      r.set_operation(op);\n      // clang-format on")
-			if hasClangOff != test.wantClangFormatOff {
-				t.Errorf("clang-format off block present = %v, want %v", hasClangOff, test.wantClangFormatOff)
 			}
 
 			stubHBytes, err := os.ReadFile(filepath.Join(outDir, "internal/disks_rest_stub.h"))

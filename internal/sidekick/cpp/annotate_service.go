@@ -58,9 +58,9 @@ type longrunningServiceAnnotation struct {
 	GetOperationRequestType    string
 	CancelOperationRequestType string
 	OperationFields            []lroOperationField
-	ClangFormatOffSetFields    bool
 	GetOperationPath           restPathContext
 	CancelOperationPath        restPathContext
+	DocumentationURL           string
 }
 
 type bespokeMethodAnnotation struct {
@@ -179,7 +179,7 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	if !c.OmitConnection && !c.OmitRetryTraits && len(svcRetryCodes) == 0 {
 		return fmt.Errorf("%w: service %q", ErrMissingRetryableStatusCodes, effectiveName)
 	}
-	prefix := serviceNameToFilePath(effectiveName)
+	prefix := serviceNameToFilePath(effectiveName, c.Acronyms...)
 	namespaces := buildNamespaces(c.ProductPath, c.NamespaceRoot)
 	protoFile := s.SourceFile()
 	if protoFile == "" {
@@ -188,7 +188,7 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 
 	endpointEnvVar := c.ServiceEndpointEnvVar
 	if endpointEnvVar == "" {
-		endpointEnvVar = "GOOGLE_CLOUD_CPP_" + strings.ToUpper(camelCaseToSnakeCase(s.Name())) + "_ENDPOINT"
+		endpointEnvVar = "GOOGLE_CLOUD_CPP_" + strings.ToUpper(camelCaseToSnakeCase(s.Name(), c.Acronyms...)) + "_ENDPOINT"
 	}
 	authorityPrefix, ok := strings.CutSuffix(endpointEnvVar, "_ENDPOINT")
 	if !ok {
@@ -211,7 +211,9 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	allActiveMethods := uniqueActiveMethods(methods, asyncMethods)
 	hasLongrunning := slices.ContainsFunc(methods, isLongrunningOperation)
 	hasGRPCLongrunning := slices.ContainsFunc(methods, isGRPCLongrunningOperation)
-	hasPaginated := slices.ContainsFunc(methods, isPaginated)
+	hasPaginated := slices.ContainsFunc(methods, func(m *api.Method) bool {
+		return isPaginated(m, c.PaginationOverrides)
+	})
 	hasRequestID := slices.ContainsFunc(allActiveMethods, func(m *api.Method) bool {
 		return requestIDFieldName(m) != ""
 	})
@@ -233,7 +235,7 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		}
 	}
 
-	lroSvcInfo, err := analyzeLongrunningService(methods)
+	lroSvcInfo, err := analyzeLongrunningService(methods, model, c.HTTPOperationServices)
 	if err != nil {
 		return err
 	}
@@ -431,9 +433,9 @@ func buildLongrunningServiceAnnotation(info *longrunningServiceInfo) *longrunnin
 		GetOperationRequestType:    info.GetOperationRequestType,
 		CancelOperationRequestType: info.CancelOperationRequestType,
 		OperationFields:            opFields,
-		ClangFormatOffSetFields:    info.ClangFormatOffSetFields,
 		GetOperationPath:           buildLROPathContext(info.GetOperationPathPieces, info.GetOperationVerb),
 		CancelOperationPath:        buildLROPathContext(info.CancelOperationPathPieces, info.CancelOperationVerb),
+		DocumentationURL:           info.DocumentationURL,
 	}
 }
 

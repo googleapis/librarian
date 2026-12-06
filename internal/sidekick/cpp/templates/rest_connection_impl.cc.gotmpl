@@ -113,25 +113,13 @@ StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
         return op.status() == "DONE";
     },
     [request](std::string const& op, {{ .Codec.Service.LongrunningService.GetOperationRequestType }}& r) {
-      {{- if .Codec.Service.LongrunningService.ClangFormatOffSetFields }}
-      // clang-format off
-      r.set_operation(op);
-      // clang-format on
-      {{- else }}
       {{- range .Codec.Service.LongrunningService.OperationFields }}
       r.set_{{ .Name }}({{ if .IsOperation }}op{{ else }}request.{{ .Name }}(){{ end }});
-      {{- end }}
       {{- end }}
     },
     [request](std::string const& op, {{ .Codec.Service.LongrunningService.CancelOperationRequestType }}& r) {
-      {{- if .Codec.Service.LongrunningService.ClangFormatOffSetFields }}
-      // clang-format off
-      r.set_operation(op);
-      // clang-format on
-      {{- else }}
       {{- range .Codec.Service.LongrunningService.OperationFields }}
       r.set_{{ .Name }}({{ if .IsOperation }}op{{ else }}request.{{ .Name }}(){{ end }});
-      {{- end }}
       {{- end }}
     }){{ if .Codec.IsResponseEmpty }}
     .then([](future<StatusOr<google::protobuf::Empty>> f) {

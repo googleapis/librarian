@@ -397,7 +397,7 @@ func TestResolveMethodReturn(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := resolveMethodReturn(test.method, model, test.isDiscovery)
+			got := resolveMethodReturn(test.method, model, test.isDiscovery, nil)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -430,8 +430,10 @@ func TestFormatMethodComments(t *testing.T) {
 
 	methodSubs := []*config.CppCommentSubstitution{
 		{Target: "Gets a widget..", Replacement: "Gets a widget."},
+		{Target: "---", Replacement: "-"},
+		{Target: "\\\n", Replacement: "\n"},
 	}
-	got := formatMethodComments(method, []*api.Field{reqField}, methodSubs, nil, model, false)
+	got := formatMethodComments(method, []*api.Field{reqField}, methodSubs, nil, model, false, nil)
 	want := methodComments{
 		Deprecated: true,
 		Lines: []string{
@@ -455,5 +457,15 @@ func TestFormatMethodComments(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+
+	rawGot := formatMethodComments(method, []*api.Field{reqField}, nil, nil, model, false, nil)
+	wantRawLines := []string{
+		" Gets a widget.. ---\\",
+		" With [Metadata][test.v1.Metadata].",
+		"",
+	}
+	if diff := cmp.Diff(wantRawLines, rawGot.Lines); diff != "" {
+		t.Errorf("raw Lines mismatch (-want +got):\n%s", diff)
 	}
 }

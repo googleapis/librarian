@@ -88,7 +88,8 @@ func parseExplicitRouting(method *api.Method) ([]routingGroup, error) {
 	if len(insertOrder) == 0 {
 		return nil, nil
 	}
-	orderedKeys := libstdcxxUnorderedKeyOrder(insertOrder)
+	orderedKeys := slices.Clone(insertOrder)
+	slices.Sort(orderedKeys)
 	out := make([]routingGroup, 0, len(orderedKeys))
 	for _, key := range orderedKeys {
 		out = append(out, routingGroup{
@@ -97,119 +98,6 @@ func parseExplicitRouting(method *api.Method) ([]routingGroup, error) {
 		})
 	}
 	return out, nil
-}
-
-// libstdcxxPrimeBuckets holds the prime bucket counts used by GCC libstdc++'s
-// _Prime_rehash_policy starting from its initial allocation of 13 buckets.
-var libstdcxxPrimeBuckets = []int{13, 29, 59, 127, 257, 541, 1109, 2357, 5087}
-
-type libstdcxxNode struct {
-	key  string
-	hash uint64
-	next *libstdcxxNode
-}
-
-// libstdcxxUnorderedKeyOrder returns the iteration order of unique string keys
-// inserted into a 64-bit GCC libstdc++ std::unordered_map<std::string, T> in
-// the given insertion order. google-cloud-cpp stores ExplicitRoutingInfo in a
-// std::unordered_map and iterates it directly when emitting metadata decorator
-// matchers, so reproducing its deterministic MurmurHash2 bucket chaining yields
-// byte-for-byte identical output.
-func libstdcxxUnorderedKeyOrder(insertOrder []string) []string {
-	if len(insertOrder) <= 1 {
-		return slices.Clone(insertOrder)
-	}
-	var beforeBegin libstdcxxNode
-	buckets := make([]*libstdcxxNode, libstdcxxPrimeBuckets[0])
-
-	insertBucketBegin := func(bkts []*libstdcxxNode, bkt uint64, node *libstdcxxNode) {
-		if prev := bkts[bkt]; prev != nil {
-			node.next = prev.next
-			prev.next = node
-			return
-		}
-		node.next = beforeBegin.next
-		beforeBegin.next = node
-		if node.next != nil {
-			bkts[node.next.hash%uint64(len(bkts))] = node
-		}
-		bkts[bkt] = &beforeBegin
-	}
-
-	rehash := func(newCount int) {
-		newBuckets := make([]*libstdcxxNode, newCount)
-		p := beforeBegin.next
-		beforeBegin.next = nil
-		for p != nil {
-			next := p.next
-			insertBucketBegin(newBuckets, p.hash%uint64(newCount), p)
-			p = next
-		}
-		buckets = newBuckets
-	}
-
-	for count, key := range insertOrder {
-		if count+1 > len(buckets) {
-			rehash(nextLibstdcxxBucketCount(len(buckets), count+1))
-		}
-		h := murmurHash2Libstdcxx64(key)
-		insertBucketBegin(buckets, h%uint64(len(buckets)), &libstdcxxNode{
-			key:  key,
-			hash: h,
-		})
-	}
-
-	out := make([]string, 0, len(insertOrder))
-	for p := beforeBegin.next; p != nil; p = p.next {
-		out = append(out, p.key)
-	}
-	return out
-}
-
-func nextLibstdcxxBucketCount(current, needed int) int {
-	minBuckets := max(needed, current*2+1)
-	for _, prime := range libstdcxxPrimeBuckets {
-		if prime >= minBuckets {
-			return prime
-		}
-	}
-	return minBuckets
-}
-
-// murmurHash2Libstdcxx64 computes the 64-bit MurmurHashUnaligned2 digest used
-// by GCC libstdc++'s std::hash<std::string> with seed 0xc70f6907.
-func murmurHash2Libstdcxx64(s string) uint64 {
-	const (
-		seed uint64 = 0xc70f6907
-		mul  uint64 = 0xc6a4a7935bd1e995
-	)
-	shiftMix := func(v uint64) uint64 { return v ^ (v >> 47) }
-	n := len(s)
-	hash := seed ^ (uint64(n) * mul)
-	i := 0
-	for ; i+8 <= n; i += 8 {
-		k := uint64(s[i]) |
-			uint64(s[i+1])<<8 |
-			uint64(s[i+2])<<16 |
-			uint64(s[i+3])<<24 |
-			uint64(s[i+4])<<32 |
-			uint64(s[i+5])<<40 |
-			uint64(s[i+6])<<48 |
-			uint64(s[i+7])<<56
-		k = shiftMix(k*mul) * mul
-		hash ^= k
-		hash *= mul
-	}
-	if rem := n - i; rem > 0 {
-		var data uint64
-		for j := range rem {
-			data |= uint64(s[i+j]) << (8 * j)
-		}
-		hash ^= data
-		hash *= mul
-	}
-	hash = shiftMix(hash) * mul
-	return shiftMix(hash)
 }
 
 func methodProtoRawHTTP(svc *api.Service, method *api.Method) *api.RawHTTPRule {

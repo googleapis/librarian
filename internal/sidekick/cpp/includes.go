@@ -455,7 +455,7 @@ func withGrpcStubIncludes(
 		System: []string{"memory"},
 	}
 
-	stubFactoryProtoHeaders := mixinHeaderPathsLIFO(in.mixinMethods, true)
+	stubFactoryProtoHeaders := mixinHeaderPaths(in.mixinMethods, true)
 	stubFactoryProtoHeaders = append(stubFactoryProtoHeaders, p.protoGrpc)
 	stubFactoryCcLocal := sortedCcIncludes(p.stubFactory, []string{
 		p.auth,
@@ -884,31 +884,6 @@ func messageHasMapField(msg *api.Message) bool {
 	return msg != nil && slices.ContainsFunc(msg.Fields(), func(f *api.Field) bool {
 		return f.Map()
 	})
-}
-
-// mixinHeaderPathsLIFO returns unique mixin protobuf headers in reverse
-// first-appearance order, matching libstdc++ std::unordered_set iteration in
-// google-cloud-cpp's FormatMixinPbHeaderPaths for raw (unformatted) stub
-// factory files.
-func mixinHeaderPathsLIFO(mixinMethods []*api.Method, grpc bool) []string {
-	seen := make(map[string]bool)
-	var headers []string
-	for _, m := range mixinMethods {
-		if m == nil {
-			continue
-		}
-		spec, ok := knownMixinServices[protoFullName(m.SourceServiceID())]
-		if !ok {
-			continue
-		}
-		hdr := protoFileToHeaderPath(spec.protoPath, grpc)
-		if !seen[hdr] {
-			seen[hdr] = true
-			headers = append(headers, hdr)
-		}
-	}
-	slices.Reverse(headers)
-	return headers
 }
 
 // sortedHeaderIncludes sorts each include group independently (removing empty

@@ -16,7 +16,6 @@ package cpp
 
 import (
 	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -54,7 +53,7 @@ func TestParseExplicitRouting(t *testing.T) {
 			want:   nil,
 		},
 		{
-			name: "regex wildcard and colon conversions preserve proto key order",
+			name: "regex wildcard and colon conversions sort keys alphabetically",
 			method: api.NewTestMethod("Method0").WithInput(reqMsg).WithRawRoutingParameters(
 				&api.RawRoutingParameter{
 					Field:        "foo",
@@ -67,15 +66,15 @@ func TestParseExplicitRouting(t *testing.T) {
 			),
 			want: []routingGroup{
 				{
-					Key: "routing_key",
-					Variants: []routingVariant{
-						{AccessorChain: []string{"foo"}, Pattern: "projects/[^/]+/(instances/[^/]+)/.*"},
-					},
-				},
-				{
 					Key: "handles_colon",
 					Variants: []routingVariant{
 						{AccessorChain: []string{"foo"}, Pattern: "projects/[^:]+:(instances/[^:]+):.*"},
+					},
+				},
+				{
+					Key: "routing_key",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"foo"}, Pattern: "projects/[^/]+/(instances/[^/]+)/.*"},
 					},
 				},
 			},
@@ -145,13 +144,6 @@ func TestParseExplicitRouting(t *testing.T) {
 			),
 			want: []routingGroup{
 				{
-					Key: "table_name",
-					Variants: []routingVariant{
-						{AccessorChain: []string{"authorized_view_name"}, Pattern: "(projects/[^/]+/instances/[^/]+/tables/[^/]+)/.*"},
-						{AccessorChain: []string{"table_name"}, Pattern: "(projects/[^/]+/instances/[^/]+/tables/[^/]+)"},
-					},
-				},
-				{
 					Key: "app_profile_id",
 					Variants: []routingVariant{
 						{AccessorChain: []string{"app_profile_id"}, Pattern: "(.*)"},
@@ -163,25 +155,32 @@ func TestParseExplicitRouting(t *testing.T) {
 						{AccessorChain: []string{"materialized_view_name"}, Pattern: "(projects/[^/]+/instances/[^/]+)/.*"},
 					},
 				},
+				{
+					Key: "table_name",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"authorized_view_name"}, Pattern: "(projects/[^/]+/instances/[^/]+/tables/[^/]+)/.*"},
+						{AccessorChain: []string{"table_name"}, Pattern: "(projects/[^/]+/instances/[^/]+/tables/[^/]+)"},
+					},
+				},
 			},
 		},
 		{
-			name: "two-key bucket collision preserves libstdc++ bucket head insertion",
+			name: "two-key routing groups are sorted alphabetically",
 			method: api.NewTestMethod("PingAndWarm").WithInput(reqMsg).WithRawRoutingParameters(
 				&api.RawRoutingParameter{Field: "name", PathTemplate: "{name=projects/*/instances/*}"},
 				&api.RawRoutingParameter{Field: "app_profile_id"},
 			),
 			want: []routingGroup{
 				{
-					Key: "name",
-					Variants: []routingVariant{
-						{AccessorChain: []string{"name"}, Pattern: "(projects/[^/]+/instances/[^/]+)"},
-					},
-				},
-				{
 					Key: "app_profile_id",
 					Variants: []routingVariant{
 						{AccessorChain: []string{"app_profile_id"}, Pattern: "(.*)"},
+					},
+				},
+				{
+					Key: "name",
+					Variants: []routingVariant{
+						{AccessorChain: []string{"name"}, Pattern: "(projects/[^/]+/instances/[^/]+)"},
 					},
 				},
 			},
@@ -350,22 +349,5 @@ func TestResolveImplicitRouting(t *testing.T) {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
-	}
-}
-
-func TestLibstdcxxUnorderedKeyOrderRehash(t *testing.T) {
-	// Insert 15 keys in reverse order (k14..k0), forcing a 13 -> 29 bucket rehash
-	// matching GCC libstdc++ std::unordered_map<std::string, T>.
-	insertOrder := make([]string, 0, 15)
-	for i := 14; i >= 0; i-- {
-		insertOrder = append(insertOrder, fmt.Sprintf("k%d", i))
-	}
-	got := libstdcxxUnorderedKeyOrder(insertOrder)
-	want := []string{
-		"k10", "k0", "k13", "k14", "k12", "k2", "k11", "k9",
-		"k5", "k8", "k1", "k6", "k4", "k7", "k3",
-	}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

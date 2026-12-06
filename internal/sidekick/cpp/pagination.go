@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
@@ -31,25 +32,12 @@ type paginationInfo struct {
 	RangeOutputCppType string
 }
 
-type bigQueryPaginationTarget struct {
-	fieldName   string
-	messageName string
-}
-
-var bigQueryPaginationTargets = []bigQueryPaginationTarget{
-	{fieldName: "jobs", messageName: "google.cloud.bigquery.v2.ListFormatJob"},
-	{fieldName: "datasets", messageName: "google.cloud.bigquery.v2.ListFormatDataset"},
-	{fieldName: "models", messageName: "google.cloud.bigquery.v2.Model"},
-	{fieldName: "rows", messageName: "google.protobuf.Struct"},
-	{fieldName: "tables", messageName: "google.cloud.bigquery.v2.ListFormatTable"},
-}
-
-func isPaginated(method *api.Method) bool {
-	info, err := determinePagination(method)
+func isPaginated(method *api.Method, overrides []*config.CppPaginationOverride) bool {
+	info, err := determinePagination(method, overrides)
 	return err == nil && info != nil
 }
 
-func determinePagination(method *api.Method) (*paginationInfo, error) {
+func determinePagination(method *api.Method, overrides []*config.CppPaginationOverride) (*paginationInfo, error) {
 	if method == nil || method.InputType() == nil || method.OutputType() == nil || isStreaming(method) {
 		return nil, nil
 	}
@@ -60,7 +48,7 @@ func determinePagination(method *api.Method) (*paginationInfo, error) {
 	if info := determineAlternatePagination(method); info != nil {
 		return info, nil
 	}
-	return determineBigQueryPagination(method), nil
+	return determineConfiguredPagination(method, overrides), nil
 }
 
 func determineAIP4233Pagination(method *api.Method) (*paginationInfo, error) {
@@ -125,7 +113,10 @@ func determineAlternatePagination(method *api.Method) *paginationInfo {
 	return nil
 }
 
-func determineBigQueryPagination(method *api.Method) *paginationInfo {
+func determineConfiguredPagination(method *api.Method, overrides []*config.CppPaginationOverride) *paginationInfo {
+	if len(overrides) == 0 {
+		return nil
+	}
 	req := method.InputType()
 	resp := method.OutputType()
 	hasMaxResults := hasFieldOfType(req, "max_results", api.TypezUint32) ||
@@ -135,11 +126,14 @@ func determineBigQueryPagination(method *api.Method) *paginationInfo {
 		!hasFieldOfType(resp, "next_page_token", api.TypezString) {
 		return nil
 	}
-	for _, target := range bigQueryPaginationTargets {
-		if !hasFieldOfMessage(resp, target.fieldName, target.messageName) {
+	for _, target := range overrides {
+		if target == nil || target.FieldName == "" || target.MessageType == "" {
 			continue
 		}
-		items := findFieldByName(resp, target.fieldName)
+		if !hasFieldOfMessage(resp, target.FieldName, protoFullName(target.MessageType)) {
+			continue
+		}
+		items := findFieldByName(resp, target.FieldName)
 		if items == nil || !items.Repeated() {
 			return nil
 		}

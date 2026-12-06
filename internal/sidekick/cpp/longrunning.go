@@ -17,12 +17,19 @@ package cpp
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
-var errUnknownOperationService = errors.New("unknown google.cloud.operation_service")
+const defaultLRODocumentationURL = "https://google.aip.dev/151"
+
+var (
+	errUnknownOperationService = errors.New("unknown google.cloud.operation_service")
+	errMixedLongrunningTypes   = errors.New("service mixes incompatible longrunning operation types")
+)
 
 type longrunningMethodInfo struct {
 	IsGRPC                   bool
@@ -58,11 +65,11 @@ type longrunningServiceInfo struct {
 	GetOperationRequestType    string
 	CancelOperationRequestType string
 	OperationFieldNames        []string
-	ClangFormatOffSetFields    bool
 	GetOperationPathPieces     []longrunningPathPiece
 	GetOperationVerb           string
 	CancelOperationPathPieces  []longrunningPathPiece
 	CancelOperationVerb        string
+	DocumentationURL           string
 }
 
 func isGRPCLongrunningOperation(method *api.Method) bool {
@@ -114,127 +121,256 @@ func analyzeLongrunningMethod(method *api.Method, model *api.API) *longrunningMe
 	return info
 }
 
-func analyzeLongrunningService(methods []*api.Method) (*longrunningServiceInfo, error) {
+func analyzeLongrunningService(
+	methods []*api.Method,
+	model *api.API,
+	httpOpServices map[string]*config.CppHTTPOperationService,
+) (*longrunningServiceInfo, error) {
+	var grpcLRO *api.Method
+	var httpLRO *api.Method
 	for _, method := range methods {
 		if isGRPCLongrunningOperation(method) {
-			pieces := []longrunningPathPiece{
-				{Kind: lroPathAPIVersion, Value: "v1"},
-				{Kind: lroPathMultiSegmentRequestField, Value: "name"},
+			if httpLRO != nil {
+				return nil, errMixedLongrunningTypes
 			}
-			return &longrunningServiceInfo{
-				IsGRPC:                     true,
-				IncludeHeader:              "google/longrunning/operations.pb.h",
-				ResponseCppType:            "google::longrunning::Operation",
-				GetOperationRequestType:    "google::longrunning::GetOperationRequest",
-				CancelOperationRequestType: "google::longrunning::CancelOperationRequest",
-				GetOperationPathPieces:     pieces,
-				CancelOperationPathPieces:  pieces,
-				CancelOperationVerb:        "cancel",
-			}, nil
+			if grpcLRO == nil {
+				grpcLRO = method
+			}
+			continue
 		}
 		if isHTTPLongrunningOperation(method) {
-			return buildHTTPLongrunningServiceInfo(method)
+			if grpcLRO != nil {
+				return nil, errMixedLongrunningTypes
+			}
+			if httpLRO == nil {
+				httpLRO = method
+			} else if method.OperationService() != httpLRO.OperationService() {
+				return nil, fmt.Errorf("%w: %q vs %q", errMixedLongrunningTypes, httpLRO.OperationService(), method.OperationService())
+			}
 		}
+	}
+	if grpcLRO != nil {
+		return buildGRPCLongrunningServiceInfo(grpcLRO, methods)
+	}
+	if httpLRO != nil {
+		return buildHTTPLongrunningServiceInfo(httpLRO, model, httpOpServices)
 	}
 	return nil, nil
 }
 
-func buildHTTPLongrunningServiceInfo(method *api.Method) (*longrunningServiceInfo, error) {
+func buildGRPCLongrunningServiceInfo(lroMethod *api.Method, methods []*api.Method) (*longrunningServiceInfo, error) {
+	var getPieces, cancelPieces []longrunningPathPiece
+	var getVerb, cancelVerb string
+	for _, m := range methods {
+		if m == nil || protoFullName(m.SourceServiceID()) != mixinOperationsService {
+			continue
+		}
+		rule := effectiveHTTPRule(m)
+		if rule == nil {
+			continue
+		}
+		switch m.Name() {
+		case "GetOperation":
+			pieces, verb, _, err := operationPathFromTemplate(rule.Path)
+			if err != nil {
+				return nil, err
+			}
+			getPieces, getVerb = pieces, verb
+		case "CancelOperation":
+			pieces, verb, _, err := operationPathFromTemplate(rule.Path)
+			if err != nil {
+				return nil, err
+			}
+			cancelPieces, cancelVerb = pieces, verb
+		}
+	}
+	fallbackVer := "v1"
+	if rule := effectiveHTTPRule(lroMethod); rule != nil {
+		if ver := apiVersionFromURLPattern(rule.Path); ver != "" {
+			fallbackVer = ver
+		}
+	}
+	defaultPieces := []longrunningPathPiece{
+		{Kind: lroPathAPIVersion, Value: fallbackVer},
+		{Kind: lroPathMultiSegmentRequestField, Value: "name"},
+	}
+	if len(getPieces) == 0 {
+		getPieces = defaultPieces
+	}
+	if len(cancelPieces) == 0 {
+		cancelPieces = defaultPieces
+		cancelVerb = "cancel"
+	}
+	return &longrunningServiceInfo{
+		IsGRPC:                     true,
+		IncludeHeader:              "google/longrunning/operations.pb.h",
+		ResponseCppType:            "google::longrunning::Operation",
+		GetOperationRequestType:    "google::longrunning::GetOperationRequest",
+		CancelOperationRequestType: "google::longrunning::CancelOperationRequest",
+		GetOperationPathPieces:     getPieces,
+		GetOperationVerb:           getVerb,
+		CancelOperationPathPieces:  cancelPieces,
+		CancelOperationVerb:        cancelVerb,
+		DocumentationURL:           defaultLRODocumentationURL,
+	}, nil
+}
+
+func buildHTTPLongrunningServiceInfo(
+	method *api.Method,
+	model *api.API,
+	httpOpServices map[string]*config.CppHTTPOperationService,
+) (*longrunningServiceInfo, error) {
 	respCpp := ""
 	if method.OutputType() != nil {
 		respCpp = protoNameToCppName(method.OutputType().ID())
 	}
 	opSvc := method.OperationService()
-	switch opSvc {
-	case "GlobalOperations":
-		pieces := []longrunningPathPiece{
-			{Kind: lroPathLiteral, Value: "compute"},
-			{Kind: lroPathAPIVersion, Value: "v1"},
-			{Kind: lroPathLiteral, Value: "projects"},
-			{Kind: lroPathRequestField, Value: "project"},
-			{Kind: lroPathLiteral, Value: "global"},
-			{Kind: lroPathLiteral, Value: "operations"},
-			{Kind: lroPathRequestField, Value: "operation"},
+	if cfg, ok := lookupHTTPOperationService(httpOpServices, opSvc); ok {
+		pieces, verb, fieldNames, err := operationPathFromTemplate(cfg.OperationPathTemplate)
+		if err != nil {
+			return nil, fmt.Errorf("operation service %q: %w", opSvc, err)
+		}
+		docURL := cfg.DocumentationURL
+		if docURL == "" {
+			docURL = defaultLRODocumentationURL
 		}
 		return &longrunningServiceInfo{
 			IsHTTP:                     true,
 			OperationService:           opSvc,
-			IncludeHeader:              "google/cloud/compute/global_operations/v1/global_operations.pb.h",
+			IncludeHeader:              cfg.IncludeHeader,
 			ResponseCppType:            respCpp,
-			GetOperationRequestType:    "google::cloud::cpp::compute::global_operations::v1::GetOperationRequest",
-			CancelOperationRequestType: "google::cloud::cpp::compute::global_operations::v1::DeleteOperationRequest",
-			OperationFieldNames:        []string{"project", "operation"},
+			GetOperationRequestType:    cfg.GetOperationRequestType,
+			CancelOperationRequestType: cfg.CancelOperationRequestType,
+			OperationFieldNames:        fieldNames,
 			GetOperationPathPieces:     pieces,
-			CancelOperationPathPieces:  pieces,
+			GetOperationVerb:           verb,
+			CancelOperationPathPieces:  slices.Clone(pieces),
+			CancelOperationVerb:        verb,
+			DocumentationURL:           docURL,
 		}, nil
-	case "GlobalOrganizationOperations":
-		pieces := []longrunningPathPiece{
-			{Kind: lroPathLiteral, Value: "compute"},
-			{Kind: lroPathAPIVersion, Value: "v1"},
-			{Kind: lroPathLiteral, Value: "locations"},
-			{Kind: lroPathLiteral, Value: "global"},
-			{Kind: lroPathLiteral, Value: "operations"},
-			{Kind: lroPathRequestField, Value: "operation"},
-		}
-		return &longrunningServiceInfo{
-			IsHTTP:                     true,
-			OperationService:           opSvc,
-			IncludeHeader:              "google/cloud/compute/global_organization_operations/v1/global_organization_operations.pb.h",
-			ResponseCppType:            respCpp,
-			GetOperationRequestType:    "google::cloud::cpp::compute::global_organization_operations::v1::GetOperationRequest",
-			CancelOperationRequestType: "google::cloud::cpp::compute::global_organization_operations::v1::DeleteOperationRequest",
-			OperationFieldNames:        []string{"operation"},
-			ClangFormatOffSetFields:    true,
-			GetOperationPathPieces:     pieces,
-			CancelOperationPathPieces:  pieces,
-		}, nil
-	case "RegionOperations":
-		pieces := []longrunningPathPiece{
-			{Kind: lroPathLiteral, Value: "compute"},
-			{Kind: lroPathAPIVersion, Value: "v1"},
-			{Kind: lroPathLiteral, Value: "projects"},
-			{Kind: lroPathRequestField, Value: "project"},
-			{Kind: lroPathLiteral, Value: "regions"},
-			{Kind: lroPathRequestField, Value: "region"},
-			{Kind: lroPathLiteral, Value: "operations"},
-			{Kind: lroPathRequestField, Value: "operation"},
-		}
-		return &longrunningServiceInfo{
-			IsHTTP:                     true,
-			OperationService:           opSvc,
-			IncludeHeader:              "google/cloud/compute/region_operations/v1/region_operations.pb.h",
-			ResponseCppType:            respCpp,
-			GetOperationRequestType:    "google::cloud::cpp::compute::region_operations::v1::GetOperationRequest",
-			CancelOperationRequestType: "google::cloud::cpp::compute::region_operations::v1::DeleteOperationRequest",
-			OperationFieldNames:        []string{"project", "region", "operation"},
-			GetOperationPathPieces:     pieces,
-			CancelOperationPathPieces:  pieces,
-		}, nil
-	case "ZoneOperations":
-		pieces := []longrunningPathPiece{
-			{Kind: lroPathLiteral, Value: "compute"},
-			{Kind: lroPathAPIVersion, Value: "v1"},
-			{Kind: lroPathLiteral, Value: "projects"},
-			{Kind: lroPathRequestField, Value: "project"},
-			{Kind: lroPathLiteral, Value: "zones"},
-			{Kind: lroPathRequestField, Value: "zone"},
-			{Kind: lroPathLiteral, Value: "operations"},
-			{Kind: lroPathRequestField, Value: "operation"},
-		}
-		return &longrunningServiceInfo{
-			IsHTTP:                     true,
-			OperationService:           opSvc,
-			IncludeHeader:              "google/cloud/compute/zone_operations/v1/zone_operations.pb.h",
-			ResponseCppType:            respCpp,
-			GetOperationRequestType:    "google::cloud::cpp::compute::zone_operations::v1::GetOperationRequest",
-			CancelOperationRequestType: "google::cloud::cpp::compute::zone_operations::v1::DeleteOperationRequest",
-			OperationFieldNames:        []string{"project", "zone", "operation"},
-			GetOperationPathPieces:     pieces,
-			CancelOperationPathPieces:  pieces,
-		}, nil
-	default:
-		return nil, fmt.Errorf("%w: %q", errUnknownOperationService, opSvc)
 	}
+	if info, ok, err := buildHTTPLROFromModel(opSvc, respCpp, model); err != nil {
+		return nil, err
+	} else if ok {
+		return info, nil
+	}
+	return nil, fmt.Errorf("%w: %q", errUnknownOperationService, opSvc)
+}
+
+func lookupHTTPOperationService(m map[string]*config.CppHTTPOperationService, opSvc string) (*config.CppHTTPOperationService, bool) {
+	if len(m) == 0 {
+		return nil, false
+	}
+	if cfg, ok := m[opSvc]; ok && cfg != nil {
+		return cfg, true
+	}
+	trimmed := protoFullName(opSvc)
+	if cfg, ok := m[trimmed]; ok && cfg != nil {
+		return cfg, true
+	}
+	return nil, false
+}
+
+func buildHTTPLROFromModel(opSvc, respCpp string, model *api.API) (*longrunningServiceInfo, bool, error) {
+	if model == nil {
+		return nil, false, nil
+	}
+	trimmed := protoFullName(opSvc)
+	var targetSvc *api.Service
+	for _, svc := range model.Services() {
+		if svc != nil && (svc.Name() == trimmed || protoFullName(svc.ID()) == trimmed) {
+			targetSvc = svc
+			break
+		}
+	}
+	if targetSvc == nil {
+		return nil, false, nil
+	}
+	getMethod := findMethodByNames(targetSvc, "GetOperation", "Get")
+	cancelMethod := findMethodByNames(targetSvc, "DeleteOperation", "CancelOperation", "Delete", "Cancel")
+	if getMethod == nil || cancelMethod == nil || getMethod.InputType() == nil || cancelMethod.InputType() == nil {
+		return nil, false, nil
+	}
+	getRule := effectiveHTTPRule(getMethod)
+	if getRule == nil {
+		return nil, false, nil
+	}
+	getPieces, getVerb, fieldNames, err := operationPathFromTemplate(getRule.Path)
+	if err != nil {
+		return nil, false, fmt.Errorf("operation service %q: %w", opSvc, err)
+	}
+	cancelPieces, cancelVerb := getPieces, getVerb
+	if cancelRule := effectiveHTTPRule(cancelMethod); cancelRule != nil {
+		var err error
+		cancelPieces, cancelVerb, _, err = operationPathFromTemplate(cancelRule.Path)
+		if err != nil {
+			return nil, false, fmt.Errorf("operation service %q: %w", opSvc, err)
+		}
+	}
+	protoFile := targetSvc.SourceFile()
+	if protoFile == "" {
+		protoFile = getMethod.InputType().SourceFile()
+	}
+	return &longrunningServiceInfo{
+		IsHTTP:                     true,
+		OperationService:           opSvc,
+		IncludeHeader:              protoFileToHeaderPath(protoFile, false),
+		ResponseCppType:            respCpp,
+		GetOperationRequestType:    protoNameToCppName(getMethod.InputType().ID()),
+		CancelOperationRequestType: protoNameToCppName(cancelMethod.InputType().ID()),
+		OperationFieldNames:        fieldNames,
+		GetOperationPathPieces:     getPieces,
+		GetOperationVerb:           getVerb,
+		CancelOperationPathPieces:  cancelPieces,
+		CancelOperationVerb:        cancelVerb,
+		DocumentationURL:           defaultLRODocumentationURL,
+	}, true, nil
+}
+
+func findMethodByNames(svc *api.Service, names ...string) *api.Method {
+	for _, name := range names {
+		for _, m := range svc.Methods() {
+			if m != nil && m.Name() == name {
+				return m
+			}
+		}
+	}
+	return nil
+}
+
+func operationPathFromTemplate(rawPath string) ([]longrunningPathPiece, string, []string, error) {
+	parsed, err := parsePathTemplate(rawPath)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	apiVersion := apiVersionFromURLPattern(rawPath)
+	pieces := make([]longrunningPathPiece, 0, len(parsed.Segments))
+	var fieldNames []string
+	for _, seg := range parsed.Segments {
+		switch seg.Kind {
+		case pathSegmentLiteral:
+			kind := lroPathLiteral
+			if apiVersion != "" && seg.Literal == apiVersion {
+				kind = lroPathAPIVersion
+			}
+			pieces = append(pieces, longrunningPathPiece{
+				Kind:  kind,
+				Value: seg.Literal,
+			})
+		case pathSegmentVariable:
+			kind := lroPathRequestField
+			if isMultiSegmentVariable(seg) {
+				kind = lroPathMultiSegmentRequestField
+			}
+			fieldName := fieldAccessorName(seg.FieldPath)
+			pieces = append(pieces, longrunningPathPiece{
+				Kind:  kind,
+				Value: fieldName,
+			})
+			fieldNames = append(fieldNames, fieldName)
+		}
+	}
+	return pieces, parsed.Verb, fieldNames, nil
 }
 
 func qualifyLongrunningMessage(method *api.Method, model *api.API, rawType string) string {

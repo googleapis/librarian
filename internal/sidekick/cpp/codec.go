@@ -86,6 +86,9 @@ type codec struct {
 	DisableOpenTelemetryTracing   bool
 	MergeOptionsFn                string
 	MergeOptionsHeader            string
+	Acronyms                      []string
+	HTTPOperationServices         map[string]*config.CppHTTPOperationService
+	PaginationOverrides           []*config.CppPaginationOverride
 	ClassCommentSubstitutions     []*config.CppCommentSubstitution
 	MethodCommentSubstitutions    []*config.CppCommentSubstitution
 	ParameterCommentSubstitutions []*config.CppCommentSubstitution
@@ -146,6 +149,32 @@ func newCodec(libCfg *config.CppLibrary, svcCfg *config.CppService) (*codec, err
 			}
 		}
 	}
+	var acronyms []string
+	if libCfg != nil {
+		acronyms = append(acronyms, libCfg.Acronyms...)
+	}
+	acronyms = append(acronyms, svcCfg.Acronyms...)
+	var httpOpServices map[string]*config.CppHTTPOperationService
+	addHTTPOpServices := func(entries []*config.CppHTTPOperationService) {
+		for _, entry := range entries {
+			if entry == nil || entry.Service == "" {
+				continue
+			}
+			if httpOpServices == nil {
+				httpOpServices = make(map[string]*config.CppHTTPOperationService)
+			}
+			httpOpServices[entry.Service] = entry
+		}
+	}
+	if libCfg != nil {
+		addHTTPOpServices(libCfg.HTTPOperationServices)
+	}
+	addHTTPOpServices(svcCfg.HTTPOperationServices)
+	var paginationOverrides []*config.CppPaginationOverride
+	if libCfg != nil {
+		paginationOverrides = append(paginationOverrides, libCfg.PaginationOverrides...)
+	}
+	paginationOverrides = append(paginationOverrides, svcCfg.PaginationOverrides...)
 	return &codec{
 		ServiceProtoPath:              svcCfg.ServiceProtoPath,
 		ProductPath:                   productPath,
@@ -179,6 +208,9 @@ func newCodec(libCfg *config.CppLibrary, svcCfg *config.CppService) (*codec, err
 		DisableOpenTelemetryTracing:   svcCfg.DisableOpenTelemetryTracing,
 		MergeOptionsFn:                svcCfg.MergeOptionsFn,
 		MergeOptionsHeader:            svcCfg.MergeOptionsHeader,
+		Acronyms:                      acronyms,
+		HTTPOperationServices:         httpOpServices,
+		PaginationOverrides:           paginationOverrides,
 		ClassCommentSubstitutions:     svcCfg.ClassCommentSubstitutions,
 		MethodCommentSubstitutions:    svcCfg.MethodCommentSubstitutions,
 		ParameterCommentSubstitutions: svcCfg.ParameterCommentSubstitutions,

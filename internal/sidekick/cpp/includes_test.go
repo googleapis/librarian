@@ -139,9 +139,9 @@ func TestBuildServiceIncludes(t *testing.T) {
 				"google/cloud/widget/v1/internal/widget_metadata_decorator.h",
 				"google/cloud/widget/v1/internal/widget_stub.h",
 				"google/cloud/widget/v1/internal/widget_tracing_stub.h",
-				"google/iam/v1/iam_policy.grpc.pb.h",
 				"google/cloud/location/locations.grpc.pb.h",
 				"google/cloud/widget/v1/widget.grpc.pb.h",
+				"google/iam/v1/iam_policy.grpc.pb.h",
 			},
 			System: []string{"memory", "utility"},
 		}
@@ -248,17 +248,19 @@ func TestBuildServiceIncludes(t *testing.T) {
 	})
 }
 
-func TestMixinHeaderPathsLIFO(t *testing.T) {
-	loc := api.NewTestMethod("GetLocation").WithSourceServiceID(".google.cloud.location.Locations")
+func TestMixinHeaderPaths(t *testing.T) {
+	loc := api.NewTestMethod("GetLocation").
+		WithSourceServiceID(".google.cloud.location.Locations").
+		WithSourceFile("google/custom/location/locations.proto")
 	iam := api.NewTestMethod("GetIamPolicy").WithSourceServiceID(".google.iam.v1.IAMPolicy")
 	ops := api.NewTestMethod("GetOperation").WithSourceServiceID(".google.longrunning.Operations")
 	unknown := api.NewTestMethod("Other").WithSourceServiceID(".google.other.Unknown")
 
-	got := mixinHeaderPathsLIFO([]*api.Method{nil, loc, iam, loc, unknown, ops}, true)
+	got := mixinHeaderPaths([]*api.Method{nil, loc, iam, loc, unknown, ops}, true)
 	want := []string{
-		"google/longrunning/operations.grpc.pb.h",
+		"google/custom/location/locations.grpc.pb.h",
 		"google/iam/v1/iam_policy.grpc.pb.h",
-		"google/cloud/location/locations.grpc.pb.h",
+		"google/longrunning/operations.grpc.pb.h",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)

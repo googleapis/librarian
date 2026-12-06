@@ -153,14 +153,14 @@ func sortedCommentReferences(refs map[string]commentReference) []commentReferenc
 	return out
 }
 
-func resolveMethodReturn(method *api.Method, model *api.API, isDiscovery bool) *commentReference {
+func resolveMethodReturn(method *api.Method, model *api.API, isDiscovery bool, paginationOverrides []*config.CppPaginationOverride) *commentReference {
 	if method == nil || method.OutputType() == nil {
 		return nil
 	}
 	if isResponseTypeEmpty(method) {
 		return nil
 	}
-	if pageInfo, err := determinePagination(method); err == nil && pageInfo != nil {
+	if pageInfo, err := determinePagination(method, paginationOverrides); err == nil && pageInfo != nil {
 		if pageInfo.IsString || pageInfo.ItemMessage == nil {
 			return nil
 		}
@@ -388,6 +388,7 @@ func formatMethodComments(
 	paramSubs []*config.CppCommentSubstitution,
 	model *api.API,
 	isDiscovery bool,
+	paginationOverrides []*config.CppPaginationOverride,
 ) methodComments {
 	if method == nil {
 		return methodComments{}
@@ -396,8 +397,6 @@ func formatMethodComments(
 	var lines []string
 	if rawDoc != "" {
 		text := applyCommentSubstitutions(rawDoc, methodSubs)
-		text = strings.ReplaceAll(text, "---", "-")
-		text = strings.ReplaceAll(text, "\\\n", "\n")
 		lines = strings.Split(text, "\n")
 	}
 
@@ -416,7 +415,7 @@ func formatMethodComments(
 	if inRef := messageCommentReference(model, method.InputType(), isDiscovery); inRef != nil {
 		refSets = append(refSets, []commentReference{*inRef})
 	}
-	if retRef := resolveMethodReturn(method, model, isDiscovery); retRef != nil {
+	if retRef := resolveMethodReturn(method, model, isDiscovery, paginationOverrides); retRef != nil {
 		refSets = append(refSets, []commentReference{*retRef})
 	}
 

@@ -42,16 +42,6 @@ func (c *codec) annotateModel(model *api.API) error {
 		ProtoFileName:        c.ServiceProtoPath,
 	}
 	model.SetAnnotations(mAnn)
-	for _, m := range model.Messages() {
-		if err := c.annotateMessage(m); err != nil {
-			return err
-		}
-	}
-	for _, e := range model.Enums() {
-		if err := c.annotateEnum(e); err != nil {
-			return err
-		}
-	}
 	for _, s := range model.Services() {
 		if err := c.annotateService(model, s, mAnn); err != nil {
 			return err

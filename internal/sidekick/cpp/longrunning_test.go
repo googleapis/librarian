@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
@@ -108,10 +109,65 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 	computeOp := api.NewTestMessage("Operation").WithPackage("google.cloud.cpp.compute.v1")
 	plainMsg := api.NewTestMessage("Plain").WithPackage("test.v1")
 
+	computeHTTPDocURL := "http://cloud/compute/docs/api/how-tos/api-requests-responses#handling_api_responses"
+	computeHTTPOpServices := map[string]*config.CppHTTPOperationService{
+		"GlobalOperations": {
+			Service:                    "GlobalOperations",
+			IncludeHeader:              "google/cloud/compute/global_operations/v1/global_operations.pb.h",
+			GetOperationRequestType:    "google::cloud::cpp::compute::global_operations::v1::GetOperationRequest",
+			CancelOperationRequestType: "google::cloud::cpp::compute::global_operations::v1::DeleteOperationRequest",
+			OperationPathTemplate:      "/compute/v1/projects/{project}/global/operations/{operation}",
+			DocumentationURL:           computeHTTPDocURL,
+		},
+		"GlobalOrganizationOperations": {
+			Service:                    "GlobalOrganizationOperations",
+			IncludeHeader:              "google/cloud/compute/global_organization_operations/v1/global_organization_operations.pb.h",
+			GetOperationRequestType:    "google::cloud::cpp::compute::global_organization_operations::v1::GetOperationRequest",
+			CancelOperationRequestType: "google::cloud::cpp::compute::global_organization_operations::v1::DeleteOperationRequest",
+			OperationPathTemplate:      "/compute/v1/locations/global/operations/{operation}",
+			DocumentationURL:           computeHTTPDocURL,
+		},
+		"RegionOperations": {
+			Service:                    "RegionOperations",
+			IncludeHeader:              "google/cloud/compute/region_operations/v1/region_operations.pb.h",
+			GetOperationRequestType:    "google::cloud::cpp::compute::region_operations::v1::GetOperationRequest",
+			CancelOperationRequestType: "google::cloud::cpp::compute::region_operations::v1::DeleteOperationRequest",
+			OperationPathTemplate:      "/compute/v1/projects/{project}/regions/{region}/operations/{operation}",
+			DocumentationURL:           computeHTTPDocURL,
+		},
+		"ZoneOperations": {
+			Service:                    "ZoneOperations",
+			IncludeHeader:              "google/cloud/compute/zone_operations/v1/zone_operations.pb.h",
+			GetOperationRequestType:    "google::cloud::cpp::compute::zone_operations::v1::GetOperationRequest",
+			CancelOperationRequestType: "google::cloud::cpp::compute::zone_operations::v1::DeleteOperationRequest",
+			OperationPathTemplate:      "/compute/v1/projects/{project}/zones/{zone}/operations/{operation}",
+			DocumentationURL:           computeHTTPDocURL,
+		},
+	}
+
+	modelGetReq := api.NewTestMessage("GetOperationRequest").WithPackage("test.v1")
+	modelCancelReq := api.NewTestMessage("CancelOperationRequest").WithPackage("test.v1")
+	customOpsSvc := api.NewTestService("CustomOperations").
+		WithPackage("test.v1").
+		WithSourceFile("test/v1/operations.proto").
+		WithMethods(
+			api.NewTestMethod("GetOperation").
+				WithInput(modelGetReq).
+				WithOutput(computeOp).
+				WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/projects/{project}/operations/{operation}"}),
+			api.NewTestMethod("CancelOperation").
+				WithInput(modelCancelReq).
+				WithOutput(plainMsg).
+				WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/projects/{project}/operations/{operation}:cancel"}),
+		)
+	opModel := api.NewTestAPI([]*api.Message{computeOp, plainMsg, modelGetReq, modelCancelReq}, nil, []*api.Service{customOpsSvc})
+
 	for _, test := range []struct {
-		name    string
-		methods []*api.Method
-		want    *longrunningServiceInfo
+		name           string
+		methods        []*api.Method
+		model          *api.API
+		httpOpServices map[string]*config.CppHTTPOperationService
+		want           *longrunningServiceInfo
 	}{
 		{
 			name:    "no LRO methods",
@@ -140,6 +196,36 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 					{Kind: lroPathMultiSegmentRequestField, Value: "name"},
 				},
 				CancelOperationVerb: "cancel",
+				DocumentationURL:    defaultLRODocumentationURL,
+			},
+		},
+		{
+			name: "gRPC LRO service uses Operations mixin HTTP rules and version fallback",
+			methods: []*api.Method{
+				api.NewTestMethod("Create").
+					WithOutput(lroOp).
+					WithOperationInfo(api.NewTestOperationInfo(".test.v1.Plain", ".test.v1.Plain")).
+					WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1beta1/projects/{project}/widgets"}),
+				api.NewTestMethod("GetOperation").
+					WithSourceServiceID(".google.longrunning.Operations").
+					WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v2/{name=projects/*/operations/*}"}),
+			},
+			want: &longrunningServiceInfo{
+				IsGRPC:                     true,
+				IncludeHeader:              "google/longrunning/operations.pb.h",
+				ResponseCppType:            "google::longrunning::Operation",
+				GetOperationRequestType:    "google::longrunning::GetOperationRequest",
+				CancelOperationRequestType: "google::longrunning::CancelOperationRequest",
+				GetOperationPathPieces: []longrunningPathPiece{
+					{Kind: lroPathAPIVersion, Value: "v2"},
+					{Kind: lroPathMultiSegmentRequestField, Value: "name"},
+				},
+				CancelOperationPathPieces: []longrunningPathPiece{
+					{Kind: lroPathAPIVersion, Value: "v1beta1"},
+					{Kind: lroPathMultiSegmentRequestField, Value: "name"},
+				},
+				CancelOperationVerb: "cancel",
+				DocumentationURL:    defaultLRODocumentationURL,
 			},
 		},
 		{
@@ -147,6 +233,7 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 			methods: []*api.Method{
 				api.NewTestMethod("Insert").WithOutput(computeOp).WithOperationService("GlobalOperations"),
 			},
+			httpOpServices: computeHTTPOpServices,
 			want: &longrunningServiceInfo{
 				IsHTTP:                     true,
 				OperationService:           "GlobalOperations",
@@ -173,6 +260,7 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 					{Kind: lroPathLiteral, Value: "operations"},
 					{Kind: lroPathRequestField, Value: "operation"},
 				},
+				DocumentationURL: computeHTTPDocURL,
 			},
 		},
 		{
@@ -180,6 +268,7 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 			methods: []*api.Method{
 				api.NewTestMethod("Insert").WithOutput(computeOp).WithOperationService("GlobalOrganizationOperations"),
 			},
+			httpOpServices: computeHTTPOpServices,
 			want: &longrunningServiceInfo{
 				IsHTTP:                     true,
 				OperationService:           "GlobalOrganizationOperations",
@@ -188,7 +277,6 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 				GetOperationRequestType:    "google::cloud::cpp::compute::global_organization_operations::v1::GetOperationRequest",
 				CancelOperationRequestType: "google::cloud::cpp::compute::global_organization_operations::v1::DeleteOperationRequest",
 				OperationFieldNames:        []string{"operation"},
-				ClangFormatOffSetFields:    true,
 				GetOperationPathPieces: []longrunningPathPiece{
 					{Kind: lroPathLiteral, Value: "compute"},
 					{Kind: lroPathAPIVersion, Value: "v1"},
@@ -205,6 +293,7 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 					{Kind: lroPathLiteral, Value: "operations"},
 					{Kind: lroPathRequestField, Value: "operation"},
 				},
+				DocumentationURL: computeHTTPDocURL,
 			},
 		},
 		{
@@ -212,6 +301,7 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 			methods: []*api.Method{
 				api.NewTestMethod("Insert").WithOutput(computeOp).WithOperationService("RegionOperations"),
 			},
+			httpOpServices: computeHTTPOpServices,
 			want: &longrunningServiceInfo{
 				IsHTTP:                     true,
 				OperationService:           "RegionOperations",
@@ -240,6 +330,7 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 					{Kind: lroPathLiteral, Value: "operations"},
 					{Kind: lroPathRequestField, Value: "operation"},
 				},
+				DocumentationURL: computeHTTPDocURL,
 			},
 		},
 		{
@@ -247,6 +338,7 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 			methods: []*api.Method{
 				api.NewTestMethod("Insert").WithOutput(computeOp).WithOperationService("ZoneOperations"),
 			},
+			httpOpServices: computeHTTPOpServices,
 			want: &longrunningServiceInfo{
 				IsHTTP:                     true,
 				OperationService:           "ZoneOperations",
@@ -275,11 +367,44 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 					{Kind: lroPathLiteral, Value: "operations"},
 					{Kind: lroPathRequestField, Value: "operation"},
 				},
+				DocumentationURL: computeHTTPDocURL,
+			},
+		},
+		{
+			name: "model-derived HTTP LRO without explicit config",
+			methods: []*api.Method{
+				api.NewTestMethod("Insert").WithOutput(computeOp).WithOperationService("test.v1.CustomOperations"),
+			},
+			model: opModel,
+			want: &longrunningServiceInfo{
+				IsHTTP:                     true,
+				OperationService:           "test.v1.CustomOperations",
+				IncludeHeader:              "test/v1/operations.pb.h",
+				ResponseCppType:            "google::cloud::cpp::compute::v1::Operation",
+				GetOperationRequestType:    "test::v1::GetOperationRequest",
+				CancelOperationRequestType: "test::v1::CancelOperationRequest",
+				OperationFieldNames:        []string{"project", "operation"},
+				GetOperationPathPieces: []longrunningPathPiece{
+					{Kind: lroPathAPIVersion, Value: "v1"},
+					{Kind: lroPathLiteral, Value: "projects"},
+					{Kind: lroPathRequestField, Value: "project"},
+					{Kind: lroPathLiteral, Value: "operations"},
+					{Kind: lroPathRequestField, Value: "operation"},
+				},
+				CancelOperationPathPieces: []longrunningPathPiece{
+					{Kind: lroPathAPIVersion, Value: "v1"},
+					{Kind: lroPathLiteral, Value: "projects"},
+					{Kind: lroPathRequestField, Value: "project"},
+					{Kind: lroPathLiteral, Value: "operations"},
+					{Kind: lroPathRequestField, Value: "operation"},
+				},
+				CancelOperationVerb: "cancel",
+				DocumentationURL:    defaultLRODocumentationURL,
 			},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := analyzeLongrunningService(test.methods)
+			got, err := analyzeLongrunningService(test.methods, test.model, test.httpOpServices)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -291,12 +416,57 @@ func TestAnalyzeLongrunningService(t *testing.T) {
 }
 
 func TestAnalyzeLongrunningService_Error(t *testing.T) {
+	lroOp := api.NewTestMessage("Operation").WithPackage("google.longrunning")
 	computeOp := api.NewTestMessage("Operation").WithPackage("google.cloud.cpp.compute.v1")
-	methods := []*api.Method{
-		api.NewTestMethod("Insert").WithOutput(computeOp).WithOperationService("CustomOperations"),
-	}
-	_, gotErr := analyzeLongrunningService(methods)
-	if !errors.Is(gotErr, errUnknownOperationService) {
-		t.Errorf("analyzeLongrunningService() error = %v, wantErr %v", gotErr, errUnknownOperationService)
+	plainMsg := api.NewTestMessage("Plain").WithPackage("test.v1")
+
+	for _, test := range []struct {
+		name    string
+		methods []*api.Method
+		wantErr error
+	}{
+		{
+			name: "unknown operation service",
+			methods: []*api.Method{
+				api.NewTestMethod("Insert").WithOutput(computeOp).WithOperationService("CustomOperations"),
+			},
+			wantErr: errUnknownOperationService,
+		},
+		{
+			name: "mixes gRPC and HTTP LROs",
+			methods: []*api.Method{
+				api.NewTestMethod("Create").
+					WithOutput(lroOp).
+					WithOperationInfo(api.NewTestOperationInfo(".test.v1.Plain", ".test.v1.Plain")),
+				api.NewTestMethod("Insert").WithOutput(computeOp).WithOperationService("GlobalOperations"),
+			},
+			wantErr: errMixedLongrunningTypes,
+		},
+		{
+			name: "mixes HTTP then gRPC LROs",
+			methods: []*api.Method{
+				api.NewTestMethod("Insert").WithOutput(computeOp).WithOperationService("GlobalOperations"),
+				api.NewTestMethod("Create").
+					WithOutput(lroOp).
+					WithOperationInfo(api.NewTestOperationInfo(".test.v1.Plain", ".test.v1.Plain")),
+			},
+			wantErr: errMixedLongrunningTypes,
+		},
+		{
+			name: "mixes two HTTP operation services",
+			methods: []*api.Method{
+				api.NewTestMethod("InsertGlobal").WithOutput(computeOp).WithOperationService("GlobalOperations"),
+				api.NewTestMethod("InsertZone").WithOutput(computeOp).WithOperationService("ZoneOperations"),
+			},
+			wantErr: errMixedLongrunningTypes,
+		},
+	} {
+		_ = plainMsg
+		t.Run(test.name, func(t *testing.T) {
+			_, gotErr := analyzeLongrunningService(test.methods, nil, nil)
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("analyzeLongrunningService() error = %v, wantErr %v", gotErr, test.wantErr)
+			}
+		})
 	}
 }

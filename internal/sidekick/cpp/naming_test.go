@@ -23,9 +23,10 @@ import (
 
 func TestCamelCaseToSnakeCase(t *testing.T) {
 	for _, test := range []struct {
-		name  string
-		input string
-		want  string
+		name     string
+		input    string
+		acronyms []string
+		want     string
 	}{
 		{name: "trailing single cap", input: "FooBarB", want: "foo_bar_b"},
 		{name: "pascal case", input: "FooBarBaz", want: "foo_bar_baz"},
@@ -40,11 +41,12 @@ func TestCamelCaseToSnakeCase(t *testing.T) {
 		{name: "two chars", input: "aB", want: "a_b"},
 		{name: "digits", input: "Foo123", want: "foo123"},
 		{name: "digit before upper", input: "CloudV2Admin", want: "cloud_v2_admin"},
-		{name: "bigquery exception", input: "BigQueryRead", want: "bigquery_read"},
+		{name: "bigquery default", input: "BigQueryRead", want: "big_query_read"},
+		{name: "bigquery acronym", input: "BigQueryRead", acronyms: []string{"BigQuery"}, want: "bigquery_read"},
 		{name: "leading acronym", input: "IAMPolicy", want: "iam_policy"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := camelCaseToSnakeCase(test.input)
+			got := camelCaseToSnakeCase(test.input, test.acronyms...)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -54,9 +56,10 @@ func TestCamelCaseToSnakeCase(t *testing.T) {
 
 func TestServiceNameToFilePath(t *testing.T) {
 	for _, test := range []struct {
-		name  string
-		input string
-		want  string
+		name     string
+		input    string
+		acronyms []string
+		want     string
 	}{
 		{
 			name:  "trailing Service in last component",
@@ -79,13 +82,19 @@ func TestServiceNameToFilePath(t *testing.T) {
 			want:  "service",
 		},
 		{
-			name:  "bigquery exception",
+			name:  "bigquery default",
 			input: "BigQueryReadService",
-			want:  "bigquery_read",
+			want:  "big_query_read",
+		},
+		{
+			name:     "bigquery acronym",
+			input:    "BigQueryReadService",
+			acronyms: []string{"BigQuery"},
+			want:     "bigquery_read",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := serviceNameToFilePath(test.input)
+			got := serviceNameToFilePath(test.input, test.acronyms...)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

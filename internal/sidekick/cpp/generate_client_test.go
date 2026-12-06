@@ -183,6 +183,16 @@ func TestGenerate_ClientAndSamplesVariants(t *testing.T) {
 				ProtoFileSource:       "discovery_document",
 				EndpointLocationStyle: endpointLocationDependent,
 				RetryableStatusCodes:  []string{"kUnavailable"},
+				HTTPOperationServices: []*config.CppHTTPOperationService{
+					{
+						Service:                    "ZoneOperations",
+						IncludeHeader:              "google/cloud/compute/zone_operations/v1/zone_operations.pb.h",
+						GetOperationRequestType:    "google::cloud::cpp::compute::zone_operations::v1::GetOperationRequest",
+						CancelOperationRequestType: "google::cloud::cpp::compute::zone_operations::v1::DeleteOperationRequest",
+						OperationPathTemplate:      "/compute/v1/projects/{project}/zones/{zone}/operations/{operation}",
+						DocumentationURL:           "http://cloud/compute/docs/api/how-tos/api-requests-responses#handling_api_responses",
+					},
+				},
 			},
 			file: "disks_client.h",
 			wants: []string{
@@ -210,6 +220,16 @@ func TestGenerate_ClientAndSamplesVariants(t *testing.T) {
 				Experimental:          true,
 				EndpointLocationStyle: endpointLocationDependent,
 				RetryableStatusCodes:  []string{"kUnavailable"},
+				HTTPOperationServices: []*config.CppHTTPOperationService{
+					{
+						Service:                    "ZoneOperations",
+						IncludeHeader:              "google/cloud/compute/zone_operations/v1/zone_operations.pb.h",
+						GetOperationRequestType:    "google::cloud::cpp::compute::zone_operations::v1::GetOperationRequest",
+						CancelOperationRequestType: "google::cloud::cpp::compute::zone_operations::v1::DeleteOperationRequest",
+						OperationPathTemplate:      "/compute/v1/projects/{project}/zones/{zone}/operations/{operation}",
+						DocumentationURL:           "http://cloud/compute/docs/api/how-tos/api-requests-responses#handling_api_responses",
+					},
+				},
 			},
 			file: "samples/disks_client_samples.cc",
 			wants: []string{

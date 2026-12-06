@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
@@ -96,9 +97,15 @@ func TestDeterminePagination(t *testing.T) {
 		api.NewTestField("next_page_token").WithType(api.TypezString),
 	)
 
+	bqOverrides := []*config.CppPaginationOverride{
+		{FieldName: "jobs", MessageType: "google.cloud.bigquery.v2.ListFormatJob"},
+		{FieldName: "rows", MessageType: "google.protobuf.Struct"},
+	}
+
 	for _, test := range []struct {
 		name          string
 		method        *api.Method
+		overrides     []*config.CppPaginationOverride
 		want          *paginationInfo
 		wantPaginated bool
 	}{
@@ -161,8 +168,9 @@ func TestDeterminePagination(t *testing.T) {
 			},
 		},
 		{
-			name:          "BigQuery pagination with UInt32Value max_results",
+			name:          "Configured BigQuery pagination with UInt32Value max_results",
 			method:        api.NewTestMethod("ListJobs").WithInput(bqUInt32Req).WithOutput(bqJobsResp),
+			overrides:     bqOverrides,
 			wantPaginated: true,
 			want: &paginationInfo{
 				FieldName:          "jobs",
@@ -170,8 +178,9 @@ func TestDeterminePagination(t *testing.T) {
 			},
 		},
 		{
-			name:          "BigQuery pagination with Int32Value max_results and Struct rows",
+			name:          "Configured BigQuery pagination with Int32Value max_results and Struct rows",
 			method:        api.NewTestMethod("ListRows").WithInput(bqInt32Req).WithOutput(bqRowsResp),
+			overrides:     bqOverrides,
 			wantPaginated: true,
 			want: &paginationInfo{
 				FieldName:          "rows",
@@ -179,17 +188,24 @@ func TestDeterminePagination(t *testing.T) {
 			},
 		},
 		{
-			name:          "BigQuery non-repeated items rejected",
+			name:          "Configured BigQuery targets ignored without overrides",
+			method:        api.NewTestMethod("ListJobsWithoutOverride").WithInput(bqUInt32Req).WithOutput(bqJobsResp),
+			wantPaginated: false,
+			want:          nil,
+		},
+		{
+			name:          "Configured BigQuery non-repeated items rejected",
 			method:        api.NewTestMethod("BadBQ").WithInput(bqUInt32Req).WithOutput(bqNonRepeatedResp),
+			overrides:     bqOverrides,
 			wantPaginated: false,
 			want:          nil,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if diff := cmp.Diff(test.wantPaginated, isPaginated(test.method)); diff != "" {
+			if diff := cmp.Diff(test.wantPaginated, isPaginated(test.method, test.overrides)); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
-			got, err := determinePagination(test.method)
+			got, err := determinePagination(test.method, test.overrides)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -215,11 +231,11 @@ func TestDeterminePagination_Error(t *testing.T) {
 	)
 	method := api.NewTestMethod("ListInvalid").WithInput(req).WithOutput(resp)
 
-	_, gotErr := determinePagination(method)
+	_, gotErr := determinePagination(method, nil)
 	if !errors.Is(gotErr, errInvalidPaginationOrder) {
 		t.Errorf("determinePagination() error = %v, wantErr %v", gotErr, errInvalidPaginationOrder)
 	}
-	if isPaginated(method) {
+	if isPaginated(method, nil) {
 		t.Error("expected isPaginated to be false on invalid pagination order")
 	}
 }
