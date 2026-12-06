@@ -283,9 +283,7 @@ func formatClassComments(
 	}
 	var lines []string
 	rawDoc := svc.RawDocumentation()
-	if rawDoc == "" {
-		lines = []string{" " + effectiveName + "Client"}
-	} else {
+	if rawDoc != "" {
 		doc := rawDoc
 		if replacementComment != "" {
 			doc = replacementComment
@@ -296,9 +294,6 @@ func formatClassComments(
 			doc = strings.ReplaceAll(doc, svc.Name(), effectiveName)
 		}
 		lines = splitClassCommentLines(doc)
-	}
-	if apiVersion := svc.APIVersion(); apiVersion != "" {
-		lines = append(lines, "", " This client uses "+effectiveName+" version "+apiVersion+".")
 	}
 	// Matches format_class_comments.cc: class comment links always use
 	// @googleapis_reference_link regardless of proto_file_source.
@@ -358,8 +353,7 @@ func formatParameterComment(
 	}
 	raw = strings.TrimSuffix(raw, "\n .")
 	raw = applyCommentSubstitutions(raw, subs)
-	raw = strings.ReplaceAll(raw, "\n\n\n", "\n @n\n")
-	raw = strings.ReplaceAll(raw, "\n\n", "\n @n\n")
+	raw = strings.ReplaceAll(raw, "\n\n\n", "\n\n")
 
 	lines := strings.Split(raw, "\n")
 	var continuation []string
@@ -376,7 +370,6 @@ func formatParameterComment(
 	if truncated && inputType != nil {
 		pc.InputTypeName = inputType.Name()
 		pc.InputTypeFullName = protoFullName(inputType.ID())
-		pc.RawText += "\nFor more information, see [" + pc.InputTypeName + "][" + pc.InputTypeFullName + "]."
 	}
 	return pc
 }

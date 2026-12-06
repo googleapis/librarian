@@ -27,7 +27,7 @@ func TestAnnotateMethod(t *testing.T) {
 	for _, test := range []struct {
 		name      string
 		build     func() ([]*api.Message, *api.Method)
-		overrides map[string]string
+		overrides map[string]bool
 		want      *methodAnnotations
 	}{
 		{
@@ -54,7 +54,7 @@ func TestAnnotateMethod(t *testing.T) {
 				GrpcStubMember:        "grpc_stub_",
 				RequestProtoFullName:  "google.cloud.secretmanager.v1.GetSecretRequest",
 				ResponseProtoFullName: "google.cloud.secretmanager.v1.Secret",
-				Idempotency:           "kIdempotent",
+				IsIdempotent:          true,
 				RequestIDFieldName:    "request_id",
 				ImplicitRouting: []implicitRoutingParam{
 					{EncodedFieldPath: "name", AccessorChain: []string{"name"}},
@@ -83,13 +83,13 @@ func TestAnnotateMethod(t *testing.T) {
 					WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{parent=projects/*}/secrets"})
 				return []*api.Message{reqMsg, respMsg}, m
 			},
-			overrides: map[string]string{"SecretManagerService.CreateSecret": "kIdempotent"},
+			overrides: map[string]bool{"SecretManagerService.CreateSecret": true},
 			want: &methodAnnotations{
 				Name:                  "CreateSecret",
 				GrpcStubMember:        "grpc_stub_",
 				RequestProtoFullName:  "google.cloud.secretmanager.v1.CreateSecretRequest",
 				ResponseProtoFullName: "google.cloud.secretmanager.v1.Secret",
-				Idempotency:           "kIdempotent",
+				IsIdempotent:          true,
 				ImplicitRouting: []implicitRoutingParam{
 					{EncodedFieldPath: "parent", AccessorChain: []string{"parent"}},
 				},
@@ -117,7 +117,6 @@ func TestAnnotateMethod(t *testing.T) {
 				GrpcStubMember:        "grpc_stub_",
 				RequestProtoFullName:  "google.iam.v1.SetIamPolicyRequest",
 				ResponseProtoFullName: "google.iam.v1.Policy",
-				Idempotency:           "kNonIdempotent",
 			},
 		},
 		{
@@ -145,7 +144,6 @@ func TestAnnotateMethod(t *testing.T) {
 				RequestProtoFullName:  "google.cloud.secretmanager.v1.RouteRequest",
 				ResponseProtoFullName: "google.protobuf.Empty",
 				IsResponseEmpty:       true,
-				Idempotency:           "kNonIdempotent",
 				ExplicitRouting: []routingGroupAnnotation{
 					{
 						Key:     "loc",
@@ -191,7 +189,7 @@ func TestAnnotateMethod(t *testing.T) {
 				GrpcStubMember:        "grpc_stub_",
 				RequestProtoFullName:  "google.cloud.secretmanager.v1.GetCaseRequest",
 				ResponseProtoFullName: "google.cloud.secretmanager.v1.Secret",
-				Idempotency:           "kIdempotent",
+				IsIdempotent:          true,
 				ImplicitRouting: []implicitRoutingParam{
 					{EncodedFieldPath: "case", AccessorChain: []string{"case_"}},
 				},
@@ -230,7 +228,6 @@ func TestAnnotateMethod(t *testing.T) {
 				GrpcStubMember:        "grpc_stub_",
 				RequestProtoFullName:  "google.cloud.secretmanager.v1.SanitizedRouteRequest",
 				ResponseProtoFullName: "google.cloud.secretmanager.v1.Secret",
-				Idempotency:           "kNonIdempotent",
 				ExplicitRouting: []routingGroupAnnotation{
 					{
 						Key:     "x-y",

@@ -18,7 +18,17 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_STUB_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_STUB_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.TracingStubHeaderIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_stub.h"
+{{- if .Codec.HasExperimentalOperationContext }}
+#include "google/cloud/internal/opentelemetry.h"
+{{- end }}
+#include "google/cloud/internal/trace_propagator.h"
+#include "google/cloud/options.h"
+#include "google/cloud/version.h"
+{{- if .Codec.HasExperimentalOperationContext }}
+#include <functional>
+{{- end }}
+#include <memory>
 {{- "\n" }}
 {{- include "templates/partials/ports_def" . }}
 {{- "\n" }}

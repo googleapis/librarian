@@ -65,7 +65,7 @@ type codec struct {
 	RetryableStatusCodes          []string
 	ServiceNameMapping            map[string]string
 	ServiceNameToComment          map[string]string
-	IdempotencyOverrides          map[string]string
+	IdempotencyOverrides          map[string]bool
 	BespokeMethods                []*config.CppBespokeMethod
 	OmitClient                    bool
 	OmitConnection                bool
@@ -131,18 +131,18 @@ func newCodec(libCfg *config.CppLibrary, svcCfg *config.CppService) (*codec, err
 	for _, svc := range svcCfg.OmittedServices {
 		omittedServices[svc] = true
 	}
-	var idempotencyOverrides map[string]string
+	var idempotencyOverrides map[string]bool
 	if len(svcCfg.IdempotencyOverrides) > 0 {
-		idempotencyOverrides = make(map[string]string, len(svcCfg.IdempotencyOverrides))
+		idempotencyOverrides = make(map[string]bool, len(svcCfg.IdempotencyOverrides))
 		for _, o := range svcCfg.IdempotencyOverrides {
 			if o == nil || o.RPCName == "" {
 				continue
 			}
 			switch o.Idempotency {
 			case "IDEMPOTENT":
-				idempotencyOverrides[o.RPCName] = "kIdempotent"
+				idempotencyOverrides[o.RPCName] = true
 			case "NON_IDEMPOTENT":
-				idempotencyOverrides[o.RPCName] = "kNonIdempotent"
+				idempotencyOverrides[o.RPCName] = false
 			default:
 				return nil, fmt.Errorf("%w: %q for RPC %q", ErrInvalidIdempotency, o.Idempotency, o.RPCName)
 			}

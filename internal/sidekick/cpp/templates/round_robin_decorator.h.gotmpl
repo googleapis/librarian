@@ -18,7 +18,11 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_ROUND_ROBIN_DECORATOR_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_ROUND_ROBIN_DECORATOR_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RoundRobinHeaderIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_stub.h"
+#include "google/cloud/version.h"
+#include <memory>
+#include <mutex>
+#include <vector>
 {{- "\n" }}
 {{- include "templates/partials/ports_def" . }}
 {{- "\n" }}

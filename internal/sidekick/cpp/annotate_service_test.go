@@ -16,7 +16,6 @@ package cpp
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
@@ -158,7 +157,6 @@ func TestAnnotateService(t *testing.T) {
 			}
 			opts := []cmp.Option{
 				cmpopts.IgnoreUnexported(serviceAnnotations{}),
-				cmpopts.IgnoreTypes(serviceIncludes{}),
 				cmpopts.IgnoreFields(serviceAnnotations{}, "Model", "ClassComments", "GrpcServiceName"),
 			}
 			if diff := cmp.Diff(test.want, got, opts...); diff != "" {
@@ -235,7 +233,7 @@ func TestAnnotateService_OmittedAndInactiveSkipped(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected *serviceAnnotations, got %T", svc.Codec())
 		}
-		if diff := cmp.Diff(&serviceAnnotations{Omitted: true}, got, cmpopts.IgnoreUnexported(serviceAnnotations{}), cmpopts.IgnoreTypes(serviceIncludes{})); diff != "" {
+		if diff := cmp.Diff(&serviceAnnotations{Omitted: true}, got, cmpopts.IgnoreUnexported(serviceAnnotations{})); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
 	})
@@ -287,11 +285,8 @@ func TestAnnotateService_OmittedAndInactiveSkipped(t *testing.T) {
 		if got.HasRequestID() {
 			t.Error("HasRequestID() = true, want false when request_id appears only on omitted/inactive methods")
 		}
-		if slices.Contains(got.ClientCcIncludes, includeEntry{Path: "google/cloud/internal/disable_deprecation_warnings.inc"}) {
-			t.Error("ClientCcIncludes unexpectedly contains disable_deprecation_warnings.inc")
-		}
-		if slices.Contains(got.ConnectionImplHeaderIncludes.Local, "google/cloud/internal/invocation_id_generator.h") {
-			t.Error("ConnectionImplHeaderIncludes unexpectedly contains invocation_id_generator.h")
+		if got.UsesDeprecatedSignatureField() {
+			t.Error("UsesDeprecatedSignatureField() = true, want false when deprecated field appears only on omitted/inactive methods")
 		}
 	})
 }

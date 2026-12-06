@@ -27,7 +27,7 @@ limitations under the License.
   {{- else if .Codec.IsStreamingWrite }}
   {{- else if .Codec.IsPaginated }}
   {{- "\n" }}
-  StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
+  StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} request) override;
   {{- else if .Codec.IsLongrunning }}
   {{- "\n" }}

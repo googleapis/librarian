@@ -15,7 +15,21 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.MetadataCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_metadata_decorator.h"
+#include "absl/strings/str_cat.h"
+#include "absl/strings/str_join.h"
+#include "google/cloud/grpc_options.h"
+#include "google/cloud/internal/api_client_header.h"
+{{- if .Codec.HasExplicitRoutingMethod }}
+#include "google/cloud/internal/routing_matcher.h"
+{{- end }}
+#include "google/cloud/internal/url_encode.h"
+#include "google/cloud/status_or.h"
+#include "{{ .Codec.ProtoGrpcHeaderPath }}"
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 {{- "\n" }}
 {{- include "templates/partials/ports_def" . }}
 {{- "\n" }}

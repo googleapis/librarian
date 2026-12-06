@@ -18,7 +18,23 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_REST_CONNECTION_IMPL_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_REST_CONNECTION_IMPL_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RestConnectionImplHeaderIncludes }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "{{ .Codec.HeaderPrefix }}_connection_idempotency_policy.h"
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_stub.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_retry_traits.h"
+#include "google/cloud/background_threads.h"
+#include "google/cloud/backoff_policy.h"
+#include "google/cloud/options.h"
+#include "google/cloud/status_or.h"
+{{- if .Codec.HasPaginatedMethod }}
+#include "google/cloud/stream_range.h"
+{{- end }}
+#include "google/cloud/version.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "{{ .Codec.LROIncludeHeader }}"
+{{- end }}
+#include <memory>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 
@@ -37,7 +53,7 @@ class {{ .Codec.RestConnectionImplClassName }}
   {{- if .Codec.IsRestMethod }}
   {{- if .Codec.IsPaginated }}
 
-  StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
+  StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} request) override;
   {{- else if .Codec.IsLongrunning }}
   {{- if .Codec.IsResponseEmpty }}

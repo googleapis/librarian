@@ -26,10 +26,11 @@ import (
 var errInvalidPaginationOrder = errors.New("repeated field in paginated response must be first appearing and lowest field number")
 
 type paginationInfo struct {
-	FieldName          string
-	ItemMessage        *api.Message
-	IsString           bool
-	RangeOutputCppType string
+	FieldName     string
+	ItemMessage   *api.Message
+	IsString      bool
+	ItemCppType   string
+	MapKeyCppType string
 }
 
 func isPaginated(method *api.Method, overrides []*config.CppPaginationOverride) bool {
@@ -74,9 +75,9 @@ func determineAIP4233Pagination(method *api.Method) (*paginationInfo, error) {
 			return nil, nil
 		}
 		return &paginationInfo{
-			FieldName:          fieldAccessorName(repeatedStrings[0].Name()),
-			IsString:           true,
-			RangeOutputCppType: "std::string",
+			FieldName:   fieldAccessorName(repeatedStrings[0].Name()),
+			IsString:    true,
+			ItemCppType: "std::string",
 		}, nil
 	}
 	first := repeatedMessages[0]
@@ -151,14 +152,14 @@ func hasFieldOfMessage(msg *api.Message, fieldName string, messageNames ...strin
 }
 
 func buildMessagePaginationInfo(fieldName string, itemMsg *api.Message, mapKey *api.Field) *paginationInfo {
-	itemCpp := protoNameToCppName(itemMsg.ID())
-	rangeCpp := itemCpp
+	var mapKeyCpp string
 	if mapKey != nil {
-		rangeCpp = "std::pair<" + cppTypeToString(mapKey) + ", " + itemCpp + ">"
+		mapKeyCpp = cppTypeToString(mapKey)
 	}
 	return &paginationInfo{
-		FieldName:          fieldAccessorName(fieldName),
-		ItemMessage:        itemMsg,
-		RangeOutputCppType: rangeCpp,
+		FieldName:     fieldAccessorName(fieldName),
+		ItemMessage:   itemMsg,
+		ItemCppType:   protoNameToCppName(itemMsg.ID()),
+		MapKeyCppType: mapKeyCpp,
 	}
 }

@@ -18,7 +18,42 @@ limitations under the License.
 #ifndef {{ .Codec.PublicHeaderGuardPrefix }}_CONNECTION_H
 #define {{ .Codec.PublicHeaderGuardPrefix }}_CONNECTION_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.ConnectionHeaderIncludes }}
+#include "{{ .Codec.HeaderPrefix }}_connection_idempotency_policy.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_retry_traits.h"
+#include "google/cloud/backoff_policy.h"
+{{- if .Codec.IsExperimental }}
+#include "google/cloud/experimental_tag.h"
+{{- end }}
+{{- if .Codec.HasAsyncMethod }}
+#include "google/cloud/future.h"
+{{- end }}
+{{- if .Codec.HasBidirStreamingMethod }}
+#include "google/cloud/internal/async_read_write_stream_impl.h"
+{{- end }}
+#include "google/cloud/internal/retry_policy_impl.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/cloud/no_await_tag.h"
+{{- end }}
+#include "google/cloud/options.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/cloud/polling_policy.h"
+{{- end }}
+#include "google/cloud/status_or.h"
+{{- if .Codec.HasStreamingReadOrPaginatedMethod }}
+#include "google/cloud/stream_range.h"
+{{- end }}
+#include "google/cloud/version.h"
+{{- range .Codec.AdditionalProtoHeaders }}
+#include "{{ . }}"
+{{- end }}
+#include "{{ .Codec.ProtoHeaderPath }}"
+{{- if .Codec.HasGRPCLongrunningMethod }}
+#include "google/longrunning/operations.grpc.pb.h"
+{{- end }}
+#include <memory>
+{{- if .Codec.HasGrpcLocationParam }}
+#include <string>
+{{- end }}
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
 {{- "\n" }}
@@ -184,7 +219,7 @@ class {{ .Codec.ConnectionClassName }} {
   {{ .Codec.Name }}( {{ .Codec.Longrunning.OperationCppType }} const& operation);
   {{- else if .Codec.IsPaginated }}
   {{- "\n" }}
-  virtual StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
+  virtual StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} request);
   {{- else if .Codec.IsStreamingRead }}
   {{- "\n" }}

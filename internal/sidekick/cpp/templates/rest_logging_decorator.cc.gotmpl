@@ -15,7 +15,11 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RestLoggingCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_logging_decorator.h"
+#include "google/cloud/internal/log_wrapper.h"
+#include "google/cloud/status_or.h"
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 

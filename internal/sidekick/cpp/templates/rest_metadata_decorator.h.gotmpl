@@ -18,7 +18,16 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_REST_METADATA_DECORATOR_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_REST_METADATA_DECORATOR_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RestMetadataHeaderIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_stub.h"
+#include "google/cloud/future.h"
+#include "google/cloud/rest_options.h"
+#include "google/cloud/version.h"
+#include "{{ .Codec.ProtoHeaderPath }}"
+{{- if .Codec.HasLongrunningMethod }}
+#include "{{ .Codec.LROIncludeHeader }}"
+{{- end }}
+#include <memory>
+#include <string>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 

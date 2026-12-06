@@ -15,7 +15,19 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RestStubFactoryCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_stub_factory.h"
+#include "absl/strings/match.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_logging_decorator.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_metadata_decorator.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_stub.h"
+#include "google/cloud/common_options.h"
+#include "google/cloud/internal/algorithm.h"
+#include "google/cloud/internal/populate_rest_options.h"
+#include "google/cloud/log.h"
+#include "google/cloud/options.h"
+#include "google/cloud/rest_options.h"
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 

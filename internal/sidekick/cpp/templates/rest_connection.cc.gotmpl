@@ -15,7 +15,18 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RestConnectionCcIncludes }}
+#include "{{ .Codec.HeaderPrefix }}_rest_connection.h"
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_option_defaults.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_connection_impl.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_stub_factory.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_tracing_connection.h"
+#include "google/cloud/common_options.h"
+#include "google/cloud/credentials.h"
+#include "google/cloud/internal/rest_background_threads_impl.h"
+#include "google/cloud/internal/rest_options.h"
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
 

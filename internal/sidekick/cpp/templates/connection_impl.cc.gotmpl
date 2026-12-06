@@ -15,7 +15,29 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.ConnectionImplCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_connection_impl.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_option_defaults.h"
+#include "google/cloud/background_threads.h"
+#include "google/cloud/common_options.h"
+#include "google/cloud/grpc_options.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/cloud/internal/async_long_running_operation.h"
+{{- end }}
+{{- if .Codec.HasExplicitAsyncMethods }}
+#include "google/cloud/internal/async_retry_loop.h"
+{{- end }}
+{{- if .Codec.HasPaginatedMethod }}
+#include "google/cloud/internal/pagination_range.h"
+{{- end }}
+{{- if .Codec.HasStreamingReadMethod }}
+#include "google/cloud/internal/resumable_streaming_read_rpc.h"
+{{- end }}
+#include "google/cloud/internal/retry_loop.h"
+{{- if .Codec.HasStreamingReadMethod }}
+#include "google/cloud/internal/streaming_read_rpc_logging.h"
+{{- end }}
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 namespace {
@@ -101,13 +123,13 @@ StreamRange<{{ .Codec.ResponseCppType }}>
 {{- else if .Codec.IsStreamingWrite }}
 {{- else if .Codec.IsPaginated }}
 {{- "\n" }}
-StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
+StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>
 {{ .Codec.Service.ConnectionClassName }}Impl::{{ .Codec.Name }}({{ .Codec.RequestCppType }} request) {
   request.clear_page_token();
   auto current = google::cloud::internal::SaveCurrentOptions();
   auto idempotency = idempotency_policy(*current)->{{ .Codec.Name }}(request);
   char const* function_name = __func__;
-  return google::cloud::internal::MakePaginationRange<StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>>(
+  return google::cloud::internal::MakePaginationRange<StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>>(
       current, std::move(request),
       [idempotency, function_name, stub = stub_,
        retry = std::shared_ptr<{{ .Codec.Service.Namespaces.Public }}::{{ .Codec.Service.RetryPolicyName }}>(retry_policy(*current)),
@@ -122,7 +144,7 @@ StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
             options, r, function_name);
       },
       []({{ .Codec.ResponseCppType }} r) {
-        std::vector<{{ .Codec.Pagination.RangeOutputCppType }}> result(r.{{ .Codec.Pagination.FieldName }}().size());
+        std::vector<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}> result(r.{{ .Codec.Pagination.FieldName }}().size());
         auto& messages = *r.mutable_{{ .Codec.Pagination.FieldName }}();
         std::move(messages.begin(), messages.end(), result.begin());
         return result;

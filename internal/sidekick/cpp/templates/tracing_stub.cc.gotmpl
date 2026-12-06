@@ -15,7 +15,28 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.TracingStubCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_tracing_stub.h"
+{{- if .Codec.HasBidirStreamingMethod }}
+#include "google/cloud/internal/async_read_write_stream_tracing.h"
+{{- end }}
+{{- if .Codec.HasAsyncStreamingReadMethod }}
+#include "google/cloud/internal/async_streaming_read_rpc_tracing.h"
+{{- end }}
+{{- if .Codec.HasAsyncStreamingWriteMethod }}
+#include "google/cloud/internal/async_streaming_write_rpc_tracing.h"
+{{- end }}
+#include "google/cloud/internal/grpc_opentelemetry.h"
+{{- if .Codec.HasStreamingReadMethod }}
+#include "google/cloud/internal/streaming_read_rpc_tracing.h"
+{{- end }}
+{{- if .Codec.HasStreamingWriteMethod }}
+#include "google/cloud/internal/streaming_write_rpc_tracing.h"
+{{- end }}
+{{- if .Codec.HasExperimentalOperationContext }}
+#include <functional>
+{{- end }}
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/ports_def" . }}
 {{- "\n" }}

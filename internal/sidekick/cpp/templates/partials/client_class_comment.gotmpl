@@ -14,8 +14,16 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 ///
+{{- if .ClassComments.Lines }}
 {{- range .ClassComments.Lines }}
 ///{{ . }}
+{{- end }}
+{{- else }}
+/// {{ .ClientClassName }}
+{{- end }}
+{{- if .HasAPIVersion }}
+///
+/// This client uses {{ .Name }} version {{ .APIVersion }}.
 {{- end }}
 ///
 /// @par Equality

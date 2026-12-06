@@ -18,217 +18,183 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 )
 
-func TestBuildClientCcIncludes(t *testing.T) {
-	got := buildClientCcIncludes(
-		true,
-		"google/cloud/bigtable/admin/bigtable_table_admin_client.h",
-		"google/cloud/bigtable/options.h",
-		true,
-		"google/cloud/bigtable/admin/bigtable_table_admin_options.h",
-	)
-	want := []includeEntry{
-		{Path: "google/cloud/internal/disable_deprecation_warnings.inc"},
-		{Path: "google/cloud/bigtable/admin/bigtable_table_admin_client.h"},
-		{Path: "google/cloud/bigtable/options.h"},
-		{Path: "memory", IsSystem: true},
-		{Path: "google/cloud/bigtable/admin/bigtable_table_admin_options.h"},
-		{Path: "thread", IsSystem: true},
-		{Path: "utility", IsSystem: true},
-	}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-}
-
-func TestBuildServiceIncludes(t *testing.T) {
-	durationMsg := api.NewTestMessage("Duration").WithPackage("google.protobuf")
+func TestServiceIncludeHelpers(t *testing.T) {
+	durationMsg := api.NewTestMessage("Duration").
+		WithPackage("google.protobuf").
+		WithSourceFile("google/protobuf/duration.proto")
 	labelMap := api.NewMapBuilder().
 		WithID(".google.cloud.widget.v1.WidgetRequest.LabelsEntry").
 		WithKey(api.NewTestField("key").WithType(api.TypezString)).
 		WithValue(api.NewTestField("value").WithType(api.TypezString)).
 		Build()
+	oldField := api.NewTestField("old_field").
+		WithType(api.TypezString).
+		WithDeprecated(true)
+	tokenField := api.NewTestField("page_token").WithType(api.TypezString)
+	nextTokenField := api.NewTestField("next_page_token").WithType(api.TypezString)
+	itemMsg := api.NewTestMessage("Widget").WithPackage("google.cloud.widget.v1")
+	itemsField := api.NewTestField("items").
+		WithMessageType(itemMsg).
+		WithRepeated()
 	reqMsg := api.NewTestMessage("WidgetRequest").
 		WithPackage("google.cloud.widget.v1").
 		WithFields(
 			api.NewTestField("ttl").WithMessageType(durationMsg),
 			api.NewTestField("labels").WithMapType(labelMap),
+			oldField,
+			tokenField,
+			api.NewTestField("page_size").WithType(api.TypezInt32),
 		)
-	respMsg := api.NewTestMessage("Widget").WithPackage("google.cloud.widget.v1")
-	nativeMethod := api.NewTestMethod("CreateWidget").
+	respMsg := api.NewTestMessage("ListWidgetsResponse").
+		WithPackage("google.cloud.widget.v1").
+		WithFields(itemsField, nextTokenField).
+		WithPagination(nextTokenField, itemsField)
+
+	createMethod := api.NewTestMethod("CreateWidget").
+		WithInput(reqMsg).
+		WithOutput(itemMsg).
+		WithRawMethodSignatures("ttl,labels", "old_field").
+		WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/widgets"})
+	listMethod := api.NewTestMethod("ListWidgets").
 		WithInput(reqMsg).
 		WithOutput(respMsg).
-		WithRawMethodSignatures("ttl,labels")
+		WithPagination(tokenField).
+		WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/widgets"})
+	opType := api.NewTestMessage("Operation").WithPackage("google.longrunning")
+	emptyMsg := api.NewTestMessage("Empty").WithPackage("google.protobuf")
+	lroMethod := api.NewTestMethod("DeleteWidget").
+		WithInput(reqMsg).
+		WithOutput(opType).
+		WithOperationInfo(api.NewTestOperationInfo(".google.protobuf.Empty", ".google.protobuf.Empty")).
+		WithRawHTTP(&api.RawHTTPRule{Verb: "delete", Path: "/v1/{name=widgets/*}"})
 	locMixin := api.NewTestMethod("GetLocation").
+		WithInput(reqMsg).
+		WithOutput(respMsg).
 		WithSourceServiceID(".google.cloud.location.Locations").
 		WithMixinFromHTTPRules(true).
 		WithMixinInServiceConfigAPIs(true)
 	iamMixin := api.NewTestMethod("GetIamPolicy").
+		WithInput(reqMsg).
+		WithOutput(respMsg).
 		WithSourceServiceID(".google.iam.v1.IAMPolicy").
 		WithMixinFromHTTPRules(true).
 		WithMixinInServiceConfigAPIs(true)
+	opsMixin := api.NewTestMethod("GetOperation").
+		WithInput(reqMsg).
+		WithOutput(opType).
+		WithSourceServiceID(".google.longrunning.Operations").
+		WithMixinFromHTTPRules(true).
+		WithMixinInServiceConfigAPIs(true)
 
-	t.Run("grpc with mixins, WKT signature, map, IAM, streaming, and operation context", func(t *testing.T) {
+	t.Run("grpc with mixins, WKT signature, map, pagination, deprecated field, and LRO", func(t *testing.T) {
+		svc := api.NewTestService("WidgetService").
+			WithPackage("google.cloud.widget.v1").
+			WithSourceFile("google/cloud/widget/v1/widget.proto").
+			WithMethods(createMethod, listMethod, lroMethod, locMixin, iamMixin, opsMixin)
+		model := api.NewTestAPI([]*api.Message{durationMsg, itemMsg, reqMsg, respMsg, opType, emptyMsg}, nil, []*api.Service{svc})
 		c := newTestCodec()
 		c.ProductPath = "google/cloud/widget/v1"
-		c.AdditionalProtoFiles = []string{"google/cloud/widget/v1/extra.proto"}
-		c.Experimental = true
-		c.ExperimentalOperationContext = true
-		c.DisableOpenTelemetryTracing = true
 		c.GenerateRestTransport = true
-		c.GenerateRoundRobinDecorator = true
-		c.OmitStreamingUpdater = true
+		if err := c.annotateModel(model); err != nil {
+			t.Fatal(err)
+		}
+		got := svc.Codec().(*serviceAnnotations)
 
-		got := buildServiceIncludes(serviceIncludeInput{
-			codec:                  c,
-			prefix:                 "widget",
-			protoFile:              "google/cloud/widget/v1/widget.proto",
-			methods:                []*api.Method{nativeMethod},
-			mixinMethods:           []*api.Method{locMixin, iamMixin},
-			asyncMethods:           []*api.Method{nativeMethod},
-			lroIncludeHeader:       "google/longrunning/operations.pb.h",
-			hasLocationParam:       true,
-			hasLongrunning:         true,
-			hasGRPCLongrunning:     true,
-			hasPaginated:           true,
-			hasRequestID:           true,
-			hasAsync:               true,
-			hasStreamingRead:       true,
-			hasStreamingWrite:      true,
-			hasBidirStreaming:      true,
-			hasAsyncStreamingRead:  true,
-			hasAsyncStreamingWrite: true,
-			hasExplicitRouting:     true,
-			hasIAM:                 true,
-		})
+		if diff := cmp.Diff([]string{"google/protobuf/duration.pb.h"}, got.MethodSignatureWKTIncludes()); diff != "" {
+			t.Errorf("MethodSignatureWKTIncludes mismatch (-want +got):\n%s", diff)
+		}
+		if !got.UsesDeprecatedSignatureField() {
+			t.Error("UsesDeprecatedSignatureField() = false, want true")
+		}
+		if !got.HasMessageWithMapField() {
+			t.Error("HasMessageWithMapField() = false, want true")
+		}
+		if !got.HasPaginatedMethod() {
+			t.Error("HasPaginatedMethod() = false, want true")
+		}
+		if got.RestStubLROHeader() != "" {
+			t.Errorf("RestStubLROHeader() = %q, want empty when operations mixin is present", got.RestStubLROHeader())
+		}
+		if got.StubNeedsOperationsGrpcHeader() {
+			t.Error("StubNeedsOperationsGrpcHeader() = true, want false when operations mixin is present")
+		}
+		wantIdempHeaders := []string{
+			"google/cloud/location/locations.grpc.pb.h",
+			"google/cloud/widget/v1/widget.grpc.pb.h",
+			"google/iam/v1/iam_policy.grpc.pb.h",
+			"google/longrunning/operations.grpc.pb.h",
+		}
+		if diff := cmp.Diff(wantIdempHeaders, got.IdempotencyPolicyProtoHeaders()); diff != "" {
+			t.Errorf("IdempotencyPolicyProtoHeaders mismatch (-want +got):\n%s", diff)
+		}
+	})
 
-		wantClientHeader := includeSet{
-			Local: []string{
-				"google/cloud/experimental_tag.h",
-				"google/cloud/future.h",
-				"google/cloud/internal/make_status.h",
-				"google/cloud/no_await_tag.h",
-				"google/cloud/options.h",
-				"google/cloud/polling_policy.h",
-				"google/cloud/status_or.h",
-				"google/cloud/version.h",
-				"google/cloud/widget/v1/widget_connection.h",
-				"google/cloud/iam_updater.h",
-				"google/protobuf/duration.pb.h",
-				"google/longrunning/operations.grpc.pb.h",
-			},
-			System: []string{"map", "memory", "string"},
+	t.Run("grpc LRO without operations mixin keeps operations header", func(t *testing.T) {
+		noMixinLRO := api.NewTestMethod("DeleteWidget").
+			WithInput(reqMsg).
+			WithOutput(opType).
+			WithOperationInfo(api.NewTestOperationInfo(".google.protobuf.Empty", ".google.protobuf.Empty")).
+			WithRawHTTP(&api.RawHTTPRule{Verb: "delete", Path: "/v1/{name=widgets/*}"})
+		svc := api.NewTestService("WidgetService").
+			WithPackage("google.cloud.widget.v1").
+			WithSourceFile("google/cloud/widget/v1/widget.proto").
+			WithMethods(noMixinLRO)
+		model := api.NewTestAPI([]*api.Message{durationMsg, itemMsg, reqMsg, respMsg, opType, emptyMsg}, nil, []*api.Service{svc})
+		c := newTestCodec()
+		c.ProductPath = "google/cloud/widget/v1"
+		if err := c.annotateModel(model); err != nil {
+			t.Fatal(err)
 		}
-		if diff := cmp.Diff(wantClientHeader, got.ClientHeaderIncludes); diff != "" {
-			t.Errorf("mismatch (-want +got):\n%s", diff)
-		}
+		got := svc.Codec().(*serviceAnnotations)
 
-		wantStubFactoryCc := includeSet{
-			Local: []string{
-				"google/cloud/widget/v1/internal/widget_stub_factory.h",
-				"google/cloud/common_options.h",
-				"google/cloud/grpc_options.h",
-				"google/cloud/internal/algorithm.h",
-				"google/cloud/internal/opentelemetry.h",
-				"google/cloud/log.h",
-				"google/cloud/options.h",
-				"google/cloud/widget/v1/internal/widget_auth_decorator.h",
-				"google/cloud/widget/v1/internal/widget_logging_decorator.h",
-				"google/cloud/widget/v1/internal/widget_metadata_decorator.h",
-				"google/cloud/widget/v1/internal/widget_stub.h",
-				"google/cloud/widget/v1/internal/widget_tracing_stub.h",
-				"google/cloud/location/locations.grpc.pb.h",
-				"google/cloud/widget/v1/widget.grpc.pb.h",
-				"google/iam/v1/iam_policy.grpc.pb.h",
-			},
-			System: []string{"memory", "utility"},
+		if want := "google/longrunning/operations.pb.h"; got.RestStubLROHeader() != want {
+			t.Errorf("RestStubLROHeader() = %q, want %q", got.RestStubLROHeader(), want)
 		}
-		if diff := cmp.Diff(wantStubFactoryCc, got.StubFactoryCcIncludes); diff != "" {
-			t.Errorf("mismatch (-want +got):\n%s", diff)
-		}
-
-		wantOptionDefaultsCc := includeSet{
-			Local: []string{
-				"google/cloud/widget/v1/internal/widget_option_defaults.h",
-				"google/cloud/internal/populate_common_options.h",
-				"google/cloud/internal/populate_grpc_options.h",
-				"google/cloud/widget/v1/widget_connection.h",
-				"google/cloud/widget/v1/widget_options.h",
-				"absl/strings/str_cat.h",
-				"google/cloud/opentelemetry_options.h",
-			},
-			System: []string{"memory", "utility"},
-		}
-		if diff := cmp.Diff(wantOptionDefaultsCc, got.OptionDefaultsCcIncludes); diff != "" {
-			t.Errorf("mismatch (-want +got):\n%s", diff)
-		}
-
-		wantTracingStubHeader := includeSet{
-			Local: []string{
-				"google/cloud/internal/opentelemetry.h",
-				"google/cloud/internal/trace_propagator.h",
-				"google/cloud/options.h",
-				"google/cloud/version.h",
-				"google/cloud/widget/v1/internal/widget_stub.h",
-			},
-			System: []string{"functional", "memory"},
-		}
-		if diff := cmp.Diff(wantTracingStubHeader, got.TracingStubHeaderIncludes); diff != "" {
-			t.Errorf("mismatch (-want +got):\n%s", diff)
+		if !got.StubNeedsOperationsGrpcHeader() {
+			t.Error("StubNeedsOperationsGrpcHeader() = false, want true")
 		}
 	})
 
 	t.Run("rest-only compute HTTP LRO uses custom LRO headers and excludes grpc sources", func(t *testing.T) {
+		zoneOpsMsg := api.NewTestMessage("Operation").
+			WithPackage("google.cloud.compute.zone_operations.v1").
+			WithSourceFile("google/cloud/compute/zone_operations/v1/zone_operations.proto")
+		disksMethod := api.NewTestMethod("Insert").
+			WithInput(reqMsg).
+			WithOutput(zoneOpsMsg).
+			WithOperationService("ZoneOperations").
+			WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/compute/v1/projects/{project}/zones/{zone}/disks"})
+		svc := api.NewTestService("Disks").
+			WithPackage("google.cloud.compute.disks.v1").
+			WithSourceFile("google/cloud/compute/disks/v1/disks.proto").
+			WithMethods(disksMethod)
+		model := api.NewTestAPI([]*api.Message{durationMsg, itemMsg, reqMsg, respMsg, zoneOpsMsg}, nil, []*api.Service{svc})
 		c := newTestCodec()
 		c.ProductPath = "google/cloud/compute/disks/v1"
 		c.GenerateGrpcTransport = false
 		c.GenerateRestTransport = true
-
-		got := buildServiceIncludes(serviceIncludeInput{
-			codec:            c,
-			prefix:           "disks",
-			protoFile:        "google/cloud/compute/disks/v1/disks.proto",
-			lroIncludeHeader: "google/cloud/compute/zone_operations/v1/zone_operations.pb.h",
-			hasLongrunning:   true,
-			hasLocationParam: true,
-		})
-
-		wantClientHeader := includeSet{
-			Local: []string{
-				"google/cloud/compute/disks/v1/disks_rest_connection.h",
-				"google/cloud/future.h",
-				"google/cloud/no_await_tag.h",
-				"google/cloud/options.h",
-				"google/cloud/polling_policy.h",
-				"google/cloud/status_or.h",
-				"google/cloud/version.h",
+		c.HTTPOperationServices = map[string]*config.CppHTTPOperationService{
+			"ZoneOperations": {
+				Service:                    "ZoneOperations",
+				IncludeHeader:              "google/cloud/compute/zone_operations/v1/zone_operations.pb.h",
+				GetOperationRequestType:    "::google::cloud::cpp::compute::zone_operations::v1::GetOperationRequest",
+				CancelOperationRequestType: "::google::cloud::cpp::compute::zone_operations::v1::DeleteOperationRequest",
+				OperationPathTemplate:      "/compute/v1/projects/{project}/zones/{zone}/operations/{operation}",
 			},
-			System: []string{"memory", "string"},
 		}
-		if diff := cmp.Diff(wantClientHeader, got.ClientHeaderIncludes); diff != "" {
-			t.Errorf("mismatch (-want +got):\n%s", diff)
+		if err := c.annotateModel(model); err != nil {
+			t.Fatal(err)
 		}
+		got := svc.Codec().(*serviceAnnotations)
 
-		wantRestConnImplCc := includeSet{
-			Local: []string{
-				"google/cloud/compute/disks/v1/internal/disks_rest_connection_impl.h",
-				"google/cloud/common_options.h",
-				"google/cloud/compute/disks/v1/internal/disks_rest_stub_factory.h",
-				"google/cloud/credentials.h",
-				"google/cloud/internal/async_rest_long_running_operation_custom.h",
-				"google/cloud/internal/extract_long_running_result.h",
-				"google/cloud/internal/rest_lro_helpers.h",
-				"google/cloud/internal/rest_retry_loop.h",
-				"google/cloud/rest_options.h",
-			},
-			System: []string{"memory", "utility"},
+		wantRestStubLRO := "google/cloud/compute/zone_operations/v1/zone_operations.pb.h"
+		if got.RestStubLROHeader() != wantRestStubLRO {
+			t.Errorf("RestStubLROHeader() = %q, want %q", got.RestStubLROHeader(), wantRestStubLRO)
 		}
-		if diff := cmp.Diff(wantRestConnImplCc, got.RestConnectionImplCcIncludes); diff != "" {
-			t.Errorf("mismatch (-want +got):\n%s", diff)
-		}
-
 		wantSources := []string{
 			"google/cloud/compute/disks/v1/disks_client.cc",
 			"google/cloud/compute/disks/v1/disks_connection.cc",
@@ -242,8 +208,8 @@ func TestBuildServiceIncludes(t *testing.T) {
 			"google/cloud/compute/disks/v1/internal/disks_rest_stub_factory.cc",
 			"google/cloud/compute/disks/v1/internal/disks_tracing_connection.cc",
 		}
-		if diff := cmp.Diff(wantSources, got.SourcesIncludes); diff != "" {
-			t.Errorf("mismatch (-want +got):\n%s", diff)
+		if diff := cmp.Diff(wantSources, got.SourcesIncludes()); diff != "" {
+			t.Errorf("SourcesIncludes mismatch (-want +got):\n%s", diff)
 		}
 	})
 }
@@ -263,23 +229,6 @@ func TestMixinHeaderPaths(t *testing.T) {
 		"google/longrunning/operations.grpc.pb.h",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-}
-
-func TestSortedIncludes(t *testing.T) {
-	gotHeader := sortedHeaderIncludes(
-		[]string{"b.h", "", "a.h"},
-		[]string{"d.h", "c.h"},
-	)
-	wantHeader := []string{"a.h", "b.h", "c.h", "d.h"}
-	if diff := cmp.Diff(wantHeader, gotHeader); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-
-	gotCc := sortedCcIncludes("z.h", []string{"b.h", "", "a.h"})
-	wantCc := []string{"z.h", "a.h", "b.h"}
-	if diff := cmp.Diff(wantCc, gotCc); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

@@ -15,7 +15,29 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.ConnectionCcIncludes }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+{{- if .Codec.GenerateGrpcTransport }}
+#include "{{ .Codec.InternalHeaderPrefix }}_connection_impl.h"
+{{- end }}
+#include "{{ .Codec.InternalHeaderPrefix }}_option_defaults.h"
+{{- if .Codec.GenerateGrpcTransport }}
+#include "{{ .Codec.InternalHeaderPrefix }}_stub_factory.h"
+{{- end }}
+#include "{{ .Codec.InternalHeaderPrefix }}_tracing_connection.h"
+#include "google/cloud/background_threads.h"
+#include "google/cloud/common_options.h"
+#include "google/cloud/credentials.h"
+#include "google/cloud/grpc_options.h"
+{{- if .Codec.HasStreamingReadMethod }}
+#include "google/cloud/internal/make_stream_range.h"
+{{- end }}
+{{- if .Codec.HasPaginatedMethod }}
+#include "google/cloud/internal/pagination_range.h"
+{{- end }}
+#include "google/cloud/internal/unified_grpc_credentials.h"
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
 {{- "\n" }}
@@ -67,10 +89,10 @@ future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
 }
 {{- else if .Codec.IsPaginated }}
 {{- "\n" }}
-StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}> {{ .Codec.Service.ConnectionClassName }}::{{ .Codec.Name }}(
+StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}> {{ .Codec.Service.ConnectionClassName }}::{{ .Codec.Name }}(
     {{ .Codec.RequestCppType }}) {  // NOLINT(performance-unnecessary-value-param)
   return google::cloud::internal::MakeUnimplementedPaginationRange<
-      StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>>();
+      StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>>();
 }
 {{- else if .Codec.IsStreamingRead }}
 {{- "\n" }}

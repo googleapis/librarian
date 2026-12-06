@@ -114,8 +114,8 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("ListBars").WithInput(aipReq).WithOutput(aipMsgResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				FieldName:          "bars",
-				RangeOutputCppType: "test::v1::Bar",
+				FieldName:   "bars",
+				ItemCppType: "test::v1::Bar",
 			},
 		},
 		{
@@ -123,9 +123,9 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("ListNames").WithInput(aipReq).WithOutput(aipStringResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				FieldName:          "names",
-				IsString:           true,
-				RangeOutputCppType: "std::string",
+				FieldName:   "names",
+				IsString:    true,
+				ItemCppType: "std::string",
 			},
 		},
 		{
@@ -139,8 +139,8 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("ListNamespaces").WithInput(aipReq).WithOutput(aipKeywordResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				FieldName:          "namespace_",
-				RangeOutputCppType: "test::v1::Bar",
+				FieldName:   "namespace_",
+				ItemCppType: "test::v1::Bar",
 			},
 		},
 		{
@@ -154,8 +154,8 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("List").WithInput(altReq).WithOutput(altRepeatedResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				FieldName:          "items",
-				RangeOutputCppType: "test::v1::Bar",
+				FieldName:   "items",
+				ItemCppType: "test::v1::Bar",
 			},
 		},
 		{
@@ -163,8 +163,9 @@ func TestDeterminePagination(t *testing.T) {
 			method:        api.NewTestMethod("AggregatedList").WithInput(altReq).WithOutput(altMapResp),
 			wantPaginated: true,
 			want: &paginationInfo{
-				FieldName:          "items",
-				RangeOutputCppType: "std::pair<std::string, test::v1::Bar>",
+				FieldName:     "items",
+				ItemCppType:   "test::v1::Bar",
+				MapKeyCppType: "std::string",
 			},
 		},
 		{
@@ -173,8 +174,8 @@ func TestDeterminePagination(t *testing.T) {
 			overrides:     bqOverrides,
 			wantPaginated: true,
 			want: &paginationInfo{
-				FieldName:          "jobs",
-				RangeOutputCppType: "google::cloud::bigquery::v2::ListFormatJob",
+				FieldName:   "jobs",
+				ItemCppType: "google::cloud::bigquery::v2::ListFormatJob",
 			},
 		},
 		{
@@ -183,8 +184,8 @@ func TestDeterminePagination(t *testing.T) {
 			overrides:     bqOverrides,
 			wantPaginated: true,
 			want: &paginationInfo{
-				FieldName:          "rows",
-				RangeOutputCppType: "google::protobuf::Struct",
+				FieldName:   "rows",
+				ItemCppType: "google::protobuf::Struct",
 			},
 		},
 		{

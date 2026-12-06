@@ -18,7 +18,11 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_OPTION_DEFAULTS_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_OPTION_DEFAULTS_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.OptionDefaultsHeaderIncludes }}
+#include "google/cloud/options.h"
+#include "google/cloud/version.h"
+{{- if .Codec.HasLocationEndpointParam }}
+#include <string>
+{{- end }}
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 {{- "\n" }}

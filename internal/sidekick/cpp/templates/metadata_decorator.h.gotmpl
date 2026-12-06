@@ -18,7 +18,15 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_METADATA_DECORATOR_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_METADATA_DECORATOR_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.MetadataHeaderIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_stub.h"
+#include "google/cloud/options.h"
+#include "google/cloud/version.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/longrunning/operations.grpc.pb.h"
+{{- end }}
+#include <map>
+#include <memory>
+#include <string>
 {{- "\n" }}
 {{- include "templates/partials/ports_def" . }}
 {{- "\n" }}

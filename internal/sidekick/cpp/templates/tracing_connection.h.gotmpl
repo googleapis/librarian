@@ -18,7 +18,9 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_CONNECTION_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_CONNECTION_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.TracingConnectionHeaderIncludes }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "google/cloud/version.h"
+#include <memory>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 {{- "\n" }}

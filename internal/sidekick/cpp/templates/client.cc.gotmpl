@@ -15,13 +15,19 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- range .Codec.ClientCcIncludes }}
-{{- if .IsSystem }}
-#include <{{ .Path }}>
-{{- else }}
-#include "{{ .Path }}"
+{{- if .Codec.UsesDeprecatedSignatureField }}
+#include "google/cloud/internal/disable_deprecation_warnings.inc"
 {{- end }}
+#include "{{ .Codec.HeaderPrefix }}_client.h"
+{{- if .Codec.HasMergeOptionsHeader }}
+#include "{{ .Codec.MergeOptionsHeader }}"
 {{- end }}
+#include <memory>
+{{- if .Codec.HasIAM }}
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+#include <thread>
+{{- end }}
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
 
@@ -78,7 +84,7 @@ StatusOr<{{ .Method.Longrunning.OperationCppType }}>
 }
 {{- else if .Method.IsPaginated }}
 
-StreamRange<{{ .Method.Pagination.RangeOutputCppType }}>
+StreamRange<{{ template "templates/partials/pagination_range_type" .Method.Pagination }}>
 {{ .Method.Service.ClientClassName }}::{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
   internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
   {{ .Method.RequestCppType }} request;
@@ -164,7 +170,7 @@ future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
 }
 {{- else if .Codec.IsPaginated }}
 
-StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
+StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>
 {{ .Codec.Service.ClientClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} request, Options opts) {
   internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
   return connection_->{{ .Codec.Name }}(std::move(request));

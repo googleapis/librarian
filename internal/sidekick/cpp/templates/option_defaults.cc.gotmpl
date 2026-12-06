@@ -15,7 +15,19 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.OptionDefaultsCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_option_defaults.h"
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+#include "google/cloud/internal/populate_common_options.h"
+#include "google/cloud/internal/populate_grpc_options.h"
+{{- if .Codec.HasLocationEndpointParam }}
+#include "absl/strings/str_cat.h"
+{{- end }}
+{{- if .Codec.DisableOpenTelemetryTracing }}
+#include "google/cloud/opentelemetry_options.h"
+{{- end }}
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 {{- "\n" }}

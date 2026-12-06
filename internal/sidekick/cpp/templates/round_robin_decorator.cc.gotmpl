@@ -15,7 +15,10 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RoundRobinCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_round_robin_decorator.h"
+#include <memory>
+#include <mutex>
+#include <vector>
 {{- "\n" }}
 {{- include "templates/partials/ports_def" . }}
 {{- "\n" }}

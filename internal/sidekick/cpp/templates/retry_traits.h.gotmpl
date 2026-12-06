@@ -18,7 +18,8 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_RETRY_TRAITS_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_RETRY_TRAITS_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RetryTraitsIncludes }}
+#include "google/cloud/status.h"
+#include "google/cloud/version.h"
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 {{- "\n" }}

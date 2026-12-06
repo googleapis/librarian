@@ -120,12 +120,10 @@ func TestFormatClassComments(t *testing.T) {
 			want: classComments{},
 		},
 		{
-			name:          "empty leading comment falls back to Client suffix",
+			name:          "empty leading comment leaves Lines empty for template fallback",
 			svc:           api.NewTestService("Service").WithPackage("test.v1"),
 			effectiveName: "Service",
-			want: classComments{
-				Lines: []string{" ServiceClient"},
-			},
+			want:          classComments{},
 		},
 		{
 			name: "multi-paragraph comment with references and api_version",
@@ -139,8 +137,6 @@ func TestFormatClassComments(t *testing.T) {
 					" Service for disks.",
 					"",
 					" Uses [Request][test.v1.Request].",
-					"",
-					" This client uses Disks version 2026-11-01.",
 				},
 				References: []commentReference{
 					{Symbol: "test.v1.Request", File: "test/v1/common.proto", Line: 9},
@@ -233,12 +229,12 @@ func TestFormatParameterComment(t *testing.T) {
 				Name:      "namespace_",
 				FirstLine: " Required. Resource namespace.",
 				ContinuationLines: []string{
-					" @n",
+					"",
 					" Updated second paragraph.",
-					" @n",
+					"",
 					" Third paragraph.",
 				},
-				RawText: " Required. Resource namespace.\n @n\n Updated second paragraph.\n @n\n Third paragraph.",
+				RawText: " Required. Resource namespace.\n\n Updated second paragraph.\n\n Third paragraph.",
 			},
 		},
 		{
@@ -251,7 +247,7 @@ func TestFormatParameterComment(t *testing.T) {
 				Truncated:         true,
 				InputTypeName:     "CreateWidgetRequest",
 				InputTypeFullName: "test.v1.CreateWidgetRequest",
-				RawText:           " Brief first paragraph.\nFor more information, see [CreateWidgetRequest][test.v1.CreateWidgetRequest].",
+				RawText:           " Brief first paragraph.",
 			},
 		},
 	} {

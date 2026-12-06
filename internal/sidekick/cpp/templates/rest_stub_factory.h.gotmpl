@@ -18,7 +18,10 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_REST_STUB_FACTORY_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_REST_STUB_FACTORY_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RestStubFactoryHeaderIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_stub.h"
+#include "google/cloud/options.h"
+#include "google/cloud/version.h"
+#include <memory>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 

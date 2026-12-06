@@ -112,7 +112,7 @@ type serviceAnnotations struct {
 	Methods            []*api.Method
 	AsyncMethods       []*api.Method
 	BespokeMethods     []bespokeMethodAnnotation
-	serviceIncludes
+	mixinMethods       []*api.Method
 }
 
 func (s *serviceAnnotations) FilePrefix() string {
@@ -416,18 +416,6 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 	methods := slices.Concat(nativeMethods, mixinMethods)
 	asyncMethods := activeAsyncMethods(s, c.GenAsyncRPCs)
 	hasLongrunning := slices.ContainsFunc(methods, isLongrunningOperation)
-	hasPaginated := slices.ContainsFunc(methods, func(m *api.Method) bool {
-		return isPaginated(m, c.PaginationOverrides)
-	})
-	hasAsync := len(asyncMethods) > 0 || hasLongrunning
-	hasStreamingRead := slices.ContainsFunc(methods, isStreamingRead)
-	hasStreamingWrite := slices.ContainsFunc(methods, isStreamingWrite)
-	hasBidirStreaming := slices.ContainsFunc(methods, isBidirStreaming)
-	hasAsyncStreamingRead := slices.ContainsFunc(asyncMethods, isStreamingRead)
-	hasAsyncStreamingWrite := slices.ContainsFunc(asyncMethods, isStreamingWrite)
-	hasExplicitRouting := slices.ContainsFunc(methods, func(m *api.Method) bool {
-		return len(m.RawRoutingParameters()) > 0
-	})
 
 	var nonLROMixinStubs []mixinStubInfo
 	for _, stub := range orderedMixinStubs(mixinMethods, hasLongrunning) {
@@ -441,10 +429,6 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		return err
 	}
 	lroSvcAnn := buildLongrunningServiceAnnotation(lroSvcInfo)
-	lroIncludeHeader := ""
-	if lroSvcAnn != nil {
-		lroIncludeHeader = lroSvcAnn.IncludeHeader
-	}
 
 	iamInfo := detectIAMOptimisticConcurrency(methods)
 	var iamAnn *iamConcurrencyAnnotation
@@ -485,50 +469,17 @@ func (c *codec) annotateService(model *api.API, s *api.Service, mAnn *modelAnnot
 		Methods:            methods,
 		AsyncMethods:       asyncMethods,
 		BespokeMethods:     bespokeMethods,
+		mixinMethods:       mixinMethods,
 	}
 	if !strings.HasSuffix(sAnn.ServiceEndpointEnvVar(), "_ENDPOINT") {
 		return fmt.Errorf("%w: %q", ErrInvalidEndpointEnvVar, sAnn.ServiceEndpointEnvVar())
 	}
-	sAnn.serviceIncludes = buildServiceIncludes(serviceIncludeInput{
-		codec:                  c,
-		prefix:                 sAnn.FilePrefix(),
-		protoFile:              protoFile,
-		methods:                methods,
-		mixinMethods:           mixinMethods,
-		asyncMethods:           asyncMethods,
-		lroIncludeHeader:       lroIncludeHeader,
-		hasLocationParam:       sAnn.HasLocationEndpointParam(),
-		hasLongrunning:         sAnn.HasLongrunningMethod(),
-		hasGRPCLongrunning:     sAnn.HasGRPCLongrunningMethod(),
-		hasPaginated:           hasPaginated,
-		hasRequestID:           sAnn.HasRequestID(),
-		hasAsync:               hasAsync,
-		hasStreamingRead:       hasStreamingRead,
-		hasStreamingWrite:      hasStreamingWrite,
-		hasBidirStreaming:      hasBidirStreaming,
-		hasAsyncStreamingRead:  hasAsyncStreamingRead,
-		hasAsyncStreamingWrite: hasAsyncStreamingWrite,
-		hasExplicitRouting:     hasExplicitRouting,
-		hasIAM:                 iamAnn != nil,
-	})
 	s.SetAnnotations(sAnn)
-	usesDeprecatedSigField := false
 	for _, m := range uniqueActiveMethods(methods, asyncMethods) {
 		if err := c.annotateMethod(model, s, m, sAnn, iamInfo); err != nil {
 			return err
 		}
-		if mAnn, ok := m.Codec().(*methodAnnotations); ok && mAnn.UsesDeprecatedSignatureField {
-			usesDeprecatedSigField = true
-		}
 	}
-	prefix := sAnn.FilePrefix()
-	sAnn.ClientCcIncludes = buildClientCcIncludes(
-		usesDeprecatedSigField,
-		path.Join(c.ProductPath, prefix+"_client.h"),
-		c.MergeOptionsHeader,
-		iamAnn != nil,
-		path.Join(c.ProductPath, prefix+"_options.h"),
-	)
 	return nil
 }
 

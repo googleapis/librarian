@@ -18,7 +18,35 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_CONNECTION_IMPL_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_CONNECTION_IMPL_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.ConnectionImplHeaderIncludes }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "{{ .Codec.HeaderPrefix }}_connection_idempotency_policy.h"
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_retry_traits.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_stub.h"
+{{- if .Codec.HasBidirStreamingMethod }}
+#include "google/cloud/async_streaming_read_write_rpc.h"
+{{- end }}
+#include "google/cloud/background_threads.h"
+#include "google/cloud/backoff_policy.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/cloud/future.h"
+{{- end }}
+{{- if .Codec.HasRequestID }}
+#include "google/cloud/internal/invocation_id_generator.h"
+{{- end }}
+#include "google/cloud/options.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/cloud/polling_policy.h"
+{{- end }}
+#include "google/cloud/status_or.h"
+{{- if .Codec.HasStreamingReadOrPaginatedMethod }}
+#include "google/cloud/stream_range.h"
+{{- end }}
+#include "google/cloud/version.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/longrunning/operations.grpc.pb.h"
+{{- end }}
+#include <memory>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 {{- range .Codec.Methods }}
@@ -44,7 +72,7 @@ class {{ .Codec.ConnectionClassName }}Impl
   {{- include "templates/partials/connection_override_decls" .Codec }}
   {{- range .Codec.BespokeMethods }}
   {{- "\n" }}
-{{ .ReturnType }} {{ .Name }}{{ .HeaderParams }} override;
+  {{ .ReturnType }} {{ .Name }}{{ .HeaderParams }} override;
   {{- end }}
 
  private:

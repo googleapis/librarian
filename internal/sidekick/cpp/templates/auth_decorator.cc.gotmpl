@@ -15,7 +15,22 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.AuthCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_auth_decorator.h"
+{{- if .Codec.HasBidirStreamingMethod }}
+#include "google/cloud/internal/async_read_write_stream_auth.h"
+{{- end }}
+{{- if .Codec.HasAsyncStreamingReadMethod }}
+#include "google/cloud/internal/async_streaming_read_rpc_auth.h"
+{{- end }}
+{{- if .Codec.HasAsyncStreamingWriteMethod }}
+#include "google/cloud/internal/async_streaming_write_rpc_auth.h"
+{{- end }}
+{{- if .Codec.HasStreamingWriteMethod }}
+#include "google/cloud/internal/streaming_write_rpc_impl.h"
+{{- end }}
+#include "{{ .Codec.ProtoGrpcHeaderPath }}"
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/ports_def" . }}
 {{- "\n" }}

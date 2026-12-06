@@ -226,10 +226,10 @@ func TestGenerate_Content(t *testing.T) {
 			want: wantLicense2021 + "\n" +
 				"#ifndef GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_SECRET_MANAGER_CLIENT_H\n" +
 				"#define GOOGLE_CLOUD_CPP_GOOGLE_CLOUD_SECRETMANAGER_V1_SECRET_MANAGER_CLIENT_H\n\n" +
+				"#include \"google/cloud/secretmanager/v1/secret_manager_connection.h\"\n" +
 				"#include \"google/cloud/future.h\"\n" +
 				"#include \"google/cloud/options.h\"\n" +
 				"#include \"google/cloud/polling_policy.h\"\n" +
-				"#include \"google/cloud/secretmanager/v1/secret_manager_connection.h\"\n" +
 				"#include \"google/cloud/status_or.h\"\n" +
 				"#include \"google/cloud/version.h\"\n" +
 				"#include <memory>\n" +

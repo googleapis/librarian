@@ -18,7 +18,12 @@ limitations under the License.
 #ifndef {{ .Codec.PublicHeaderGuardPrefix }}_OPTIONS_H
 #define {{ .Codec.PublicHeaderGuardPrefix }}_OPTIONS_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.OptionsIncludes }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "{{ .Codec.HeaderPrefix }}_connection_idempotency_policy.h"
+#include "google/cloud/backoff_policy.h"
+#include "google/cloud/options.h"
+#include "google/cloud/version.h"
+#include <memory>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
 {{- "\n" }}

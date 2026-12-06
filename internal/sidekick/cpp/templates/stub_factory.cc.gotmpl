@@ -15,7 +15,24 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.StubFactoryCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_stub_factory.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_auth_decorator.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_logging_decorator.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_metadata_decorator.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_stub.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_tracing_stub.h"
+#include "google/cloud/common_options.h"
+#include "google/cloud/grpc_options.h"
+#include "google/cloud/internal/algorithm.h"
+#include "google/cloud/internal/opentelemetry.h"
+#include "google/cloud/log.h"
+#include "google/cloud/options.h"
+{{- range .Codec.MixinGrpcHeaders }}
+#include "{{ . }}"
+{{- end }}
+#include "{{ .Codec.ProtoGrpcHeaderPath }}"
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/ports_def" . }}
 {{- "\n" }}

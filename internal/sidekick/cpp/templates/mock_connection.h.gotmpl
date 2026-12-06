@@ -18,7 +18,8 @@ limitations under the License.
 #ifndef {{ .Codec.MockHeaderGuardPrefix }}_CONNECTION_H
 #define {{ .Codec.MockHeaderGuardPrefix }}_CONNECTION_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.MockConnectionHeaderIncludes }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include <gmock/gmock.h>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Mocks }}
 {{- "\n" }}
@@ -89,7 +90,7 @@ class {{ .Codec.MockConnectionClassName }} : public {{ .Codec.Namespaces.Public 
     {{ .Codec.Longrunning.OperationCppType }} const& operation), (override));
   {{- else if .Codec.IsPaginated }}
   {{- "\n" }}
-  MOCK_METHOD((StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>),
+  MOCK_METHOD((StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>),
   {{ .Codec.Name }},
   ({{ .Codec.RequestCppType }} request), (override));
   {{- else if .Codec.IsStreamingRead }}

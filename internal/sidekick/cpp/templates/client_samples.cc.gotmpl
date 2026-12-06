@@ -15,7 +15,24 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.SamplesIncludes }}
+#include "{{ .Codec.HeaderPrefix }}_client.h"
+#include "{{ .Codec.HeaderPrefix }}_connection_idempotency_policy.h"
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+#include "google/cloud/common_options.h"
+#include "google/cloud/credentials.h"
+{{- if .Codec.IsExperimental }}
+#include "google/cloud/experimental_tag.h"
+{{- end }}
+#include "google/cloud/internal/getenv.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/cloud/polling_policy.h"
+{{- end }}
+#include "google/cloud/testing_util/example_driver.h"
+#include "google/cloud/universe_domain.h"
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
 
 // clang-format off
 // main-dox-marker: {{ .Codec.Namespaces.Public }}::{{ .Codec.ClientClassName }}

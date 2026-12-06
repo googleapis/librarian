@@ -566,15 +566,15 @@ func effectiveHTTPRule(method *api.Method) *api.RawHTTPRule {
 	return method.ProtoRawHTTP()
 }
 
-func defaultIdempotency(method *api.Method) string {
+func defaultIsIdempotent(method *api.Method) bool {
 	if isKnownIdempotentMethod(method) {
-		return "kIdempotent"
+		return true
 	}
 	if rule := effectiveHTTPRule(method); rule != nil {
 		switch strings.ToLower(rule.Verb) {
 		case "get", "put":
-			return "kIdempotent"
+			return true
 		}
 	}
-	return "kNonIdempotent"
+	return false
 }

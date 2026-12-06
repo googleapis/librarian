@@ -137,7 +137,7 @@ type methodAnnotations struct {
 	IsBidirStreaming             bool
 	Pagination                   *paginationInfo
 	Longrunning                  *longrunningMethodInfo
-	Idempotency                  string
+	IsIdempotent                 bool
 	IsIAMConcurrencySetMethod    bool
 	RequestIDFieldName           string
 	ExplicitRouting              []routingGroupAnnotation
@@ -285,7 +285,7 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		return err
 	}
 	lroInfo := analyzeLongrunningMethod(m, model)
-	idem := defaultIdempotency(m)
+	idem := defaultIsIdempotent(m)
 	if override, ok := c.IdempotencyOverrides[sAnn.OriginalName+"."+m.Name()]; ok {
 		idem = override
 	}
@@ -350,7 +350,7 @@ func (c *codec) annotateMethod(model *api.API, s *api.Service, m *api.Method, sA
 		IsBidirStreaming:          bidir,
 		Pagination:                pageInfo,
 		Longrunning:               lroInfo,
-		Idempotency:               idem,
+		IsIdempotent:              idem,
 		IsIAMConcurrencySetMethod: iamInfo != nil && iamInfo.SetMethod == m,
 		RequestIDFieldName:        reqIDField,
 		ExplicitRouting:           explicitGroups,

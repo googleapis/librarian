@@ -18,7 +18,22 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_REST_STUB_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_REST_STUB_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RestStubHeaderIncludes }}
+#include "google/cloud/completion_queue.h"
+#include "google/cloud/internal/rest_client.h"
+#include "google/cloud/internal/rest_context.h"
+#include "google/cloud/status_or.h"
+#include "google/cloud/version.h"
+{{- range .Codec.AdditionalProtoHeaders }}
+#include "{{ . }}"
+{{- end }}
+{{- range .Codec.MixinProtoHeaders }}
+#include "{{ . }}"
+{{- end }}
+#include "{{ .Codec.ProtoHeaderPath }}"
+{{- if .Codec.RestStubLROHeader }}
+#include "{{ .Codec.RestStubLROHeader }}"
+{{- end }}
+#include <memory>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 
@@ -83,51 +98,7 @@ class Default{{ .Codec.RestStubClassName }} : public {{ .Codec.RestStubClassName
       std::shared_ptr<rest_internal::RestClient> operations,
       {{- end }}
       Options options);
-  {{- range .Codec.Methods }}
-  {{- if .Codec.IsRestMethod }}
-  {{- if .Codec.IsLongrunning }}
-
-  future<StatusOr<{{ .Codec.ResponseCppType }}>> Async{{ .Codec.Name }}(
-      google::cloud::CompletionQueue& cq,
-      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
-      google::cloud::internal::ImmutableOptions options,
-      {{ .Codec.RequestCppType }} const& request) override;
-
-  StatusOr<{{ .Codec.ResponseCppType }}> {{ .Codec.Name }}(
-      google::cloud::rest_internal::RestContext& rest_context,
-      Options const& options, {{ .Codec.RequestCppType }} const& request) override;
-  {{- else }}
-
-  {{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }} {{ .Codec.Name }}(
-      google::cloud::rest_internal::RestContext& rest_context,
-      Options const& options, {{ .Codec.RequestCppType }} const& request) override;
-  {{- end }}
-  {{- end }}
-  {{- end }}
-  {{- range .Codec.AsyncMethods }}
-  {{- if .Codec.IsRestAsyncMethod }}
-
-  future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}> Async{{ .Codec.Name }}(
-      google::cloud::CompletionQueue& cq,
-      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
-      google::cloud::internal::ImmutableOptions options,
-      {{ .Codec.RequestCppType }} const& request) override;
-  {{- end }}
-  {{- end }}
-  {{- if .Codec.HasLongrunningMethod }}
-
-  future<StatusOr<{{ .Codec.LongrunningService.ResponseCppType }}>> AsyncGetOperation(
-      google::cloud::CompletionQueue& cq,
-      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
-      google::cloud::internal::ImmutableOptions options,
-      {{ .Codec.LongrunningService.GetOperationRequestType }} const& request) override;
-
-  future<Status> AsyncCancelOperation(
-      google::cloud::CompletionQueue& cq,
-      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
-      google::cloud::internal::ImmutableOptions options,
-      {{ .Codec.LongrunningService.CancelOperationRequestType }} const& request) override;
-  {{- end }}
+  {{- include "templates/partials/rest_stub_public_methods" .Codec }}
 
  private:
   std::shared_ptr<rest_internal::RestClient> service_;

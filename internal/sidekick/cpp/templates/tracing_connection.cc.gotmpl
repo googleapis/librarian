@@ -15,7 +15,13 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.TracingConnectionCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_tracing_connection.h"
+#include "google/cloud/internal/opentelemetry.h"
+{{- if .Codec.HasStreamingReadOrPaginatedMethod }}
+#include "google/cloud/internal/traced_stream_range.h"
+{{- end }}
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 {{- "\n" }}
@@ -41,12 +47,12 @@ StreamRange<{{ .Codec.ResponseCppType }}>
 }
 {{- else if .Codec.IsStreamingWrite }}
 {{- else if .Codec.IsPaginated }}
-StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
+StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>
 {{ .Codec.Service.TracingConnectionClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} request) {
   auto span = internal::MakeSpan("{{ .Codec.Service.Namespaces.Public }}::{{ .Codec.Service.ConnectionClassName }}::{{ .Codec.Name }}");
   internal::OTelScope scope(span);
   auto sr = child_->{{ .Codec.Name }}(std::move(request));
-  return internal::MakeTracedStreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>(
+  return internal::MakeTracedStreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>(
         std::move(span), std::move(sr));
 }{{- "\n" }}
 {{- else if .Codec.IsLongrunning }}

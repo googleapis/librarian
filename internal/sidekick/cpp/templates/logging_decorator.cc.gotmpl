@@ -15,7 +15,29 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.LoggingCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_logging_decorator.h"
+{{- if .Codec.HasBidirStreamingMethod }}
+#include "google/cloud/internal/async_read_write_stream_logging.h"
+{{- end }}
+{{- if .Codec.HasAsyncStreamingReadMethod }}
+#include "google/cloud/internal/async_streaming_read_rpc_logging.h"
+{{- end }}
+{{- if .Codec.HasAsyncStreamingWriteMethod }}
+#include "google/cloud/internal/async_streaming_write_rpc_logging.h"
+{{- end }}
+#include "google/cloud/internal/log_wrapper.h"
+{{- if .Codec.HasStreamingReadMethod }}
+#include "google/cloud/internal/streaming_read_rpc_logging.h"
+{{- end }}
+{{- if .Codec.HasStreamingWriteMethod }}
+#include "google/cloud/internal/streaming_write_rpc_logging.h"
+{{- end }}
+#include "google/cloud/status_or.h"
+#include "{{ .Codec.ProtoGrpcHeaderPath }}"
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/ports_def" . }}
 {{- "\n" }}

@@ -133,7 +133,7 @@ func TestNewCodec(t *testing.T) {
 				OmittedServices:             map[string]bool{"LegacyService": true},
 				RetryableStatusCodes:        []string{"kUnavailable"},
 				ServiceNameMapping:          map[string]string{"Publisher": "TopicAdmin"},
-				IdempotencyOverrides:        map[string]string{"Disks.Insert": "kIdempotent", "Disks.Get": "kNonIdempotent"},
+				IdempotencyOverrides:        map[string]bool{"Disks.Insert": true, "Disks.Get": false},
 				OmitClient:                  true,
 				OmitConnection:              true,
 				OmitStubFactory:             true,

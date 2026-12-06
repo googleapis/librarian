@@ -18,7 +18,45 @@ limitations under the License.
 #ifndef {{ .Codec.InternalHeaderGuardPrefix }}_STUB_H
 #define {{ .Codec.InternalHeaderGuardPrefix }}_STUB_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.StubHeaderIncludes }}
+{{- if .Codec.HasBidirStreamingMethod }}
+#include "google/cloud/async_streaming_read_write_rpc.h"
+{{- end }}
+{{- if .Codec.HasAsyncOrBidirMethod }}
+#include "google/cloud/completion_queue.h"
+{{- end }}
+{{- if .Codec.HasAsyncMethod }}
+#include "google/cloud/future.h"
+{{- end }}
+{{- if .Codec.HasAsyncStreamingReadMethod }}
+#include "google/cloud/internal/async_streaming_read_rpc.h"
+{{- end }}
+{{- if .Codec.HasAsyncStreamingWriteMethod }}
+#include "google/cloud/internal/async_streaming_write_rpc.h"
+{{- end }}
+{{- if .Codec.HasStreamingReadMethod }}
+#include "google/cloud/internal/streaming_read_rpc.h"
+{{- end }}
+{{- if .Codec.HasStreamingWriteMethod }}
+#include "google/cloud/internal/streaming_write_rpc.h"
+{{- end }}
+#include "google/cloud/options.h"
+#include "google/cloud/status_or.h"
+#include "google/cloud/version.h"
+{{- range .Codec.AdditionalProtoHeaders }}
+#include "{{ . }}"
+{{- end }}
+{{- range .Codec.MixinGrpcHeaders }}
+#include "{{ . }}"
+{{- end }}
+#include "{{ .Codec.ProtoGrpcHeaderPath }}"
+{{- if .Codec.StubNeedsOperationsGrpcHeader }}
+#include "google/longrunning/operations.grpc.pb.h"
+{{- end }}
+{{- if .Codec.HasExperimentalOperationContext }}
+#include "{{ .Codec.OperationContextHeaderPath }}"
+{{- end }}
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/ports_def" . }}
 {{- "\n" }}

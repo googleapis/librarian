@@ -15,7 +15,16 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.RestStubCcIncludes }}
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_stub.h"
+#include "google/cloud/common_options.h"
+#include "google/cloud/internal/rest_stub_helpers.h"
+#include "google/cloud/status_or.h"
+#include "{{ .Codec.ProtoHeaderPath }}"
+{{- if .Codec.HasLongrunningMethod }}
+#include "{{ .Codec.LROIncludeHeader }}"
+{{- end }}
+#include <memory>
+#include <utility>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
 {{- if .Codec.HasLongrunningMethod }}

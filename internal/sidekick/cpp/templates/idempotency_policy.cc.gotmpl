@@ -15,7 +15,8 @@ limitations under the License.
 */}}
 {{- include "templates/partials/license" .Codec.License }}
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.IdempotencyPolicyCcIncludes }}
+#include "{{ .Codec.HeaderPrefix }}_connection_idempotency_policy.h"
+#include <memory>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
 {{- "\n" }}
@@ -40,21 +41,21 @@ Idempotency {{ .Codec.Service.IdempotencyClassName }}::{{ .Codec.Name }}(
 {{- if .Codec.HasRequestID }}
 Idempotency {{ .Codec.Service.IdempotencyClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} request) { // NOLINT
   if (!request.{{ .Codec.RequestIDFieldName }}().empty()) return Idempotency::kIdempotent;
-  return Idempotency::{{ .Codec.Idempotency }};
+  return {{ if .Codec.IsIdempotent }}Idempotency::kIdempotent{{ else }}Idempotency::kNonIdempotent{{ end }};
 }
 {{- else }}
 Idempotency {{ .Codec.Service.IdempotencyClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }}) {  // NOLINT
-  return Idempotency::{{ .Codec.Idempotency }};
+  return {{ if .Codec.IsIdempotent }}Idempotency::kIdempotent{{ else }}Idempotency::kNonIdempotent{{ end }};
 }
 {{- end }}
 {{- else if .Codec.HasRequestID }}
 Idempotency {{ .Codec.Service.IdempotencyClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) {
   if (!request.{{ .Codec.RequestIDFieldName }}().empty()) return Idempotency::kIdempotent;
-  return Idempotency::{{ .Codec.Idempotency }};
+  return {{ if .Codec.IsIdempotent }}Idempotency::kIdempotent{{ else }}Idempotency::kNonIdempotent{{ end }};
 }
 {{- else }}
 Idempotency {{ .Codec.Service.IdempotencyClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} const&) {
-  return Idempotency::{{ .Codec.Idempotency }};
+  return {{ if .Codec.IsIdempotent }}Idempotency::kIdempotent{{ else }}Idempotency::kNonIdempotent{{ end }};
 }
 {{- end }}
 {{- end }}

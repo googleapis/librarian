@@ -18,7 +18,12 @@ limitations under the License.
 #ifndef {{ .Codec.PublicHeaderGuardPrefix }}_CONNECTION_IDEMPOTENCY_POLICY_H
 #define {{ .Codec.PublicHeaderGuardPrefix }}_CONNECTION_IDEMPOTENCY_POLICY_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.IdempotencyPolicyHeaderIncludes }}
+#include "google/cloud/idempotency.h"
+#include "google/cloud/version.h"
+{{- range .Codec.IdempotencyPolicyProtoHeaders }}
+#include "{{ . }}"
+{{- end }}
+#include <memory>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
 {{- "\n" }}

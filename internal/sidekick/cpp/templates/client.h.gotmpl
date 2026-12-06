@@ -18,7 +18,39 @@ limitations under the License.
 #ifndef {{ .Codec.PublicHeaderGuardPrefix }}_CLIENT_H
 #define {{ .Codec.PublicHeaderGuardPrefix }}_CLIENT_H
 {{- "\n" }}
-{{- include "templates/partials/includes" .Codec.ClientHeaderIncludes }}
+{{- if .Codec.GenerateGrpcTransport }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+{{- else }}
+#include "{{ .Codec.HeaderPrefix }}_rest_connection.h"
+{{- end }}
+{{- if .Codec.IsExperimental }}
+#include "google/cloud/experimental_tag.h"
+{{- end }}
+#include "google/cloud/future.h"
+{{- if .Codec.HasIAM }}
+#include "google/cloud/internal/make_status.h"
+{{- end }}
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/cloud/no_await_tag.h"
+{{- end }}
+#include "google/cloud/options.h"
+#include "google/cloud/polling_policy.h"
+#include "google/cloud/status_or.h"
+#include "google/cloud/version.h"
+{{- if .Codec.HasIAM }}
+#include "google/cloud/iam_updater.h"
+{{- end }}
+{{- range .Codec.MethodSignatureWKTIncludes }}
+#include "{{ . }}"
+{{- end }}
+{{- if .Codec.HasGRPCLongrunningMethod }}
+#include "google/longrunning/operations.grpc.pb.h"
+{{- end }}
+{{- if .Codec.HasMessageWithMapField }}
+#include <map>
+{{- end }}
+#include <memory>
+#include <string>
 {{- "\n" }}
 {{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
 {{- "\n" }}
@@ -95,7 +127,7 @@ class {{ .Codec.ClientClassName }} {
   {{- if .Method.Deprecated }}
   GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
   {{- end }}
-  StreamRange<{{ .Method.Pagination.RangeOutputCppType }}>
+  StreamRange<{{ template "templates/partials/pagination_range_type" .Method.Pagination }}>
   {{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts = {});
   {{- else if .Method.IsStreamingRead }}
   {{- "\n" }}
@@ -168,7 +200,7 @@ class {{ .Codec.ClientClassName }} {
   {{- if .Codec.Deprecated }}
   GOOGLE_CLOUD_CPP_DEPRECATED("This RPC is deprecated.")
   {{- end }}
-  StreamRange<{{ .Codec.Pagination.RangeOutputCppType }}>
+  StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>
   {{ .Codec.Name }}({{ .Codec.RequestCppType }} request, Options opts = {});
   {{- else if .Codec.IsStreamingRead }}
   {{- "\n" }}
@@ -217,7 +249,7 @@ class {{ .Codec.ClientClassName }} {
   ///
   // clang-format on
   {{- end }}
-{{ .ReturnType }} {{ .Name }}{{ .ClientHeaderParams }};
+  {{ .ReturnType }} {{ .Name }}{{ .ClientHeaderParams }};
   {{- end }}
   {{- if not .Codec.HasBespokeMethods }}
   {{- "\n" }}

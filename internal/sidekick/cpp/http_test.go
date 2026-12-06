@@ -487,7 +487,7 @@ func TestDefaultIdempotencyAndStreamingPredicates(t *testing.T) {
 	for _, test := range []struct {
 		name            string
 		method          *api.Method
-		wantIdempotency string
+		wantIdempotent  bool
 		wantStreamRead  bool
 		wantStreamWrite bool
 		wantBidir       bool
@@ -498,51 +498,51 @@ func TestDefaultIdempotencyAndStreamingPredicates(t *testing.T) {
 			method: api.NewTestMethod("GetIamPolicy").
 				WithInput(iamGetReq).WithOutput(iamPolicy).
 				WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{resource}:getIamPolicy"}),
-			wantIdempotency: "kIdempotent",
+			wantIdempotent: true,
 		},
 		{
 			name: "TestIamPermissions is idempotent",
 			method: api.NewTestMethod("TestIamPermissions").
 				WithInput(iamTestReq).WithOutput(iamTestResp).
 				WithRawHTTP(&api.RawHTTPRule{Verb: "post", Path: "/v1/{resource}:testIamPermissions"}),
-			wantIdempotency: "kIdempotent",
+			wantIdempotent: true,
 		},
 		{
 			name: "HTTP GET is idempotent",
 			method: api.NewTestMethod("GetItem").
 				WithInput(plainMsg).WithOutput(plainMsg).
 				WithRawHTTP(&api.RawHTTPRule{Verb: "get", Path: "/v1/items/{id}"}),
-			wantIdempotency: "kIdempotent",
+			wantIdempotent: true,
 		},
 		{
 			name: "HTTP PUT is idempotent",
 			method: api.NewTestMethod("ReplaceItem").
 				WithInput(plainMsg).WithOutput(plainMsg).
 				WithRawHTTP(&api.RawHTTPRule{Verb: "put", Path: "/v1/items/{id}"}),
-			wantIdempotency: "kIdempotent",
+			wantIdempotent: true,
 		},
 		{
 			name: "HTTP DELETE returning Empty is non-idempotent",
 			method: api.NewTestMethod("DeleteItem").
 				WithInput(plainMsg).WithOutput(emptyMsg).
 				WithRawHTTP(&api.RawHTTPRule{Verb: "delete", Path: "/v1/items/{id}"}),
-			wantIdempotency: "kNonIdempotent",
-			wantEmpty:       true,
+			wantIdempotent: false,
+			wantEmpty:      true,
 		},
 		{
 			name: "server streaming read",
 			method: api.NewTestMethod("ReadRows").
 				WithInput(plainMsg).WithOutput(plainMsg).
 				WithServerSideStreaming(),
-			wantIdempotency: "kNonIdempotent",
-			wantStreamRead:  true,
+			wantIdempotent: false,
+			wantStreamRead: true,
 		},
 		{
 			name: "client streaming write",
 			method: api.NewTestMethod("WriteRows").
 				WithInput(plainMsg).WithOutput(plainMsg).
 				WithClientSideStreaming(),
-			wantIdempotency: "kNonIdempotent",
+			wantIdempotent:  false,
 			wantStreamWrite: true,
 		},
 		{
@@ -550,31 +550,31 @@ func TestDefaultIdempotencyAndStreamingPredicates(t *testing.T) {
 			method: api.NewTestMethod("Chat").
 				WithInput(plainMsg).WithOutput(plainMsg).
 				WithBidiStreaming(),
-			wantIdempotency: "kNonIdempotent",
-			wantBidir:       true,
+			wantIdempotent: false,
+			wantBidir:      true,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			type methodPredicates struct {
-				Idempotency string
-				StreamRead  bool
-				StreamWrite bool
-				Bidir       bool
-				Empty       bool
+				IsIdempotent bool
+				StreamRead   bool
+				StreamWrite  bool
+				Bidir        bool
+				Empty        bool
 			}
 			want := methodPredicates{
-				Idempotency: test.wantIdempotency,
-				StreamRead:  test.wantStreamRead,
-				StreamWrite: test.wantStreamWrite,
-				Bidir:       test.wantBidir,
-				Empty:       test.wantEmpty,
+				IsIdempotent: test.wantIdempotent,
+				StreamRead:   test.wantStreamRead,
+				StreamWrite:  test.wantStreamWrite,
+				Bidir:        test.wantBidir,
+				Empty:        test.wantEmpty,
 			}
 			got := methodPredicates{
-				Idempotency: defaultIdempotency(test.method),
-				StreamRead:  isStreamingRead(test.method),
-				StreamWrite: isStreamingWrite(test.method),
-				Bidir:       isBidirStreaming(test.method),
-				Empty:       isResponseTypeEmpty(test.method),
+				IsIdempotent: defaultIsIdempotent(test.method),
+				StreamRead:   isStreamingRead(test.method),
+				StreamWrite:  isStreamingWrite(test.method),
+				Bidir:        isBidirStreaming(test.method),
+				Empty:        isResponseTypeEmpty(test.method),
 			}
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
