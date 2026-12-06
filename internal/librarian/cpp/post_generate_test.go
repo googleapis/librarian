@@ -113,8 +113,6 @@ func TestPostGenerate(t *testing.T) {
 ./include/google/cloud/beta/disks/v1/mocks
 ./include/google/cloud/gamma
 ./include/google/cloud/gamma/internal
-./include/google/extra
-./include/google/extra/v1
 ./include/google/gamma
 ./include/google/gamma/v2
 ./include/google/identity
@@ -313,9 +311,8 @@ func TestPostGenerate_Error(t *testing.T) {
 						Cpp: &config.CppLibrary{
 							Services: []*config.CppService{
 								{
-									ServiceProtoPath:     "google/cloud/alpha/v1/alpha.proto",
-									AdditionalProtoFiles: []string{"google/extra/v1/extra.proto"},
-									ProductPath:          "google/cloud/alpha/v1",
+									ServiceProtoPath: "google/cloud/alpha/v1/alpha.proto",
+									ProductPath:      "google/cloud/alpha/v1",
 								},
 							},
 						},

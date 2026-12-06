@@ -110,18 +110,10 @@ func expectedInstallDirectories(cfg *config.Config) ([]string, error) {
 			if protoDir := path.Dir(protoPath); protoDir != "." && protoDir != "" {
 				dirs = append(dirs, parentPaths("./include/"+protoDir)...)
 			}
-			for _, extra := range svc.AdditionalProtoFiles {
-				if strings.TrimSpace(extra) == "" {
-					continue
-				}
-				extraPath, err := validateProtoPath(extra)
-				if err != nil {
-					return nil, fmt.Errorf("%w: library %q", err, lib.Name)
-				}
-				if extraDir := path.Dir(extraPath); extraDir != "." && extraDir != "" {
-					dirs = append(dirs, parentPaths("./include/"+extraDir)...)
-				}
-			}
+			// AdditionalProtoFiles are intentionally excluded because they can
+			// reference external or separately managed protos (such as
+			// google/protobuf/struct.proto or grafeas/v1/grafeas.proto) that
+			// are not owned by per-library install lists.
 			if !svc.OmitConnection {
 				dirs = append(dirs, "./include/"+productPath+"/mocks")
 			}
