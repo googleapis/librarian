@@ -103,6 +103,19 @@ type CppLibrary struct {
 	// replacements applied to generated method parameter comments.
 	ParameterCommentSubstitutions []*CppCommentSubstitution `yaml:"parameter_comment_substitutions,omitempty"`
 
+	// Acronyms lists CamelCase tokens treated as single words when converting
+	// service names to snake_case file prefixes and environment variables
+	// (e.g., "BigQuery").
+	Acronyms []string `yaml:"acronyms,omitempty"`
+
+	// HTTPOperationServices configures polling and cancellation for custom HTTP
+	// long-running operation services referenced by google.cloud.operation_service.
+	HTTPOperationServices []*CppHTTPOperationService `yaml:"http_operation_services,omitempty"`
+
+	// PaginationOverrides configures non-AIP-4233 pagination targets for RPCs
+	// using max_results and page_token / next_page_token.
+	PaginationOverrides []*CppPaginationOverride `yaml:"pagination_overrides,omitempty"`
+
 	// Services lists the protobuf service targets generated for this library.
 	Services []*CppService `yaml:"services,omitempty"`
 }
@@ -141,6 +154,10 @@ type CppService struct {
 	// RetryableStatusCodes lists gRPC status codes (optionally service-qualified)
 	// treated as retryable transient errors.
 	RetryableStatusCodes []string `yaml:"retryable_status_codes,omitempty"`
+
+	// OmitRetryTraits omits generating the *_retry_traits.h header when retry
+	// traits are provided by handwritten code.
+	OmitRetryTraits bool `yaml:"omit_retry_traits,omitempty"`
 
 	// OmitClient skips generating the *Client class, samples, and sources files.
 	OmitClient bool `yaml:"omit_client,omitempty"`
@@ -213,7 +230,7 @@ type CppService struct {
 	IdempotencyOverrides []*CppIdempotencyOverride `yaml:"idempotency_overrides,omitempty"`
 
 	// BespokeMethods declares additional handwritten methods surfaced on
-	// generated client, connection, and mock classes.
+	// generated client and connection classes.
 	BespokeMethods []*CppBespokeMethod `yaml:"bespoke_methods,omitempty"`
 
 	// DisableOpenTelemetryTracing sets OpenTelemetryTracingOption to false in
@@ -239,6 +256,17 @@ type CppService struct {
 	// ParameterCommentSubstitutions defines service-level literal text
 	// replacements applied to generated method parameter comments.
 	ParameterCommentSubstitutions []*CppCommentSubstitution `yaml:"parameter_comment_substitutions,omitempty"`
+
+	// Acronyms lists service-level CamelCase tokens treated as single words when
+	// converting service names to snake_case.
+	Acronyms []string `yaml:"acronyms,omitempty"`
+
+	// HTTPOperationServices lists service-level custom HTTP long-running
+	// operation service configurations.
+	HTTPOperationServices []*CppHTTPOperationService `yaml:"http_operation_services,omitempty"`
+
+	// PaginationOverrides lists service-level non-AIP-4233 pagination targets.
+	PaginationOverrides []*CppPaginationOverride `yaml:"pagination_overrides,omitempty"`
 }
 
 // CppIdempotencyOverride overrides the idempotency classification for a single
@@ -251,8 +279,8 @@ type CppIdempotencyOverride struct {
 	Idempotency string `yaml:"idempotency"`
 }
 
-// CppBespokeMethod declares a custom method added to generated C++ client,
-// connection, and mock classes.
+// CppBespokeMethod declares a custom method added to generated C++ client and
+// connection classes.
 type CppBespokeMethod struct {
 	// Name is the C++ method name.
 	Name string `yaml:"name"`
@@ -275,4 +303,42 @@ type CppCommentSubstitution struct {
 
 	// Replacement is the text substituted for Target.
 	Replacement string `yaml:"replacement"`
+}
+
+// CppHTTPOperationService configures polling and cancellation for a custom HTTP
+// long-running operation service referenced by google.cloud.operation_service.
+type CppHTTPOperationService struct {
+	// Service is the proto service name referenced by google.cloud.operation_service.
+	Service string `yaml:"service"`
+
+	// IncludeHeader is the protobuf header path defining the operation request
+	// messages.
+	IncludeHeader string `yaml:"include_header"`
+
+	// GetOperationRequestType is the fully qualified C++ type of the
+	// get-operation request message.
+	GetOperationRequestType string `yaml:"get_operation_request_type"`
+
+	// CancelOperationRequestType is the fully qualified C++ type of the
+	// cancel-operation request message.
+	CancelOperationRequestType string `yaml:"cancel_operation_request_type"`
+
+	// OperationPathTemplate is the REST URL path template used to poll and
+	// cancel operations.
+	OperationPathTemplate string `yaml:"operation_path_template"`
+
+	// DocumentationURL is the URL emitted for Long Running Operation links in
+	// generated Doxygen comments. Defaults to https://google.aip.dev/151.
+	DocumentationURL string `yaml:"documentation_url,omitempty"`
+}
+
+// CppPaginationOverride configures a non-AIP-4233 pagination target for RPCs
+// using max_results and page_token / next_page_token.
+type CppPaginationOverride struct {
+	// FieldName is the repeated response field containing paginated items.
+	FieldName string `yaml:"field_name"`
+
+	// MessageType is the fully qualified protobuf message type of items in
+	// FieldName.
+	MessageType string `yaml:"message_type"`
 }

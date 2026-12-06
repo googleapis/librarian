@@ -281,6 +281,17 @@ This document describes the schema for the librarian.yaml.
 | `method_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines literal text replacements applied to generated method comments. |
 | `parameter_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines literal text replacements applied to generated method parameter comments. |
 
+## CppHTTPOperationService Configuration
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `service` | string | Is the proto service name referenced by google.cloud.operation_service. |
+| `include_header` | string | Is the protobuf header path defining the operation request messages. |
+| `get_operation_request_type` | string | Is the fully qualified C++ type of the get-operation request message. |
+| `cancel_operation_request_type` | string | Is the fully qualified C++ type of the cancel-operation request message. |
+| `operation_path_template` | string | Is the REST URL path template used to poll and cancel operations. |
+| `documentation_url` | string | Is the URL emitted for Long Running Operation links in generated Doxygen comments. Defaults to https://google.aip.dev/151. |
+
 ## CppIdempotencyOverride Configuration
 
 | Field | Type | Description |
@@ -305,7 +316,17 @@ This document describes the schema for the librarian.yaml.
 | `class_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated class comments. |
 | `method_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated method comments. |
 | `parameter_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated method parameter comments. |
+| `acronyms` | list of string | Lists CamelCase tokens treated as single words when converting service names to snake_case file prefixes and environment variables (e.g., "BigQuery"). |
+| `http_operation_services` | list of [CppHTTPOperationService](#cpphttpoperationservice-configuration) (optional) | Configures polling and cancellation for custom HTTP long-running operation services referenced by google.cloud.operation_service. |
+| `pagination_overrides` | list of [CppPaginationOverride](#cpppaginationoverride-configuration) (optional) | Configures non-AIP-4233 pagination targets for RPCs using max_results and page_token / next_page_token. |
 | `services` | list of [CppService](#cppservice-configuration) (optional) | Lists the protobuf service targets generated for this library. |
+
+## CppPaginationOverride Configuration
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `field_name` | string | Is the repeated response field containing paginated items. |
+| `message_type` | string | Is the fully qualified protobuf message type of items in FieldName. |
 
 ## CppService Configuration
 
@@ -319,6 +340,7 @@ This document describes the schema for the librarian.yaml.
 | `omitted_rpcs` | list of string | Lists RPC names (bare, service-qualified, or signature-qualified) omitted from synchronous generation. |
 | `gen_async_rpcs` | list of string | Lists RPC names for which asynchronous client methods are generated. |
 | `retryable_status_codes` | list of string | Lists gRPC status codes (optionally service-qualified) treated as retryable transient errors. |
+| `omit_retry_traits` | bool | Omits generating the *_retry_traits.h header when retry traits are provided by handwritten code. |
 | `omit_client` | bool | Skips generating the *Client class, samples, and sources files. |
 | `omit_connection` | bool | Skips generating the *Connection class and its supporting policies, mocks, options, and decorators. |
 | `omit_stub_factory` | bool | Skips generating the default gRPC stub factory files. |
@@ -338,13 +360,16 @@ This document describes the schema for the librarian.yaml.
 | `service_name_mapping` | map[string]string | Maps proto service names to generated C++ service names. |
 | `service_name_to_comment` | map[string]string | Maps effective C++ service names to replacement class documentation comments. |
 | `idempotency_overrides` | list of [CppIdempotencyOverride](#cppidempotencyoverride-configuration) (optional) | Overrides the default idempotency classification for specific RPCs. |
-| `bespoke_methods` | list of [CppBespokeMethod](#cppbespokemethod-configuration) (optional) | Declares additional handwritten methods surfaced on generated client, connection, and mock classes. |
+| `bespoke_methods` | list of [CppBespokeMethod](#cppbespokemethod-configuration) (optional) | Declares additional handwritten methods surfaced on generated client and connection classes. |
 | `disable_opentelemetry_tracing` | bool | Sets OpenTelemetryTracingOption to false in generated option defaults. |
 | `merge_options_fn` | string | Overrides the MergeOptions helper function called by generated client constructors (e.g., "bigtable_internal::MergeOptions"). |
 | `merge_options_header` | string | Specifies an additional header included when MergeOptionsFn is customized (e.g., "google/cloud/bigtable/options.h"). |
 | `class_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines service-level literal text replacements applied to generated class comments. |
 | `method_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines service-level literal text replacements applied to generated method comments. |
 | `parameter_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines service-level literal text replacements applied to generated method parameter comments. |
+| `acronyms` | list of string | Lists service-level CamelCase tokens treated as single words when converting service names to snake_case. |
+| `http_operation_services` | list of [CppHTTPOperationService](#cpphttpoperationservice-configuration) (optional) | Lists service-level custom HTTP long-running operation service configurations. |
+| `pagination_overrides` | list of [CppPaginationOverride](#cpppaginationoverride-configuration) (optional) | Lists service-level non-AIP-4233 pagination targets. |
 
 ## DartPackage Configuration
 
