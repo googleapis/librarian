@@ -283,14 +283,14 @@ title: Custom API
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			gotCfgs, gotOmitted, _, err := buildServiceModelConfigs(test.cfg, test.lib, test.svc, baseSrc, nil)
+			plan, err := buildServiceModelConfigs(test.cfg, test.lib, test.svc, baseSrc, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if diff := cmp.Diff(test.want, gotCfgs[0]); diff != "" {
+			if diff := cmp.Diff(test.want, plan.modelConfigs[0]); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
-			if diff := cmp.Diff(test.wantOmitted, gotOmitted); diff != "" {
+			if diff := cmp.Diff(test.wantOmitted, plan.mixinOmitted); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
@@ -324,10 +324,11 @@ apis:
 		},
 	}
 
-	gotCfgs, gotOmitted, _, err := buildServiceModelConfigs(&config.Config{}, lib, svc, baseSrc, nil)
+	plan, err := buildServiceModelConfigs(&config.Config{}, lib, svc, baseSrc, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	gotCfgs, gotOmitted := plan.modelConfigs, plan.mixinOmitted
 	wantSource := &sources.SourceConfig{
 		Sources:     baseSrc,
 		ActiveRoots: []string{"protobuf-src", "googleapis"},

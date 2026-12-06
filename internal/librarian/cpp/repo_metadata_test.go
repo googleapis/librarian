@@ -76,6 +76,23 @@ publishing:
 name: test.googleapis.com
 title: Test API
 `)
+	scaffoldYAML := filepath.Join(tmpDir, "scaffold.yaml")
+	writeTestFile(t, scaffoldYAML, `type: google.api.Service
+name: modelarmor.googleapis.com
+title: Model Armor API
+apis:
+- name: google.cloud.location.Locations
+- name: google.cloud.modelarmor.v1.ModelArmor
+documentation:
+  summary: Protects AI applications.
+publishing:
+  documentation_uri: https://cloud.google.com/model-armor/docs
+  new_issue_uri: https://issuetracker.google.com/issues/new?component=1514910&template=0
+  api_short_name: modelarmor
+  library_settings:
+  - version: google.cloud.modelarmor.v1
+    launch_stage: GA
+`)
 
 	for _, test := range []struct {
 		name string
@@ -108,6 +125,22 @@ title: Test API
 			want: &serviceYAMLMetadata{
 				Title: "Test API",
 				Name:  "test.googleapis.com",
+			},
+		},
+		{
+			name: "parses documentation summary, apis, api_short_name, and library_settings",
+			path: scaffoldYAML,
+			want: &serviceYAMLMetadata{
+				Title:            "Model Armor API",
+				Name:             "modelarmor.googleapis.com",
+				Description:      "Protects AI applications.",
+				APIs:             []string{"google.cloud.location.Locations", "google.cloud.modelarmor.v1.ModelArmor"},
+				DocumentationURI: "https://cloud.google.com/model-armor/docs",
+				IssueTracker:     "https://issuetracker.google.com/issues?q=componentid:1514910%20status=open",
+				APIShortName:     "modelarmor",
+				LibrarySettings: []*serviceLibrarySettingYAML{
+					{Version: "google.cloud.modelarmor.v1", LaunchStage: "GA"},
+				},
 			},
 		},
 	} {

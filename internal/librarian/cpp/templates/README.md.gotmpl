@@ -1,0 +1,48 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/ -}}
+# {{ .Title }} C++ Client Library
+{{- if .Experimental }}
+
+:construction:
+{{- end }}
+
+This directory contains an idiomatic C++ client library for the
+[{{ .Title }}][cloud-service-docs].
+{{- if .Description }}
+
+{{ .Description }}
+{{- end }}
+
+{{ if .Experimental -}}
+This library is **experimental**. Its APIs are subject to change without notice.
+
+Please, note that the Google Cloud C++ client libraries do **not** follow
+[Semantic Versioning](https://semver.org/).
+{{- else -}}
+While this library is **GA**, please note that the Google Cloud C++ client
+libraries do **not** follow [Semantic Versioning](https://semver.org/).
+{{- end }}
+
+## More Information
+
+- Official documentation about the [{{ .Title }}][cloud-service-docs] service
+- [Reference doxygen documentation][doxygen-link] for each release of this
+  client library
+- Detailed header comments in our [public `.h`][source-link] files
+
+[cloud-service-docs]: {{ .DocumentationURI }}
+[doxygen-link]: https://cloud.google.com/cpp/docs/reference/{{ .Name }}/latest/
+[source-link]: https://github.com/googleapis/google-cloud-cpp/tree/main/{{ .LibraryDir }}

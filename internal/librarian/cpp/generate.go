@@ -68,6 +68,16 @@ type serviceJob struct {
 	svc          *config.CppService
 	outDir       string
 	diskYAMLPath string
+	primaryRoot  string
+	protoDir     string
+}
+
+type serviceModelPlan struct {
+	modelConfigs []*parser.ModelConfig
+	mixinOmitted []string
+	diskYAMLPath string
+	primaryRoot  string
+	protoDir     string
 }
 
 type codeGenJob struct {
@@ -116,17 +126,19 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 		if err := validatePathWithinRoot(".", outDir); err != nil {
 			return err
 		}
-		modelCfgs, mixinOmitted, diskYAMLPath, err := buildServiceModelConfigs(cfg, library, svc, src, pc)
+		plan, err := buildServiceModelConfigs(cfg, library, svc, src, pc)
 		if err != nil {
 			return fmt.Errorf("service %q: %w", svc.ServiceProtoPath, err)
 		}
 		artifactJobs = append(artifactJobs, serviceJob{
 			svc:          svc,
 			outDir:       outDir,
-			diskYAMLPath: diskYAMLPath,
+			diskYAMLPath: plan.diskYAMLPath,
+			primaryRoot:  plan.primaryRoot,
+			protoDir:     plan.protoDir,
 		})
-		baseEffective := effectiveServiceConfig(library, svc, outDir, mixinOmitted)
-		for _, modelCfg := range modelCfgs {
+		baseEffective := effectiveServiceConfig(library, svc, outDir, plan.mixinOmitted)
+		for _, modelCfg := range plan.modelConfigs {
 			targetProto := modelCfg.ExplicitProtoFiles[0]
 			svcCopy := *baseEffective
 			svcCopy.ServiceProtoPath = targetProto
@@ -211,12 +223,18 @@ func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error 
 	docByDir := make(map[string]docEntry)
 	var metadataOrder []string
 	metadataByDir := make(map[string]*repoMetadata)
+	var lastMeta *serviceYAMLMetadata
+	var lastClientMeta *serviceYAMLMetadata
 
 	for i := range jobs {
 		job := &jobs[i]
 		meta, err := loadServiceYAMLMetadata(job.diskYAMLPath)
 		if err != nil {
 			return fmt.Errorf("service %q: %w", job.svc.ServiceProtoPath, err)
+		}
+		lastMeta = meta
+		if !job.svc.OmitClient {
+			lastClientMeta = meta
 		}
 		if !library.Cpp.OmitDocDir && !job.svc.OmitClient {
 			libDir, err := libraryBaseDir(library, job.outDir)
@@ -240,6 +258,15 @@ func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error 
 		}
 	}
 
+	if shouldGenerateScaffold(library) {
+		scaffoldMeta := lastClientMeta
+		if scaffoldMeta == nil {
+			scaffoldMeta = lastMeta
+		}
+		if err := writeScaffoldFiles(library, jobs, scaffoldMeta); err != nil {
+			return fmt.Errorf("library %q scaffold files: %w", library.Name, err)
+		}
+	}
 	for _, libDir := range docOrder {
 		entry := docByDir[libDir]
 		if err := writeDocFiles(library, entry.productPath, entry.meta); err != nil {
@@ -259,22 +286,22 @@ func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error 
 // per-file plugin invocation in google-cloud-cpp's standalone_main.cc while
 // passing sibling target protos and mixin protos via ExtraProtoFiles so
 // cross-package file options do not collide.
-func buildServiceModelConfigs(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) ([]*parser.ModelConfig, []string, string, error) {
+func buildServiceModelConfigs(cfg *config.Config, library *config.Library, svc *config.CppService, src *sources.Sources, pc *config.Protoc) (*serviceModelPlan, error) {
 	effectiveSrc, activeRoots, extraImportPaths, primaryRoot, err := resolveProtoSources(cfg, library, svc, src)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	sourceCfg := sources.NewSourceConfig(effectiveSrc, activeRoots)
 
 	protoSlash, err := validateProtoPath(svc.ServiceProtoPath)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	protoDir := path.Dir(protoSlash)
 
 	serviceConfigPath, diskYAMLPath, err := resolveServiceConfigYAML(primaryRoot, protoDir, svc.ServiceConfigYAML, sourceCfg)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 
 	targetProtos := []string{protoSlash}
@@ -285,7 +312,7 @@ func buildServiceModelConfigs(cfg *config.Config, library *config.Library, svc *
 		}
 		cleaned, err := validateProtoPath(additional)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, err
 		}
 		if seenTargets[cleaned] {
 			continue
@@ -299,7 +326,7 @@ func buildServiceModelConfigs(cfg *config.Config, library *config.Library, svc *
 	if diskYAMLPath != "" {
 		mixinServices, err = mixinServicesFromYAML(diskYAMLPath)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, err
 		}
 		for _, m := range mixinServices {
 			if m.protoPath == protoSlash {
@@ -342,7 +369,13 @@ func buildServiceModelConfigs(cfg *config.Config, library *config.Library, svc *
 		})
 	}
 
-	return modelCfgs, mixinOmitted, diskYAMLPath, nil
+	return &serviceModelPlan{
+		modelConfigs: modelCfgs,
+		mixinOmitted: mixinOmitted,
+		diskYAMLPath: diskYAMLPath,
+		primaryRoot:  primaryRoot,
+		protoDir:     protoDir,
+	}, nil
 }
 
 type mixinServiceRef struct {

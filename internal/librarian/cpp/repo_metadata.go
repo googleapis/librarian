@@ -41,21 +41,42 @@ const (
 var issueTrackerRE = regexp.MustCompile(`^(https://issuetracker\.google\.com/issues).*[^a-z]component=([0-9]*).*$`)
 
 type serviceConfigYAML struct {
-	Name       string                 `yaml:"name"`
-	Title      string                 `yaml:"title"`
-	Publishing *servicePublishingYAML `yaml:"publishing"`
+	Name          string                    `yaml:"name"`
+	Title         string                    `yaml:"title"`
+	APIs          []*serviceAPIYAML         `yaml:"apis"`
+	Documentation *serviceDocumentationYAML `yaml:"documentation"`
+	Publishing    *servicePublishingYAML    `yaml:"publishing"`
+}
+
+type serviceAPIYAML struct {
+	Name string `yaml:"name"`
+}
+
+type serviceDocumentationYAML struct {
+	Summary string `yaml:"summary"`
 }
 
 type servicePublishingYAML struct {
-	DocumentationURI string `yaml:"documentation_uri"`
-	NewIssueURI      string `yaml:"new_issue_uri"`
+	DocumentationURI string                       `yaml:"documentation_uri"`
+	NewIssueURI      string                       `yaml:"new_issue_uri"`
+	APIShortName     string                       `yaml:"api_short_name"`
+	LibrarySettings  []*serviceLibrarySettingYAML `yaml:"library_settings"`
+}
+
+type serviceLibrarySettingYAML struct {
+	Version     string `yaml:"version"`
+	LaunchStage string `yaml:"launch_stage"`
 }
 
 type serviceYAMLMetadata struct {
 	Title            string
 	Name             string
+	Description      string
+	APIs             []string
 	DocumentationURI string
 	IssueTracker     string
+	APIShortName     string
+	LibrarySettings  []*serviceLibrarySettingYAML
 }
 
 // repoMetadata fields are ordered alphabetically by JSON key to match
@@ -90,8 +111,18 @@ func loadServiceYAMLMetadata(yamlPath string) (*serviceYAMLMetadata, error) {
 		Title: parsed.Title,
 		Name:  parsed.Name,
 	}
+	for _, a := range parsed.APIs {
+		if a != nil && a.Name != "" {
+			meta.APIs = append(meta.APIs, a.Name)
+		}
+	}
+	if parsed.Documentation != nil {
+		meta.Description = parsed.Documentation.Summary
+	}
 	if parsed.Publishing != nil {
 		meta.DocumentationURI = parsed.Publishing.DocumentationURI
+		meta.APIShortName = parsed.Publishing.APIShortName
+		meta.LibrarySettings = parsed.Publishing.LibrarySettings
 		if parsed.Publishing.NewIssueURI != "" {
 			meta.IssueTracker = rewriteIssueTrackerURI(parsed.Publishing.NewIssueURI)
 		}
