@@ -42,8 +42,9 @@ func TestPostGenerate(t *testing.T) {
 						Cpp: &config.CppLibrary{
 							Services: []*config.CppService{
 								{
-									ServiceProtoPath: "google/cloud/alpha/v1/alpha.proto",
-									ProductPath:      "google/cloud/alpha/v1",
+									ServiceProtoPath:     "google/cloud/alpha/v1/alpha.proto",
+									AdditionalProtoFiles: []string{"google/extra/v1/extra.proto"},
+									ProductPath:          "google/cloud/alpha/v1",
 								},
 								{
 									ServiceProtoPath: "google/identity/alpha/v1/extra.proto",
@@ -112,6 +113,8 @@ func TestPostGenerate(t *testing.T) {
 ./include/google/cloud/beta/disks/v1/mocks
 ./include/google/cloud/gamma
 ./include/google/cloud/gamma/internal
+./include/google/extra
+./include/google/extra/v1
 ./include/google/gamma
 ./include/google/gamma/v2
 ./include/google/identity
@@ -310,8 +313,9 @@ func TestPostGenerate_Error(t *testing.T) {
 						Cpp: &config.CppLibrary{
 							Services: []*config.CppService{
 								{
-									ServiceProtoPath: "google/cloud/alpha/v1/alpha.proto",
-									ProductPath:      "google/cloud/alpha/v1",
+									ServiceProtoPath:     "google/cloud/alpha/v1/alpha.proto",
+									AdditionalProtoFiles: []string{"google/extra/v1/extra.proto"},
+									ProductPath:          "google/cloud/alpha/v1",
 								},
 							},
 						},
@@ -634,6 +638,17 @@ GOOGLE_CLOUD_CPP_GA_LIBRARIES = [
 			if err := PostGenerate(t.Context(), repoDir, test.cfg); err != nil {
 				t.Fatal(err)
 			}
+			gotAfterPostCMake, err := os.ReadFile(filepath.Join(repoDir, "cmake/GoogleCloudCppFeatures.cmake"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(initialCMake, string(gotAfterPostCMake)); diff != "" {
+				t.Errorf("PostGenerate unexpectedly modified GoogleCloudCppFeatures.cmake:\n%s", diff)
+			}
+
+			if err := UpdateFeatureLists(t.Context(), repoDir, test.cfg); err != nil {
+				t.Fatal(err)
+			}
 
 			gotCMake, err := os.ReadFile(filepath.Join(repoDir, "cmake/GoogleCloudCppFeatures.cmake"))
 			if err != nil {
@@ -680,9 +695,94 @@ GOOGLE_CLOUD_CPP_GA_LIBRARIES = [
 				},
 			},
 		}
-		gotErr := PostGenerate(t.Context(), repoDir, cfg)
+		gotErr := UpdateFeatureLists(t.Context(), repoDir, cfg)
 		if !errors.Is(gotErr, ErrInvalidProductPath) {
-			t.Fatalf("PostGenerate() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
+			t.Fatalf("UpdateFeatureLists() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
+		}
+	})
+
+	t.Run("preserves comments, honors custom Default.Output prefix, and graduates experimental to GA", func(t *testing.T) {
+		repoDir := t.TempDir()
+		writeTestFile(t, filepath.Join(repoDir, "cmake/GoogleCloudCppFeatures.cmake"), `set(GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES
+    # cmake-format: sort
+    # keep experimental comment
+    "widget")
+
+set(GOOGLE_CLOUD_CPP_GA_LIBRARIES
+    # cmake-format: sort
+    # keep ga comment
+    "accessapproval"
+    "workstations")
+`)
+		writeTestFile(t, filepath.Join(repoDir, "libraries.bzl"), `GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES = [
+    # keep experimental bzl comment
+    "widget",
+]
+
+GOOGLE_CLOUD_CPP_GA_LIBRARIES = [
+    # keep ga bzl comment
+    "accessapproval",
+    "workstations",
+]
+`)
+		cfg := &config.Config{
+			Language: config.LanguageCpp,
+			Default:  &config.Default{Output: "custom/cloud"},
+			Libraries: []*config.Library{
+				{
+					Name: "widget",
+					Cpp: &config.CppLibrary{
+						GenerateScaffold: new(true),
+						Services: []*config.CppService{
+							{
+								ServiceProtoPath: "google/cloud/widget/v1/widget.proto",
+								ProductPath:      "custom/cloud/widget/v1",
+								Experimental:     false,
+							},
+						},
+					},
+				},
+			},
+		}
+		if err := UpdateFeatureLists(t.Context(), repoDir, cfg); err != nil {
+			t.Fatal(err)
+		}
+		gotCMake, err := os.ReadFile(filepath.Join(repoDir, "cmake/GoogleCloudCppFeatures.cmake"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantGradCMake := `set(GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES
+    # cmake-format: sort
+    # keep experimental comment
+)
+
+set(GOOGLE_CLOUD_CPP_GA_LIBRARIES
+    # cmake-format: sort
+    # keep ga comment
+    "accessapproval"
+    "widget"
+    "workstations")
+`
+		if diff := cmp.Diff(wantGradCMake, string(gotCMake)); diff != "" {
+			t.Errorf("CMake mismatch (-want +got):\n%s", diff)
+		}
+		gotBzl, err := os.ReadFile(filepath.Join(repoDir, "libraries.bzl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantGradBzl := `GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES = [
+    # keep experimental bzl comment
+]
+
+GOOGLE_CLOUD_CPP_GA_LIBRARIES = [
+    # keep ga bzl comment
+    "accessapproval",
+    "widget",
+    "workstations",
+]
+`
+		if diff := cmp.Diff(wantGradBzl, string(gotBzl)); diff != "" {
+			t.Errorf("libraries.bzl mismatch (-want +got):\n%s", diff)
 		}
 	})
 }

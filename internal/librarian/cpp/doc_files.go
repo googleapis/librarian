@@ -17,15 +17,20 @@ package cpp
 import (
 	"bytes"
 	"embed"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"text/template"
 
 	"github.com/googleapis/librarian/internal/config"
 )
+
+var injectStartRE = regexp.MustCompile(`<!-- inject-([A-Za-z0-9_-]+)-start -->`)
 
 var (
 	//go:embed templates/*.dox.gotmpl
@@ -63,7 +68,7 @@ func writeDocFiles(library *config.Library, productPath string, meta *serviceYAM
 	}
 	data := docTemplateData{
 		Library:      path.Base(libDir),
-		OptionsGroup: strings.ReplaceAll(libDir, "/", "-") + "-options",
+		OptionsGroup: strings.TrimPrefix(strings.ReplaceAll(libDir, "/", "-")+"-options", "-"),
 		Title:        title,
 	}
 
@@ -87,11 +92,65 @@ func writeDocFiles(library *config.Library, productPath string, meta *serviceYAM
 			return fmt.Errorf("rendering doc template %q: %w", spec.templateName, err)
 		}
 		dest := filepath.Join(docDir, spec.outputName)
-		if err := os.WriteFile(dest, buf.Bytes(), 0o644); err != nil {
+		if err := writePreservingInjectMarkers(dest, buf.Bytes()); err != nil {
 			return fmt.Errorf("writing doc file %q: %w", dest, err)
 		}
 	}
 	return nil
+}
+
+func writePreservingInjectMarkers(dest string, rendered []byte) error {
+	out := rendered
+	if existing, err := os.ReadFile(dest); err == nil {
+		out = []byte(preserveInjectMarkers(string(existing), string(rendered)))
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.WriteFile(dest, out, 0o644)
+}
+
+func preserveInjectMarkers(existing, rendered string) string {
+	matches := injectStartRE.FindAllStringSubmatchIndex(rendered, -1)
+	if len(matches) == 0 {
+		return rendered
+	}
+	var b strings.Builder
+	b.Grow(len(rendered))
+	cursor := 0
+	for _, m := range matches {
+		if m[0] < cursor {
+			continue
+		}
+		startTag := rendered[m[0]:m[1]]
+		id := rendered[m[2]:m[3]]
+		endTag := "<!-- inject-" + id + "-end -->"
+
+		rRelEnd := strings.Index(rendered[m[1]:], endTag)
+		if rRelEnd < 0 {
+			continue
+		}
+		rEnd := m[1] + rRelEnd
+
+		eStartIdx := strings.Index(existing, startTag)
+		if eStartIdx < 0 {
+			continue
+		}
+		eBodyStart := eStartIdx + len(startTag)
+		eRelEnd := strings.Index(existing[eBodyStart:], endTag)
+		if eRelEnd < 0 {
+			continue
+		}
+		eBodyEnd := eBodyStart + eRelEnd
+
+		b.WriteString(rendered[cursor:m[1]])
+		b.WriteString(existing[eBodyStart:eBodyEnd])
+		cursor = rEnd
+	}
+	if cursor == 0 {
+		return rendered
+	}
+	b.WriteString(rendered[cursor:])
+	return b.String()
 }
 
 // libraryBaseDir returns the cleaned relative slash path for the library root

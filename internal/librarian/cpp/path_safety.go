@@ -21,6 +21,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -31,7 +32,29 @@ var (
 	// ErrInvalidLibraryName indicates that a library name contains path
 	// separators or traversal segments.
 	ErrInvalidLibraryName = errors.New("invalid cpp library name")
+
+	cppIdentifierRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
+
+func isValidCppIdentifier(s string) bool {
+	return cppIdentifierRE.MatchString(s)
+}
+
+func sanitizeLibraryName(raw string) string {
+	lower := strings.ToLower(strings.TrimSpace(raw))
+	var b strings.Builder
+	b.Grow(len(lower))
+	for i := 0; i < len(lower); i++ {
+		c := lower[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '_':
+			b.WriteByte(c)
+		case c == '-', c == '/':
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
+}
 
 func validateRelativePath(p string) (string, error) {
 	trimmed := strings.TrimSpace(p)

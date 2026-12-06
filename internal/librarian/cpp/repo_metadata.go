@@ -27,7 +27,7 @@ import (
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
-	"github.com/googleapis/librarian/internal/yaml"
+	"github.com/googleapis/librarian/internal/serviceconfig"
 )
 
 const (
@@ -40,34 +40,6 @@ const (
 
 var issueTrackerRE = regexp.MustCompile(`^(https://issuetracker\.google\.com/issues).*[^a-z]component=([0-9]*).*$`)
 
-type serviceConfigYAML struct {
-	Name          string                    `yaml:"name"`
-	Title         string                    `yaml:"title"`
-	APIs          []*serviceAPIYAML         `yaml:"apis"`
-	Documentation *serviceDocumentationYAML `yaml:"documentation"`
-	Publishing    *servicePublishingYAML    `yaml:"publishing"`
-}
-
-type serviceAPIYAML struct {
-	Name string `yaml:"name"`
-}
-
-type serviceDocumentationYAML struct {
-	Summary string `yaml:"summary"`
-}
-
-type servicePublishingYAML struct {
-	DocumentationURI string                       `yaml:"documentation_uri"`
-	NewIssueURI      string                       `yaml:"new_issue_uri"`
-	APIShortName     string                       `yaml:"api_short_name"`
-	LibrarySettings  []*serviceLibrarySettingYAML `yaml:"library_settings"`
-}
-
-type serviceLibrarySettingYAML struct {
-	Version     string `yaml:"version"`
-	LaunchStage string `yaml:"launch_stage"`
-}
-
 type serviceYAMLMetadata struct {
 	Title            string
 	Name             string
@@ -76,7 +48,6 @@ type serviceYAMLMetadata struct {
 	DocumentationURI string
 	IssueTracker     string
 	APIShortName     string
-	LibrarySettings  []*serviceLibrarySettingYAML
 }
 
 // repoMetadata fields are ordered alphabetically by JSON key to match
@@ -96,11 +67,25 @@ type repoMetadata struct {
 	RequiresBilling      bool   `json:"requires_billing"`
 }
 
+func findServiceYAMLMetadata(root, apiPath string) (*serviceYAMLMetadata, error) {
+	if strings.TrimSpace(root) == "" {
+		return nil, nil
+	}
+	found, err := serviceconfig.Find(root, apiPath, config.LanguageCpp)
+	if err != nil {
+		return nil, err
+	}
+	if found == nil || found.ServiceConfig == "" {
+		return nil, nil
+	}
+	return loadServiceYAMLMetadata(filepath.Join(root, filepath.FromSlash(found.ServiceConfig)))
+}
+
 func loadServiceYAMLMetadata(yamlPath string) (*serviceYAMLMetadata, error) {
 	if strings.TrimSpace(yamlPath) == "" {
 		return nil, nil
 	}
-	parsed, err := yaml.Read[serviceConfigYAML](yamlPath)
+	parsed, err := serviceconfig.Read(yamlPath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
@@ -108,23 +93,22 @@ func loadServiceYAMLMetadata(yamlPath string) (*serviceYAMLMetadata, error) {
 		return nil, fmt.Errorf("reading service config YAML %q: %w", yamlPath, err)
 	}
 	meta := &serviceYAMLMetadata{
-		Title: parsed.Title,
-		Name:  parsed.Name,
+		Title: parsed.GetTitle(),
+		Name:  parsed.GetName(),
 	}
-	for _, a := range parsed.APIs {
-		if a != nil && a.Name != "" {
-			meta.APIs = append(meta.APIs, a.Name)
+	for _, a := range parsed.GetApis() {
+		if a != nil && a.GetName() != "" {
+			meta.APIs = append(meta.APIs, a.GetName())
 		}
 	}
-	if parsed.Documentation != nil {
-		meta.Description = parsed.Documentation.Summary
+	if doc := parsed.GetDocumentation(); doc != nil {
+		meta.Description = doc.GetSummary()
 	}
-	if parsed.Publishing != nil {
-		meta.DocumentationURI = parsed.Publishing.DocumentationURI
-		meta.APIShortName = parsed.Publishing.APIShortName
-		meta.LibrarySettings = parsed.Publishing.LibrarySettings
-		if parsed.Publishing.NewIssueURI != "" {
-			meta.IssueTracker = rewriteIssueTrackerURI(parsed.Publishing.NewIssueURI)
+	if pub := parsed.GetPublishing(); pub != nil {
+		meta.DocumentationURI = pub.GetDocumentationUri()
+		meta.APIShortName = pub.GetApiShortName()
+		if pub.GetNewIssueUri() != "" {
+			meta.IssueTracker = rewriteIssueTrackerURI(pub.GetNewIssueUri())
 		}
 	}
 	return meta, nil
@@ -137,7 +121,7 @@ func rewriteIssueTrackerURI(uri string) string {
 	return uri
 }
 
-func buildRepoMetadata(library *config.Library, svc *config.CppService, productPath string, meta *serviceYAMLMetadata) (*repoMetadata, bool, error) {
+func buildRepoMetadata(repo string, library *config.Library, svc *config.CppService, productPath string, meta *serviceYAMLMetadata) (*repoMetadata, bool, error) {
 	if svc == nil || svc.OmitRepoMetadata || meta == nil {
 		return nil, false, nil
 	}
@@ -147,6 +131,10 @@ func buildRepoMetadata(library *config.Library, svc *config.CppService, productP
 	libDir, err := libraryBaseDir(library, productPath)
 	if err != nil {
 		return nil, false, err
+	}
+	effectiveRepo := strings.TrimSpace(repo)
+	if effectiveRepo == "" {
+		effectiveRepo = cppMetadataRepo
 	}
 	releaseLevel := "stable"
 	if svc.Experimental {
@@ -164,7 +152,7 @@ func buildRepoMetadata(library *config.Library, svc *config.CppService, productP
 		NamePretty:           meta.Title,
 		ProductDocumentation: meta.DocumentationURI,
 		ReleaseLevel:         releaseLevel,
-		Repo:                 cppMetadataRepo,
+		Repo:                 effectiveRepo,
 		RequiresBilling:      true,
 	}, true, nil
 }

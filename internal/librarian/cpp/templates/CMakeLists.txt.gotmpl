@@ -27,7 +27,7 @@ google_cloud_cpp_add_gapic_library(
     {{- if .RestTransport }}
     REST_TRANSPORT
     {{- end }}
-    SERVICE_DIRS{{ range .CMakeServiceDirs }} "{{ . }}"{{ end }}
+    SERVICE_DIRS{{ range .ServiceDirs }} "{{ if . }}{{ . }}{{ else }}__EMPTY__{{ end }}"{{ end }}
     {{- if .CrossLibDeps }}
     CROSS_LIB_DEPS{{ range .CrossLibDeps }} "{{ . }}"{{ end }}
     {{- end }})

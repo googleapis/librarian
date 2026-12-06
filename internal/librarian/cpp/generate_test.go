@@ -159,9 +159,10 @@ cp "` + descFile + `" "$out"
 					RetryableStatusCodes: []string{"kUnavailable"},
 				},
 				{
-					ServiceProtoPath: "google/cloud/secretmanager/v2/service.proto",
-					ProductPath:      "google/cloud/secretmanager/v2",
-					CopyrightYear:    "2025",
+					ServiceProtoPath:     "google/cloud/secretmanager/v2/service.proto",
+					ProductPath:          "google/cloud/secretmanager/v2",
+					CopyrightYear:        "2025",
+					RetryableStatusCodes: []string{"kUnavailable"},
 				},
 			},
 		},
@@ -296,6 +297,7 @@ title: Beta Service
 		jobs         []serviceJob
 		wantDocTitle string
 		wantMetaAPI  string
+		wantReadme   string
 	}{
 		{
 			name: "omit_doc_dir skips doc files while still writing repo metadata",
@@ -355,12 +357,47 @@ title: Beta Service
 			},
 			wantDocTitle: "Beta Service",
 		},
+		{
+			name: "scaffold prefers first GA non-OmitClient metadata and trailing nil never clobbers doc title",
+			lib: &config.Library{
+				Name:   "alpha",
+				Output: "google/cloud/alpha",
+				Cpp: &config.CppLibrary{
+					GenerateScaffold: new(true),
+					BazelDeps:        []string{"@googleapis//google/cloud/alpha/v1:alpha_cc_grpc"},
+				},
+			},
+			jobs: []serviceJob{
+				{
+					svc:          &config.CppService{ServiceProtoPath: "google/cloud/alpha/v1alpha1/a.proto", Experimental: true},
+					outDir:       "google/cloud/alpha/v1alpha1",
+					diskYAMLPath: yamlB,
+				},
+				{
+					svc:          &config.CppService{ServiceProtoPath: "google/cloud/alpha/v1/a.proto", OmitClient: true},
+					outDir:       "google/cloud/alpha/v1",
+					diskYAMLPath: yamlB,
+				},
+				{
+					svc:          &config.CppService{ServiceProtoPath: "google/cloud/alpha/v1/b.proto", OmitRepoMetadata: true},
+					outDir:       "google/cloud/alpha/v1",
+					diskYAMLPath: yamlA,
+				},
+				{
+					svc:          &config.CppService{ServiceProtoPath: "google/cloud/alpha/v2/empty.proto"},
+					outDir:       "google/cloud/alpha/v2",
+					diskYAMLPath: "",
+				},
+			},
+			wantDocTitle: "Alpha Service",
+			wantReadme:   "# Alpha Service C++ Client Library",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			runDir := t.TempDir()
 			t.Chdir(runDir)
 
-			if err := generateLibraryArtifacts(test.lib, test.jobs); err != nil {
+			if err := generateLibraryArtifacts(&config.Config{}, test.lib, test.jobs); err != nil {
 				t.Fatal(err)
 			}
 			optPath := filepath.Join(test.lib.Output, "doc", "options.dox")
@@ -375,6 +412,16 @@ title: Beta Service
 				}
 				if !strings.Contains(string(gotDoc), test.wantDocTitle) {
 					t.Errorf("options.dox missing %q:\n%s", test.wantDocTitle, string(gotDoc))
+				}
+			}
+
+			if test.wantReadme != "" {
+				readme, err := os.ReadFile(filepath.Join(test.lib.Output, "README.md"))
+				if err != nil {
+					t.Fatalf("reading README.md: %v", err)
+				}
+				if !strings.Contains(string(readme), test.wantReadme) {
+					t.Errorf("README.md missing %q:\n%s", test.wantReadme, string(readme))
 				}
 			}
 
@@ -462,27 +509,31 @@ cp "` + descFile + `" "$out"
 			Services: []*config.CppService{
 				// Two identical entries on the same (outDir, protoPath) must deduplicate.
 				{
-					ServiceProtoPath: "google/cloud/dup/v1/dup.proto",
-					ProductPath:      "google/cloud/overlap/dup/v1",
-					CopyrightYear:    "2023",
+					ServiceProtoPath:     "google/cloud/dup/v1/dup.proto",
+					ProductPath:          "google/cloud/overlap/dup/v1",
+					CopyrightYear:        "2023",
+					RetryableStatusCodes: []string{"kUnavailable"},
 				},
 				{
-					ServiceProtoPath: "google/cloud/dup/v1/dup.proto",
-					ProductPath:      "google/cloud/overlap/dup/v1",
-					CopyrightYear:    "2023",
+					ServiceProtoPath:     "google/cloud/dup/v1/dup.proto",
+					ProductPath:          "google/cloud/overlap/dup/v1",
+					CopyrightYear:        "2023",
+					RetryableStatusCodes: []string{"kUnavailable"},
 				},
 				// Two split-omitted_services entries on the same (outDir, protoPath) must both run sequentially.
 				{
-					ServiceProtoPath: "google/cloud/split/v1/split.proto",
-					ProductPath:      "google/cloud/overlap/split/v1",
-					CopyrightYear:    "2021",
-					OmittedServices:  []string{"BetaService"},
+					ServiceProtoPath:     "google/cloud/split/v1/split.proto",
+					ProductPath:          "google/cloud/overlap/split/v1",
+					CopyrightYear:        "2021",
+					OmittedServices:      []string{"BetaService"},
+					RetryableStatusCodes: []string{"kUnavailable"},
 				},
 				{
-					ServiceProtoPath: "google/cloud/split/v1/split.proto",
-					ProductPath:      "google/cloud/overlap/split/v1",
-					CopyrightYear:    "2022",
-					OmittedServices:  []string{"AlphaService"},
+					ServiceProtoPath:     "google/cloud/split/v1/split.proto",
+					ProductPath:          "google/cloud/overlap/split/v1",
+					CopyrightYear:        "2022",
+					OmittedServices:      []string{"AlphaService"},
+					RetryableStatusCodes: []string{"kUnavailable"},
 				},
 			},
 		},
@@ -734,4 +785,36 @@ func TestGenerate_Error(t *testing.T) {
 			t.Errorf("Generate() error = %v, wantErr %v", gotErr, context.Canceled)
 		}
 	})
+}
+
+func TestPreflight(t *testing.T) {
+	googleapisDir := t.TempDir()
+	workspace := t.TempDir()
+	t.Chdir(workspace)
+
+	lib := &config.Library{
+		Name:   "missing",
+		Output: "google/cloud/missing",
+		Cpp: &config.CppLibrary{
+			GenerateScaffold: new(true),
+			Services: []*config.CppService{
+				{
+					ServiceProtoPath: "google/cloud/missing/v1/missing.proto",
+					ProductPath:      "google/cloud/missing/v1",
+				},
+			},
+		},
+	}
+	err := Preflight(&config.Config{}, lib, &sources.Sources{Googleapis: googleapisDir})
+	if !errors.Is(err, ErrMissingBazelTarget) {
+		t.Errorf("Preflight() error = %v, wantErr %v", err, ErrMissingBazelTarget)
+	}
+
+	writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/missing/v1/BUILD.bazel"), `cc_grpc_library(
+    name = "missing_cc_grpc",
+)
+`)
+	if err := Preflight(&config.Config{}, lib, &sources.Sources{Googleapis: googleapisDir}); err != nil {
+		t.Errorf("Preflight() unexpected error after BUILD.bazel added: %v", err)
+	}
 }

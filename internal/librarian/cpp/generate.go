@@ -19,7 +19,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -87,74 +86,36 @@ type codeGenJob struct {
 	effectiveSvc *config.CppService
 }
 
+// Preflight validates a library's C++ service plan and external build
+// metadata (such as scaffold Bazel dependencies) before existing generated
+// directories are cleaned.
+func Preflight(cfg *config.Config, library *config.Library, src *sources.Sources) error {
+	artifactJobs, _, err := prepareJobs(cfg, library, src)
+	if err != nil {
+		return err
+	}
+	if shouldGenerateScaffold(library) {
+		if _, err := libraryBaseDir(library, artifactJobs[0].outDir); err != nil {
+			return err
+		}
+		if _, err := resolveScaffoldBazelDeps(library, artifactJobs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Generate parses each configured protobuf service in library, writes
 // library-level documentation and repository metadata sequentially in
 // configured service order, and invokes the C++ sidekick codec concurrently
 // across distinct (product_path, proto_path) targets.
 func Generate(ctx context.Context, cfg *config.Config, library *config.Library, src *sources.Sources) error {
-	if library == nil {
-		return ErrMissingLibrary
-	}
-	if library.Cpp == nil {
-		return fmt.Errorf("%w: library %q", ErrMissingCppConfig, library.Name)
-	}
-	if len(library.Cpp.Services) == 0 {
-		return fmt.Errorf("%w: library %q", ErrNoServices, library.Name)
-	}
-	if src == nil {
-		return ErrMissingSources
+	artifactJobs, codeGenJobs, err := prepareJobs(cfg, library, src)
+	if err != nil {
+		return err
 	}
 
-	var pc *config.Protoc
-	if cfg != nil && cfg.Tools != nil {
-		pc = cfg.Tools.Protoc
-	}
-
-	artifactJobs := make([]serviceJob, 0, len(library.Cpp.Services))
-	codeGenJobs := make([]codeGenJob, 0, len(library.Cpp.Services))
-	for _, svc := range library.Cpp.Services {
-		if svc == nil {
-			continue
-		}
-		if _, err := validateProtoPath(svc.ServiceProtoPath); err != nil {
-			return fmt.Errorf("%w: library %q", err, library.Name)
-		}
-		outDir, err := validateServiceProductPath(library.Output, svc.ProductPath)
-		if err != nil {
-			return err
-		}
-		if err := validatePathWithinRoot(".", outDir); err != nil {
-			return err
-		}
-		plan, err := buildServiceModelConfigs(cfg, library, svc, src, pc)
-		if err != nil {
-			return fmt.Errorf("service %q: %w", svc.ServiceProtoPath, err)
-		}
-		artifactJobs = append(artifactJobs, serviceJob{
-			svc:          svc,
-			outDir:       outDir,
-			diskYAMLPath: plan.diskYAMLPath,
-			primaryRoot:  plan.primaryRoot,
-			protoDir:     plan.protoDir,
-		})
-		baseEffective := effectiveServiceConfig(library, svc, outDir, plan.mixinOmitted)
-		for _, modelCfg := range plan.modelConfigs {
-			targetProto := modelCfg.ExplicitProtoFiles[0]
-			svcCopy := *baseEffective
-			svcCopy.ServiceProtoPath = targetProto
-			codeGenJobs = append(codeGenJobs, codeGenJob{
-				protoPath:    targetProto,
-				outDir:       outDir,
-				modelConfig:  modelCfg,
-				effectiveSvc: &svcCopy,
-			})
-		}
-	}
-	if len(artifactJobs) == 0 {
-		return fmt.Errorf("%w: library %q", ErrNoServices, library.Name)
-	}
-
-	if err := generateLibraryArtifacts(library, artifactJobs); err != nil {
+	if err := generateLibraryArtifacts(cfg, library, artifactJobs); err != nil {
 		return err
 	}
 
@@ -179,6 +140,71 @@ func Generate(ctx context.Context, cfg *config.Config, library *config.Library, 
 		})
 	}
 	return g.Wait()
+}
+
+func prepareJobs(cfg *config.Config, library *config.Library, src *sources.Sources) ([]serviceJob, []codeGenJob, error) {
+	if library == nil {
+		return nil, nil, ErrMissingLibrary
+	}
+	if library.Cpp == nil {
+		return nil, nil, fmt.Errorf("%w: library %q", ErrMissingCppConfig, library.Name)
+	}
+	if len(library.Cpp.Services) == 0 {
+		return nil, nil, fmt.Errorf("%w: library %q", ErrNoServices, library.Name)
+	}
+	if src == nil {
+		return nil, nil, ErrMissingSources
+	}
+
+	var pc *config.Protoc
+	if cfg != nil && cfg.Tools != nil {
+		pc = cfg.Tools.Protoc
+	}
+
+	artifactJobs := make([]serviceJob, 0, len(library.Cpp.Services))
+	codeGenJobs := make([]codeGenJob, 0, len(library.Cpp.Services))
+	for _, svc := range library.Cpp.Services {
+		if svc == nil {
+			continue
+		}
+		if _, err := validateProtoPath(svc.ServiceProtoPath); err != nil {
+			return nil, nil, fmt.Errorf("%w: library %q", err, library.Name)
+		}
+		outDir, err := validateServiceProductPath(library.Output, svc.ProductPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := validatePathWithinRoot(".", outDir); err != nil {
+			return nil, nil, err
+		}
+		plan, err := buildServiceModelConfigs(cfg, library, svc, src, pc)
+		if err != nil {
+			return nil, nil, fmt.Errorf("service %q: %w", svc.ServiceProtoPath, err)
+		}
+		artifactJobs = append(artifactJobs, serviceJob{
+			svc:          svc,
+			outDir:       outDir,
+			diskYAMLPath: plan.diskYAMLPath,
+			primaryRoot:  plan.primaryRoot,
+			protoDir:     plan.protoDir,
+		})
+		baseEffective := effectiveServiceConfig(library, svc, outDir, plan.mixinOmitted)
+		for _, modelCfg := range plan.modelConfigs {
+			targetProto := modelCfg.ExplicitProtoFiles[0]
+			svcCopy := *baseEffective
+			svcCopy.ServiceProtoPath = targetProto
+			codeGenJobs = append(codeGenJobs, codeGenJob{
+				protoPath:    targetProto,
+				outDir:       outDir,
+				modelConfig:  modelCfg,
+				effectiveSvc: &svcCopy,
+			})
+		}
+	}
+	if len(artifactJobs) == 0 {
+		return nil, nil, fmt.Errorf("%w: library %q", ErrNoServices, library.Name)
+	}
+	return artifactJobs, codeGenJobs, nil
 }
 
 type codeGenKey struct {
@@ -214,7 +240,7 @@ func groupCodeGenJobs(jobs []codeGenJob) [][]codeGenJob {
 	return buckets
 }
 
-func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error {
+func generateLibraryArtifacts(cfg *config.Config, library *config.Library, jobs []serviceJob) error {
 	type docEntry struct {
 		productPath string
 		meta        *serviceYAMLMetadata
@@ -223,8 +249,14 @@ func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error 
 	docByDir := make(map[string]docEntry)
 	var metadataOrder []string
 	metadataByDir := make(map[string]*repoMetadata)
-	var lastMeta *serviceYAMLMetadata
-	var lastClientMeta *serviceYAMLMetadata
+	var scaffoldGAClientMeta *serviceYAMLMetadata
+	var scaffoldClientMeta *serviceYAMLMetadata
+	var scaffoldFallbackMeta *serviceYAMLMetadata
+
+	repo := ""
+	if cfg != nil {
+		repo = cfg.Repo
+	}
 
 	for i := range jobs {
 		job := &jobs[i]
@@ -232,21 +264,35 @@ func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error 
 		if err != nil {
 			return fmt.Errorf("service %q: %w", job.svc.ServiceProtoPath, err)
 		}
-		lastMeta = meta
-		if !job.svc.OmitClient {
-			lastClientMeta = meta
+		if meta != nil {
+			if scaffoldFallbackMeta == nil {
+				scaffoldFallbackMeta = meta
+			}
+			if !job.svc.OmitClient {
+				if scaffoldClientMeta == nil {
+					scaffoldClientMeta = meta
+				}
+				if !job.svc.Experimental && scaffoldGAClientMeta == nil {
+					scaffoldGAClientMeta = meta
+				}
+			}
 		}
 		if !library.Cpp.OmitDocDir && !job.svc.OmitClient {
 			libDir, err := libraryBaseDir(library, job.outDir)
 			if err != nil {
 				return fmt.Errorf("service %q: %w", job.svc.ServiceProtoPath, err)
 			}
-			if _, seen := docByDir[libDir]; !seen {
+			existing, seen := docByDir[libDir]
+			if !seen {
 				docOrder = append(docOrder, libDir)
 			}
-			docByDir[libDir] = docEntry{productPath: job.outDir, meta: meta}
+			if !seen || meta != nil {
+				docByDir[libDir] = docEntry{productPath: job.outDir, meta: meta}
+			} else {
+				docByDir[libDir] = docEntry{productPath: job.outDir, meta: existing.meta}
+			}
 		}
-		repoMeta, ok, err := buildRepoMetadata(library, job.svc, job.outDir, meta)
+		repoMeta, ok, err := buildRepoMetadata(repo, library, job.svc, job.outDir, meta)
 		if err != nil {
 			return fmt.Errorf("service %q: %w", job.svc.ServiceProtoPath, err)
 		}
@@ -259,11 +305,14 @@ func generateLibraryArtifacts(library *config.Library, jobs []serviceJob) error 
 	}
 
 	if shouldGenerateScaffold(library) {
-		scaffoldMeta := lastClientMeta
+		scaffoldMeta := scaffoldGAClientMeta
 		if scaffoldMeta == nil {
-			scaffoldMeta = lastMeta
+			scaffoldMeta = scaffoldClientMeta
 		}
-		if err := writeScaffoldFiles(library, jobs, scaffoldMeta); err != nil {
+		if scaffoldMeta == nil {
+			scaffoldMeta = scaffoldFallbackMeta
+		}
+		if err := writeScaffoldFiles(repo, library, jobs, scaffoldMeta); err != nil {
 			return fmt.Errorf("library %q scaffold files: %w", library.Name, err)
 		}
 	}
@@ -329,7 +378,7 @@ func buildServiceModelConfigs(cfg *config.Config, library *config.Library, svc *
 			return nil, err
 		}
 		for _, m := range mixinServices {
-			if m.protoPath == protoSlash {
+			if seenTargets[m.protoPath] {
 				continue
 			}
 			mixinOmitted = append(mixinOmitted, m.serviceFullName)
@@ -351,7 +400,7 @@ func buildServiceModelConfigs(cfg *config.Config, library *config.Library, svc *
 			addExtra(other)
 		}
 		for _, m := range mixinServices {
-			if m.protoPath == protoSlash {
+			if seenTargets[m.protoPath] {
 				continue
 			}
 			addExtra(m.protoPath)
@@ -428,30 +477,19 @@ func resolveServiceConfigYAML(primaryRoot, protoDir, explicitYAML string, source
 	if primaryRoot == "" {
 		return "", "", nil
 	}
-	dir := filepath.Join(primaryRoot, filepath.FromSlash(protoDir))
-	entries, err := os.ReadDir(dir)
+	scAPI, err := serviceconfig.Find(primaryRoot, protoDir, config.LanguageCpp)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return "", "", nil
-		}
 		return "", "", err
 	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if !strings.HasSuffix(name, ".yaml") || strings.HasSuffix(name, "gapic.yaml") {
-			continue
-		}
-		relPath := path.Join(protoDir, name)
-		fullPath := filepath.Join(dir, name)
-		if sourceCfg.Resolve(relPath) == fullPath {
-			return relPath, fullPath, nil
-		}
-		return fullPath, fullPath, nil
+	if scAPI == nil || scAPI.ServiceConfig == "" {
+		return "", "", nil
 	}
-	return "", "", nil
+	relPath := filepath.ToSlash(scAPI.ServiceConfig)
+	fullPath := filepath.Join(primaryRoot, filepath.FromSlash(relPath))
+	if sourceCfg.Resolve(relPath) == fullPath {
+		return relPath, fullPath, nil
+	}
+	return fullPath, fullPath, nil
 }
 
 func isRegularFile(p string) bool {
@@ -533,6 +571,9 @@ func effectiveServiceConfig(library *config.Library, svc *config.CppService, pro
 		copied.ClassCommentSubstitutions = slices.Concat(library.Cpp.ClassCommentSubstitutions, svc.ClassCommentSubstitutions)
 		copied.MethodCommentSubstitutions = slices.Concat(library.Cpp.MethodCommentSubstitutions, svc.MethodCommentSubstitutions)
 		copied.ParameterCommentSubstitutions = slices.Concat(library.Cpp.ParameterCommentSubstitutions, svc.ParameterCommentSubstitutions)
+		copied.Acronyms = slices.Concat(library.Cpp.Acronyms, svc.Acronyms)
+		copied.HTTPOperationServices = slices.Concat(library.Cpp.HTTPOperationServices, svc.HTTPOperationServices)
+		copied.PaginationOverrides = slices.Concat(library.Cpp.PaginationOverrides, svc.PaginationOverrides)
 	}
 	return &copied
 }

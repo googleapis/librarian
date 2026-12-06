@@ -128,7 +128,7 @@ publishing:
 			},
 		},
 		{
-			name: "parses documentation summary, apis, api_short_name, and library_settings",
+			name: "parses documentation summary, apis, and api_short_name",
 			path: scaffoldYAML,
 			want: &serviceYAMLMetadata{
 				Title:            "Model Armor API",
@@ -138,9 +138,6 @@ publishing:
 				DocumentationURI: "https://cloud.google.com/model-armor/docs",
 				IssueTracker:     "https://issuetracker.google.com/issues?q=componentid:1514910%20status=open",
 				APIShortName:     "modelarmor",
-				LibrarySettings: []*serviceLibrarySettingYAML{
-					{Version: "google.cloud.modelarmor.v1", LaunchStage: "GA"},
-				},
 			},
 		},
 	} {
@@ -169,6 +166,7 @@ func TestLoadServiceYAMLMetadata_Error(t *testing.T) {
 func TestBuildAndWriteRepoMetadata(t *testing.T) {
 	for _, test := range []struct {
 		name        string
+		repo        string
 		library     *config.Library
 		svc         *config.CppService
 		productPath string
@@ -206,7 +204,8 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 `,
 		},
 		{
-			name: "writes preview release_level when experimental is true",
+			name: "writes preview release_level when experimental is true and respects custom repo",
+			repo: "custom-org/google-cloud-cpp",
 			library: &config.Library{
 				Name:   "widget",
 				Output: "google/cloud/widget",
@@ -230,7 +229,7 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
     "name_pretty": "Widget API",
     "product_documentation": "https://cloud.google.com/widget/docs",
     "release_level": "preview",
-    "repo": "googleapis/google-cloud-cpp",
+    "repo": "custom-org/google-cloud-cpp",
     "requires_billing": true
 }
 `,
@@ -293,7 +292,7 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 			tmpDir := t.TempDir()
 			t.Chdir(tmpDir)
 
-			meta, ok, err := buildRepoMetadata(test.library, test.svc, test.productPath, test.meta)
+			meta, ok, err := buildRepoMetadata(test.repo, test.library, test.svc, test.productPath, test.meta)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -323,6 +322,7 @@ func TestBuildAndWriteRepoMetadata(t *testing.T) {
 
 func TestBuildRepoMetadata_Error(t *testing.T) {
 	_, _, gotErr := buildRepoMetadata(
+		"",
 		&config.Library{Output: "../escape"},
 		&config.CppService{},
 		"google/cloud/widget/v1",

@@ -90,6 +90,24 @@ func TestWriteDocFiles(t *testing.T) {
 			wantUniPageLine:  "@page widget-override-universe-domain How to Override the Default Universe Domain",
 			wantRetPageLine:  "@page widget-override-retry Override Retry, Backoff, and Idempotency Policies",
 		},
+		{
+			name: "single segment output avoids leading hyphen in options group",
+			library: &config.Library{
+				Name:   "storage",
+				Output: "storage",
+			},
+			productPath: "storage",
+			meta: &serviceYAMLMetadata{
+				Title: "Cloud Storage API",
+			},
+			wantDocDir:       "storage/doc",
+			wantOptionsLine:  "@defgroup storage-options Cloud Storage API Configuration Options",
+			wantEnvPageLine:  "@page storage-env Environment Variables",
+			wantAuthPageLine: "@page storage-override-authentication How to Override the Authentication Credentials",
+			wantEndPageLine:  "@page storage-override-endpoint How to Override the Default Endpoint",
+			wantUniPageLine:  "@page storage-override-universe-domain How to Override the Default Universe Domain",
+			wantRetPageLine:  "@page storage-override-retry Override Retry, Backoff, and Idempotency Policies",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			tmpDir := t.TempDir()
@@ -276,4 +294,61 @@ func TestWriteDocFiles_Error(t *testing.T) {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
 	})
+}
+
+func TestWriteDocFiles_PreservesInjectMarkers(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Chdir(tmpDir)
+
+	docDir := filepath.Join("google/cloud/modelarmor/doc")
+	writeTestFile(t, filepath.Join(docDir, "environment-variables.dox"), `/*!
+@page modelarmor-env Environment Variables
+
+<!-- inject-endpoint-env-vars-start -->
+- `+"`GOOGLE_CLOUD_CPP_MODEL_ARMOR_ENDPOINT=...`"+`
+<!-- inject-endpoint-env-vars-end -->
+*/
+`)
+	writeTestFile(t, filepath.Join(docDir, "override-authentication.dox"), `/*!
+@page modelarmor-override-authentication Auth
+
+<!-- inject-service-account-snippet-start -->
+`+"```cpp\n// custom auth snippet\n```"+`
+<!-- inject-service-account-snippet-end -->
+
+// <!-- inject-authentication-pages-start -->
+/*! @page modelarmor-auth-sub Subpage */
+// <!-- inject-authentication-pages-end -->
+*/
+`)
+
+	lib := &config.Library{
+		Name:   "modelarmor",
+		Output: "google/cloud/modelarmor",
+	}
+	if err := writeDocFiles(lib, "google/cloud/modelarmor/v1", &serviceYAMLMetadata{Title: "Model Armor API"}); err != nil {
+		t.Fatal(err)
+	}
+
+	gotEnv, err := os.ReadFile(filepath.Join(docDir, "environment-variables.dox"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(gotEnv), "GOOGLE_CLOUD_CPP_MODEL_ARMOR_ENDPOINT=...") {
+		t.Errorf("environment-variables.dox lost injected content:\n%s", string(gotEnv))
+	}
+
+	gotAuth, err := os.ReadFile(filepath.Join(docDir, "override-authentication.dox"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wantSub := range []string{
+		"// custom auth snippet",
+		"/*! @page modelarmor-auth-sub Subpage */",
+		"// <!-- inject-authentication-pages-end -->",
+	} {
+		if !strings.Contains(string(gotAuth), wantSub) {
+			t.Errorf("override-authentication.dox missing preserved content %q:\n%s", wantSub, string(gotAuth))
+		}
+	}
 }

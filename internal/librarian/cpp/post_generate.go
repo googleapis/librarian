@@ -46,8 +46,7 @@ var (
 )
 
 // PostGenerate writes repository-level C++ CI metadata files such as
-// ci/etc/expected_install_directories and updates CMake/Bazel feature lists
-// after library generation.
+// ci/etc/expected_install_directories after library generation.
 func PostGenerate(ctx context.Context, repoPath string, cfg *config.Config) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -70,6 +69,19 @@ func PostGenerate(ctx context.Context, repoPath string, cfg *config.Config) erro
 	content := strings.Join(dirs, "\n") + "\n"
 	if err := os.WriteFile(dest, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("writing %q: %w", dest, err)
+	}
+	return nil
+}
+
+// UpdateFeatureLists keeps CMake (cmake/GoogleCloudCppFeatures.cmake) and
+// Bazel (libraries.bzl) library lists synchronized with configured scaffold
+// libraries, including graduating libraries from experimental to GA.
+func UpdateFeatureLists(ctx context.Context, repoPath string, cfg *config.Config) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if cfg == nil {
+		return ErrMissingConfig
 	}
 	return updateFeatureLists(repoPath, cfg)
 }
@@ -97,6 +109,18 @@ func expectedInstallDirectories(cfg *config.Config) ([]string, error) {
 			dirs = append(dirs, "./include/"+productPath+"/internal")
 			if protoDir := path.Dir(protoPath); protoDir != "." && protoDir != "" {
 				dirs = append(dirs, parentPaths("./include/"+protoDir)...)
+			}
+			for _, extra := range svc.AdditionalProtoFiles {
+				if strings.TrimSpace(extra) == "" {
+					continue
+				}
+				extraPath, err := validateProtoPath(extra)
+				if err != nil {
+					return nil, fmt.Errorf("%w: library %q", err, lib.Name)
+				}
+				if extraDir := path.Dir(extraPath); extraDir != "." && extraDir != "" {
+					dirs = append(dirs, parentPaths("./include/"+extraDir)...)
+				}
 			}
 			if !svc.OmitConnection {
 				dirs = append(dirs, "./include/"+productPath+"/mocks")
@@ -171,6 +195,14 @@ func collectFeatureCandidates(cfg *config.Config) ([]featureCandidate, error) {
 	if cfg.Default != nil {
 		defaultOut = cfg.Default.Output
 	}
+	outputPrefix := "google/cloud"
+	if strings.TrimSpace(defaultOut) != "" {
+		cleanDefault, err := validateRelativePath(defaultOut)
+		if err != nil {
+			return nil, fmt.Errorf("default output: %w", err)
+		}
+		outputPrefix = cleanDefault
+	}
 	var candidates []featureCandidate
 	for _, lib := range cfg.Libraries {
 		if lib == nil || lib.Cpp == nil || lib.Cpp.OmitInstallDirectories {
@@ -190,7 +222,7 @@ func collectFeatureCandidates(cfg *config.Config) ([]featureCandidate, error) {
 		if err != nil {
 			return nil, fmt.Errorf("library %q: %w", lib.Name, err)
 		}
-		if !strings.HasPrefix(cleanOut, "google/cloud/") {
+		if cleanOut != outputPrefix && !strings.HasPrefix(cleanOut, outputPrefix+"/") {
 			continue
 		}
 		libName, err := installLibraryName(lib, cleanOut)
@@ -232,6 +264,69 @@ func isLibraryExperimental(lib *config.Library) bool {
 	return hasService
 }
 
+const (
+	cmakeExperimentalVar = "GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES"
+	cmakeTransitionVar   = "GOOGLE_CLOUD_CPP_TRANSITION_LIBRARIES"
+	cmakeGAVar           = "GOOGLE_CLOUD_CPP_GA_LIBRARIES"
+)
+
+type featureBlockDelta struct {
+	add    []string
+	remove map[string]bool
+}
+
+func computeFeatureDeltas(candidates []featureCandidate, inBlock map[string][]string) map[string]featureBlockDelta {
+	deltas := map[string]featureBlockDelta{
+		cmakeExperimentalVar: {remove: make(map[string]bool)},
+		cmakeGAVar:           {remove: make(map[string]bool)},
+	}
+	inExp := toBoolMap(inBlock[cmakeExperimentalVar])
+	inTrans := toBoolMap(inBlock[cmakeTransitionVar])
+	inGA := toBoolMap(inBlock[cmakeGAVar])
+	seen := make(map[string]bool, len(candidates))
+	for _, c := range candidates {
+		if seen[c.name] {
+			continue
+		}
+		seen[c.name] = true
+		if inTrans[c.name] {
+			continue
+		}
+		if c.experimental {
+			if inGA[c.name] {
+				deltas[cmakeGAVar].remove[c.name] = true
+			}
+			if !inExp[c.name] {
+				d := deltas[cmakeExperimentalVar]
+				d.add = append(d.add, c.name)
+				deltas[cmakeExperimentalVar] = d
+			}
+		} else {
+			if inExp[c.name] {
+				deltas[cmakeExperimentalVar].remove[c.name] = true
+			}
+			if !inGA[c.name] {
+				d := deltas[cmakeGAVar]
+				d.add = append(d.add, c.name)
+				deltas[cmakeGAVar] = d
+			}
+		}
+	}
+	for k, d := range deltas {
+		d.add = sortedUnique(d.add)
+		deltas[k] = d
+	}
+	return deltas
+}
+
+func toBoolMap(items []string) map[string]bool {
+	m := make(map[string]bool, len(items))
+	for _, item := range items {
+		m[item] = true
+	}
+	return m
+}
+
 func updateCMakeFeaturesFile(repoPath string, candidates []featureCandidate) error {
 	if err := validatePathWithinRoot(repoPath, cmakeFeaturesRelPath); err != nil {
 		return err
@@ -251,13 +346,12 @@ func updateCMakeFeaturesFile(repoPath string, candidates []featureCandidate) err
 	src := string(raw)
 
 	type cmakeBlock struct {
-		name  string
 		start int
 		end   int
 		items []string
 	}
 	blocks := make(map[string]cmakeBlock, 3)
-	existing := make(map[string]bool)
+	inBlock := make(map[string][]string, 3)
 	for _, m := range cmakeSetStartRE.FindAllStringSubmatchIndex(src, -1) {
 		varName := src[m[2]:m[3]]
 		parenIdx := strings.IndexByte(src[m[0]:], '(')
@@ -270,44 +364,30 @@ func updateCMakeFeaturesFile(repoPath string, candidates []featureCandidate) err
 			continue
 		}
 		items := extractQuotedItems(body)
-		for _, item := range items {
-			existing[item] = true
-		}
+		inBlock[varName] = items
 		blocks[varName] = cmakeBlock{
-			name:  varName,
 			start: m[0],
 			end:   openIdx + len(body) + 1,
 			items: items,
 		}
 	}
 
-	additions := missingFeaturesByStage(candidates, existing)
-	if len(additions["GOOGLE_CLOUD_CPP_GA_LIBRARIES"]) == 0 && len(additions["GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES"]) == 0 {
-		return nil
-	}
-
+	deltas := computeFeatureDeltas(candidates, inBlock)
 	var edits []textEdit
-	for _, varName := range []string{"GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES", "GOOGLE_CLOUD_CPP_GA_LIBRARIES"} {
-		extra := additions[varName]
-		if len(extra) == 0 {
+	for _, varName := range []string{cmakeExperimentalVar, cmakeGAVar} {
+		delta := deltas[varName]
+		if len(delta.add) == 0 && len(delta.remove) == 0 {
 			continue
 		}
 		block, ok := blocks[varName]
 		if !ok {
 			return fmt.Errorf("missing %s in %q", varName, fullPath)
 		}
-		merged := sortedUnique(slices.Concat(block.items, extra))
-		var b strings.Builder
-		b.WriteString("set(")
-		b.WriteString(varName)
-		b.WriteString("\n    # cmake-format: sort")
-		for _, item := range merged {
-			b.WriteString("\n    \"")
-			b.WriteString(item)
-			b.WriteByte('"')
-		}
-		b.WriteByte(')')
-		edits = append(edits, textEdit{start: block.start, end: block.end, replacement: b.String()})
+		updatedBlock := editCMakeBlockPreservingComments(src[block.start:block.end], varName, delta)
+		edits = append(edits, textEdit{start: block.start, end: block.end, replacement: updatedBlock})
+	}
+	if len(edits) == 0 {
+		return nil
 	}
 	updated := applyTextEdits(src, edits)
 	if bytes.Equal(raw, []byte(updated)) {
@@ -317,6 +397,92 @@ func updateCMakeFeaturesFile(repoPath string, candidates []featureCandidate) err
 		return fmt.Errorf("writing %q: %w", fullPath, err)
 	}
 	return nil
+}
+
+func editCMakeBlockPreservingComments(blockText, varName string, delta featureBlockDelta) string {
+	lines := strings.Split(blockText, "\n")
+	// Handle empty single-line/two-line block like `set(VAR # cmake-format: sort\n)`.
+	if len(extractQuotedItems(blockText)) == 0 && len(delta.add) > 0 {
+		var b strings.Builder
+		b.WriteString("set(")
+		b.WriteString(varName)
+		b.WriteString("\n    # cmake-format: sort")
+		for _, item := range delta.add {
+			b.WriteString("\n    \"")
+			b.WriteString(item)
+			b.WriteByte('"')
+		}
+		b.WriteByte(')')
+		return b.String()
+	}
+
+	var kept []string
+	lastItemIdx := -1
+	for i, line := range lines {
+		if item, ok := lineSingleQuotedItem(line); ok && delta.remove[item] {
+			if strings.HasSuffix(strings.TrimRight(line, " \t"), ")") && lastItemIdx >= 0 {
+				kept[lastItemIdx] += ")"
+			}
+			continue
+		}
+		kept = append(kept, line)
+		if i > 0 {
+			if _, ok := lineSingleQuotedItem(line); ok {
+				lastItemIdx = len(kept) - 1
+			}
+		}
+	}
+
+	if len(delta.add) == 0 && len(extractQuotedItems(strings.Join(kept, "\n"))) == 0 {
+		hasCustomComment := false
+		for _, line := range kept {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "#") && !strings.Contains(trimmed, "cmake-format: sort") {
+				hasCustomComment = true
+				break
+			}
+		}
+		if !hasCustomComment {
+			return "set(" + varName + " # cmake-format: sort\n)"
+		}
+		if last := len(kept) - 1; last >= 0 && !strings.HasSuffix(strings.TrimRight(kept[last], " \t"), ")") {
+			kept = append(kept, ")")
+		}
+		return strings.Join(kept, "\n")
+	}
+
+	for _, item := range delta.add {
+		newLine := "    \"" + item + "\""
+		inserted := false
+		lastItemIdx := -1
+		for i, line := range kept {
+			existingItem, ok := lineSingleQuotedItem(line)
+			if !ok {
+				continue
+			}
+			lastItemIdx = i
+			if item < existingItem {
+				kept = slices.Insert(kept, i, newLine)
+				inserted = true
+				break
+			}
+		}
+		if !inserted {
+			if lastItemIdx >= 0 {
+				trimmed := strings.TrimSpace(kept[lastItemIdx])
+				if strings.HasSuffix(trimmed, ")") {
+					kept[lastItemIdx] = strings.TrimSuffix(kept[lastItemIdx], ")")
+					newLine += ")"
+				}
+				kept = slices.Insert(kept, lastItemIdx+1, newLine)
+			} else if len(kept) > 0 && strings.TrimSpace(kept[len(kept)-1]) == ")" {
+				kept = slices.Insert(kept, len(kept)-1, newLine)
+			} else {
+				kept = append(kept, newLine)
+			}
+		}
+	}
+	return strings.Join(kept, "\n")
 }
 
 func updateBazelLibrariesFile(repoPath string, candidates []featureCandidate) error {
@@ -340,50 +506,35 @@ func updateBazelLibrariesFile(repoPath string, candidates []featureCandidate) er
 	type bzlBlock struct {
 		start int
 		end   int
-		items []string
 	}
 	blocks := make(map[string]bzlBlock, 3)
-	existing := make(map[string]bool)
+	inBlock := make(map[string][]string, 3)
 	for _, m := range bzlListRE.FindAllStringSubmatchIndex(src, -1) {
 		varName := src[m[2]:m[3]]
 		body := src[m[4]:m[5]]
-		items := extractQuotedItems(body)
-		for _, item := range items {
-			existing[item] = true
-		}
+		inBlock[varName] = extractQuotedItems(body)
 		blocks[varName] = bzlBlock{
 			start: m[0],
 			end:   m[1],
-			items: items,
 		}
 	}
 
-	additions := missingFeaturesByStage(candidates, existing)
-	if len(additions["GOOGLE_CLOUD_CPP_GA_LIBRARIES"]) == 0 && len(additions["GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES"]) == 0 {
-		return nil
-	}
-
+	deltas := computeFeatureDeltas(candidates, inBlock)
 	var edits []textEdit
-	for _, varName := range []string{"GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES", "GOOGLE_CLOUD_CPP_GA_LIBRARIES"} {
-		extra := additions[varName]
-		if len(extra) == 0 {
+	for _, varName := range []string{cmakeExperimentalVar, cmakeGAVar} {
+		delta := deltas[varName]
+		if len(delta.add) == 0 && len(delta.remove) == 0 {
 			continue
 		}
 		block, ok := blocks[varName]
 		if !ok {
 			return fmt.Errorf("missing %s in %q", varName, fullPath)
 		}
-		merged := sortedUnique(slices.Concat(block.items, extra))
-		var b strings.Builder
-		b.WriteString(varName)
-		b.WriteString(" = [\n")
-		for _, item := range merged {
-			b.WriteString("    \"")
-			b.WriteString(item)
-			b.WriteString("\",\n")
-		}
-		b.WriteByte(']')
-		edits = append(edits, textEdit{start: block.start, end: block.end, replacement: b.String()})
+		updatedBlock := editBazelBlockPreservingComments(src[block.start:block.end], delta)
+		edits = append(edits, textEdit{start: block.start, end: block.end, replacement: updatedBlock})
+	}
+	if len(edits) == 0 {
+		return nil
 	}
 	updated := applyTextEdits(src, edits)
 	if bytes.Equal(raw, []byte(updated)) {
@@ -395,23 +546,47 @@ func updateBazelLibrariesFile(repoPath string, candidates []featureCandidate) er
 	return nil
 }
 
-func missingFeaturesByStage(candidates []featureCandidate, existing map[string]bool) map[string][]string {
-	additions := map[string][]string{
-		"GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES": nil,
-		"GOOGLE_CLOUD_CPP_GA_LIBRARIES":           nil,
-	}
-	for _, c := range candidates {
-		if existing[c.name] {
+func editBazelBlockPreservingComments(blockText string, delta featureBlockDelta) string {
+	lines := strings.Split(blockText, "\n")
+	var kept []string
+	for _, line := range lines {
+		if item, ok := lineSingleQuotedItem(line); ok && delta.remove[item] {
 			continue
 		}
-		existing[c.name] = true
-		if c.experimental {
-			additions["GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES"] = append(additions["GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES"], c.name)
-		} else {
-			additions["GOOGLE_CLOUD_CPP_GA_LIBRARIES"] = append(additions["GOOGLE_CLOUD_CPP_GA_LIBRARIES"], c.name)
+		kept = append(kept, line)
+	}
+	for _, item := range delta.add {
+		newLine := "    \"" + item + "\","
+		inserted := false
+		for i, line := range kept {
+			existingItem, ok := lineSingleQuotedItem(line)
+			if !ok {
+				continue
+			}
+			if item < existingItem {
+				kept = slices.Insert(kept, i, newLine)
+				inserted = true
+				break
+			}
+		}
+		if !inserted {
+			insertAt := len(kept)
+			if insertAt > 0 && strings.HasPrefix(strings.TrimSpace(kept[insertAt-1]), "]") {
+				insertAt--
+			}
+			kept = slices.Insert(kept, insertAt, newLine)
 		}
 	}
-	return additions
+	return strings.Join(kept, "\n")
+}
+
+func lineSingleQuotedItem(line string) (string, bool) {
+	cleaned := commentRE.ReplaceAllString(line, "")
+	matches := quotedEntryRE.FindAllStringSubmatch(cleaned, -1)
+	if len(matches) != 1 {
+		return "", false
+	}
+	return matches[0][1], true
 }
 
 func extractQuotedItems(s string) []string {

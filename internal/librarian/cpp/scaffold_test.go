@@ -60,6 +60,7 @@ cc_proto_library(
 
 	for _, test := range []struct {
 		name           string
+		repo           string
 		library        *config.Library
 		jobs           []serviceJob
 		meta           *serviceYAMLMetadata
@@ -207,7 +208,8 @@ libraries do **not** follow [Semantic Versioning](https://semver.org/).
 `,
 		},
 		{
-			name: "experimental REST-only library with overrides and fallback metadata",
+			name: "experimental REST-only library with overrides, custom repo, and fallback metadata",
+			repo: "custom-org/google-cloud-cpp",
 			library: &config.Library{
 				Name:   "sql",
 				Output: "google/cloud/sql",
@@ -257,7 +259,7 @@ Please, note that the Google Cloud C++ client libraries do **not** follow
 
 [cloud-service-docs]: https://cloud.google.com/sql
 [doxygen-link]: https://cloud.google.com/cpp/docs/reference/sql/latest/
-[source-link]: https://github.com/googleapis/google-cloud-cpp/tree/main/google/cloud/sql
+[source-link]: https://github.com/custom-org/google-cloud-cpp/tree/main/google/cloud/sql
 `,
 			wantBuild: `# Copyright 2024 Google LLC
 #
@@ -289,7 +291,9 @@ cc_gapic_library(
     name = "sql",
     additional_deps = [
         "//google/cloud:google_cloud_cpp_rest_internal",
+        "//google/cloud:google_cloud_cpp_rest_protobuf_internal",
     ],
+    experimental = True,
     googleapis_deps = googleapis_deps,
     service_dirs = service_dirs,
 )
@@ -470,7 +474,7 @@ libraries do **not** follow [Semantic Versioning](https://semver.org/).
 			runDir := t.TempDir()
 			t.Chdir(runDir)
 
-			if err := writeScaffoldFiles(test.library, test.jobs, test.meta); err != nil {
+			if err := writeScaffoldFiles(test.repo, test.library, test.jobs, test.meta); err != nil {
 				t.Fatal(err)
 			}
 
@@ -564,7 +568,7 @@ title: Alpha Service
 					protoDir:     "google/cloud/alpha/v1",
 				},
 			}
-			if err := generateLibraryArtifacts(lib, jobs); err != nil {
+			if err := generateLibraryArtifacts(&config.Config{}, lib, jobs); err != nil {
 				t.Fatal(err)
 			}
 			for _, rel := range []string{"README.md", "BUILD.bazel", "CMakeLists.txt", "doc/main.dox"} {
@@ -644,7 +648,7 @@ func TestWriteScaffoldFiles_Error(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			runDir := t.TempDir()
 			t.Chdir(runDir)
-			gotErr := writeScaffoldFiles(test.library, test.jobs, nil)
+			gotErr := writeScaffoldFiles("", test.library, test.jobs, nil)
 			if !errors.Is(gotErr, test.wantErr) {
 				t.Errorf("writeScaffoldFiles() error = %v, wantErr %v", gotErr, test.wantErr)
 			}
@@ -676,7 +680,7 @@ func TestWriteScaffoldFiles_Error(t *testing.T) {
 				protoDir:    "google/cloud/ok/v1",
 			},
 		}
-		gotErr := writeScaffoldFiles(lib, jobs, nil)
+		gotErr := writeScaffoldFiles("", lib, jobs, nil)
 		if !errors.Is(gotErr, ErrInvalidProductPath) {
 			t.Fatalf("writeScaffoldFiles() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
 		}
@@ -737,6 +741,20 @@ cc_grpc_library(
 			ruleName: "cc_grpc_library",
 			wantOK:   false,
 		},
+		{
+			name: "handles hash comment and triple-quoted string before real name",
+			content: `cc_proto_library(
+    # name = "commented_name",
+    tags = ["""multiline )
+name = "inside_triple"
+"""],
+    name = "real_cc_proto",
+)
+`,
+			ruleName: "cc_proto_library",
+			want:     "real_cc_proto",
+			wantOK:   true,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, ok := parseBazelTarget(test.content, test.ruleName)
@@ -748,4 +766,85 @@ cc_grpc_library(
 			}
 		})
 	}
+
+	t.Run("prefers target matching proto stem when multiple rules exist", func(t *testing.T) {
+		content := `cc_proto_library(
+    name = "other_cc_proto",
+    deps = [":other_proto"],
+)
+
+cc_proto_library(
+    name = "target_cc_proto",
+    deps = [":target_proto"],
+)
+`
+		got, ok := parseBazelTargetForProto(content, "cc_proto_library", "target")
+		if !ok || got != "target_cc_proto" {
+			t.Errorf("parseBazelTargetForProto() = (%q, %v), want (\"target_cc_proto\", true)", got, ok)
+		}
+	})
+
+	t.Run("resolves AdditionalProtoFiles bazel deps and preserves main.dox inject markers", func(t *testing.T) {
+		googleapisDir := t.TempDir()
+		runDir := t.TempDir()
+		t.Chdir(runDir)
+
+		writeTestFile(t, filepath.Join(googleapisDir, "google/cloud/foo/v1/BUILD.bazel"), `cc_grpc_library(
+    name = "foo_cc_grpc",
+    srcs = [":foo_proto"],
+)
+`)
+		writeTestFile(t, filepath.Join(googleapisDir, "grafeas/v1/BUILD.bazel"), `cc_grpc_library(
+    name = "grafeas_cc_grpc",
+    srcs = [":grafeas_proto"],
+)
+`)
+		writeTestFile(t, filepath.Join("google/cloud/foo/doc/main.dox"), `/*!
+<!-- inject-client-list-start -->
+- [FooClient](@ref google::cloud::foo_v1::FooClient)
+<!-- inject-client-list-end -->
+*/
+`)
+
+		lib := &config.Library{
+			Name:          "foo",
+			Output:        "google/cloud/foo",
+			CopyrightYear: "2026",
+			Cpp:           &config.CppLibrary{GenerateScaffold: new(true)},
+		}
+		jobs := []serviceJob{
+			{
+				svc: &config.CppService{
+					ServiceProtoPath:     "google/cloud/foo/v1/foo.proto",
+					AdditionalProtoFiles: []string{"grafeas/v1/grafeas.proto"},
+					ProductPath:          "google/cloud/foo/v1",
+				},
+				outDir:      "google/cloud/foo/v1",
+				primaryRoot: googleapisDir,
+				protoDir:    "google/cloud/foo/v1",
+			},
+		}
+		if err := writeScaffoldFiles("", lib, jobs, nil); err != nil {
+			t.Fatal(err)
+		}
+		gotBuild, err := os.ReadFile("google/cloud/foo/BUILD.bazel")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, wantDep := range []string{
+			"@googleapis//google/cloud/foo/v1:foo_cc_grpc",
+			"@googleapis//grafeas/v1:grafeas_cc_grpc",
+		} {
+			if !strings.Contains(string(gotBuild), wantDep) {
+				t.Errorf("BUILD.bazel missing dep %q:\n%s", wantDep, string(gotBuild))
+			}
+		}
+		gotMainDox, err := os.ReadFile("google/cloud/foo/doc/main.dox")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(gotMainDox), "[FooClient](@ref google::cloud::foo_v1::FooClient)") {
+			t.Errorf("main.dox lost injected client list:\n%s", string(gotMainDox))
+		}
+	})
 }

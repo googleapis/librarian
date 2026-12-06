@@ -281,6 +281,36 @@ title: Custom API
 				"google.longrunning.Operations",
 			},
 		},
+		{
+			name: "additional proto matching mixin is not duplicated in ExtraProtoFiles or omitted",
+			cfg:  &config.Config{},
+			lib:  &config.Library{Name: "secretmanager", Cpp: &config.CppLibrary{}},
+			svc: &config.CppService{
+				ServiceProtoPath:     "google/cloud/secretmanager/v1/service.proto",
+				ProductPath:          "google/cloud/secretmanager/v1",
+				AdditionalProtoFiles: []string{"google/cloud/location/locations.proto"},
+			},
+			want: &parser.ModelConfig{
+				Language:            config.LanguageCpp,
+				SpecificationFormat: config.SpecProtobuf,
+				SpecificationSource: "google/cloud/secretmanager/v1",
+				ExplicitProtoFiles:  []string{"google/cloud/secretmanager/v1/service.proto"},
+				ExtraProtoFiles: []string{
+					"google/cloud/location/locations.proto",
+					"google/iam/v1/iam_policy.proto",
+					"google/longrunning/operations.proto",
+				},
+				ServiceConfig: "google/cloud/secretmanager/v1/secretmanager_v1.yaml",
+				Source: &sources.SourceConfig{
+					Sources:     baseSrc,
+					ActiveRoots: []string{"protobuf-src", "googleapis"},
+				},
+			},
+			wantOmitted: []string{
+				"google.iam.v1.IAMPolicy",
+				"google.longrunning.Operations",
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			plan, err := buildServiceModelConfigs(test.cfg, test.lib, test.svc, baseSrc, nil)
@@ -421,6 +451,9 @@ func TestEffectiveServiceConfig(t *testing.T) {
 			ClassCommentSubstitutions:     []*config.CppCommentSubstitution{libSub},
 			MethodCommentSubstitutions:    []*config.CppCommentSubstitution{libSub},
 			ParameterCommentSubstitutions: []*config.CppCommentSubstitution{libSub},
+			Acronyms:                      []string{"IAM"},
+			HTTPOperationServices:         []*config.CppHTTPOperationService{{Service: "GlobalOperations"}},
+			PaginationOverrides:           []*config.CppPaginationOverride{{FieldName: "items", MessageType: "Item"}},
 		},
 	}
 	svc := &config.CppService{
@@ -430,6 +463,9 @@ func TestEffectiveServiceConfig(t *testing.T) {
 		ClassCommentSubstitutions:     []*config.CppCommentSubstitution{svcSub},
 		MethodCommentSubstitutions:    []*config.CppCommentSubstitution{svcSub},
 		ParameterCommentSubstitutions: []*config.CppCommentSubstitution{svcSub},
+		Acronyms:                      []string{"KMS"},
+		HTTPOperationServices:         []*config.CppHTTPOperationService{{Service: "ZoneOperations"}},
+		PaginationOverrides:           []*config.CppPaginationOverride{{FieldName: "rows", MessageType: "Row"}},
 	}
 
 	got := effectiveServiceConfig(lib, svc, "google/cloud/secretmanager/v1", []string{"ExistingOmitted", "google.iam.v1.IAMPolicy"})
@@ -441,6 +477,9 @@ func TestEffectiveServiceConfig(t *testing.T) {
 		ClassCommentSubstitutions:     []*config.CppCommentSubstitution{libSub, svcSub},
 		MethodCommentSubstitutions:    []*config.CppCommentSubstitution{libSub, svcSub},
 		ParameterCommentSubstitutions: []*config.CppCommentSubstitution{libSub, svcSub},
+		Acronyms:                      []string{"IAM", "KMS"},
+		HTTPOperationServices:         []*config.CppHTTPOperationService{{Service: "GlobalOperations"}, {Service: "ZoneOperations"}},
+		PaginationOverrides:           []*config.CppPaginationOverride{{FieldName: "items", MessageType: "Item"}, {FieldName: "rows", MessageType: "Row"}},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
