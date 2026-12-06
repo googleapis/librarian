@@ -152,21 +152,6 @@ func (a *API) WithSourceLocation(fullName, file string, line int) *API {
 	return a
 }
 
-// WithFileDependencies sets the direct proto imports for protoFile on an API instance.
-func (a *API) WithFileDependencies(protoFile string, deps ...string) *API {
-	if a.fileDependencies == nil {
-		a.fileDependencies = make(map[string][]string)
-	}
-	a.fileDependencies[protoFile] = slices.Clone(deps)
-	return a
-}
-
-// WithServiceProtoFiles sets the primary proto filenames targeted for generation.
-func (a *API) WithServiceProtoFiles(files ...string) *API {
-	a.serviceProtoFiles = slices.Clone(files)
-	return a
-}
-
 // WithResourceDefinitions sets the resource definitions on an API instance.
 func (a *API) WithResourceDefinitions(resources ...*Resource) *API {
 	a.resourceDefinitions = resources
@@ -542,12 +527,6 @@ func (s *Service) WithQuickstartMethod(method *Method) *Service {
 // WithModel sets the API model for the service.
 func (s *Service) WithModel(model *API) *Service {
 	s.model = model
-	return s
-}
-
-// WithOAuthScopes sets the OAuth2 scopes for the service.
-func (s *Service) WithOAuthScopes(scopes ...string) *Service {
-	s.oauthScopes = slices.Clone(scopes)
 	return s
 }
 
@@ -971,12 +950,6 @@ func (m *Method) WithMixinInServiceConfigAPIs(inAPIs bool) *Method {
 // WithConfiguredAutoPopulatedFieldNames sets the configured auto_populated_fields names.
 func (m *Method) WithConfiguredAutoPopulatedFieldNames(names ...string) *Method {
 	m.configuredAutoPopulatedFieldNames = slices.Clone(names)
-	return m
-}
-
-// WithIdempotencyLevel sets the protobuf MethodOptions.IdempotencyLevel value.
-func (m *Method) WithIdempotencyLevel(level int32) *Method {
-	m.idempotencyLevel = level
 	return m
 }
 

@@ -308,12 +308,6 @@ func (b *MethodBuilder) WithConfiguredAutoPopulatedFieldNames(names ...string) *
 	return b
 }
 
-// WithIdempotencyLevel sets the protobuf MethodOptions.IdempotencyLevel value.
-func (b *MethodBuilder) WithIdempotencyLevel(level int32) *MethodBuilder {
-	b.m.idempotencyLevel = level
-	return b
-}
-
 // Build returns the constructed [Method].
 func (b *MethodBuilder) Build() *Method {
 	m := b.m

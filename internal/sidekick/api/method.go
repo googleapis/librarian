@@ -142,8 +142,6 @@ type Method struct {
 	// configuredAutoPopulatedFieldNames holds the raw auto_populated_fields
 	// names configured in service_config.publishing.method_settings.
 	configuredAutoPopulatedFieldNames []string
-	// idempotencyLevel holds the protobuf MethodOptions.IdempotencyLevel enum value.
-	idempotencyLevel int32
 	// codec contains language specific annotations.
 	codec any
 }
@@ -398,11 +396,6 @@ func (m *Method) MixinInServiceConfigAPIs() bool {
 // auto_populated_fields configured in service_config.publishing.method_settings.
 func (m *Method) ConfiguredAutoPopulatedFieldNames() []string {
 	return slices.Clone(m.configuredAutoPopulatedFieldNames)
-}
-
-// IdempotencyLevel returns the protobuf MethodOptions.IdempotencyLevel value.
-func (m *Method) IdempotencyLevel() int32 {
-	return m.idempotencyLevel
 }
 
 // Codec returns language specific annotations.

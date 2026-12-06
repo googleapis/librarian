@@ -99,8 +99,6 @@ func (a *API) Filter(keep func(id string) bool) *API {
 		csharpNamespace:     a.CsharpNamespace(),
 		goPackage:           a.GoPackage(),
 		sourceLocations:     maps.Clone(a.sourceLocations),
-		fileDependencies:    cloneFileDependencies(a.fileDependencies),
-		serviceProtoFiles:   a.ServiceProtoFiles(),
 	}
 	for _, s := range services {
 		s.model = filtered

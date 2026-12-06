@@ -76,8 +76,6 @@ func NewAPIBuilderFrom(a *API) *APIBuilder {
 		csharpNamespace:     a.csharpNamespace,
 		goPackage:           a.goPackage,
 		sourceLocations:     maps.Clone(a.sourceLocations),
-		fileDependencies:    cloneFileDependencies(a.fileDependencies),
-		serviceProtoFiles:   slices.Clone(a.serviceProtoFiles),
 	}
 	if b.a.serviceByID == nil {
 		b.a.serviceByID = make(map[string]*Service)
@@ -322,38 +320,6 @@ func (b *APIBuilder) WithSourceLocations(locations map[string]SourceLocation) *A
 		b.a.sourceLocations[strings.TrimPrefix(name, ".")] = loc
 	}
 	return b
-}
-
-// AddFileDependencies records the direct proto imports for protoFile.
-func (b *APIBuilder) AddFileDependencies(protoFile string, deps ...string) *APIBuilder {
-	if b.a.fileDependencies == nil {
-		b.a.fileDependencies = make(map[string][]string)
-	}
-	b.a.fileDependencies[protoFile] = slices.Clone(deps)
-	return b
-}
-
-// WithFileDependencies replaces the proto file dependency map.
-func (b *APIBuilder) WithFileDependencies(deps map[string][]string) *APIBuilder {
-	b.a.fileDependencies = cloneFileDependencies(deps)
-	return b
-}
-
-// WithServiceProtoFiles sets the primary proto filenames targeted for generation.
-func (b *APIBuilder) WithServiceProtoFiles(files ...string) *APIBuilder {
-	b.a.serviceProtoFiles = slices.Clone(files)
-	return b
-}
-
-func cloneFileDependencies(deps map[string][]string) map[string][]string {
-	if deps == nil {
-		return nil
-	}
-	out := make(map[string][]string, len(deps))
-	for k, v := range deps {
-		out[k] = slices.Clone(v)
-	}
-	return out
 }
 
 // LoadWellKnownTypes populates well-known types into the symbol tables.

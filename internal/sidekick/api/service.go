@@ -34,8 +34,6 @@ type Service struct {
 	defaultHost string
 	// The Protobuf package this service belongs to.
 	packagez string
-	// oauthScopes lists OAuth2 scopes from the google.api.oauth_scopes option.
-	oauthScopes []string
 	// apiVersion holds the google.api.api_version service option, if set.
 	apiVersion string
 	// sourceFile is the proto file where the service is declared.
@@ -75,9 +73,6 @@ func (s *Service) DefaultHost() string { return s.defaultHost }
 
 // Package returns the Protobuf package this service belongs to.
 func (s *Service) Package() string { return s.packagez }
-
-// OAuthScopes returns the OAuth2 scopes declared by google.api.oauth_scopes.
-func (s *Service) OAuthScopes() []string { return slices.Clone(s.oauthScopes) }
 
 // APIVersion returns the google.api.api_version option on the service.
 func (s *Service) APIVersion() string { return s.apiVersion }
@@ -123,7 +118,6 @@ func (s *Service) Clone() *Service {
 		deprecated:       s.deprecated,
 		defaultHost:      s.defaultHost,
 		packagez:         s.packagez,
-		oauthScopes:      slices.Clone(s.oauthScopes),
 		apiVersion:       s.apiVersion,
 		sourceFile:       s.sourceFile,
 		sourceLine:       s.sourceLine,
