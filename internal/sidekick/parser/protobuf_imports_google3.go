@@ -57,7 +57,6 @@ var (
 	eRouting            = routingpb.E_Routing
 	eHttp               = annotationspb.E_Http
 	eDefaultHost        = clientpb.E_DefaultHost
-	eOauthScopes        = clientpb.E_OauthScopes
 	eApiVersion         = clientpb.E_ApiVersion
 	eFieldInfo          = fipb.E_FieldInfo
 	eFieldBehavior      = fbpb.E_FieldBehavior

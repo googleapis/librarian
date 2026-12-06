@@ -403,21 +403,6 @@ func makeAPIForProtobufWithOptions(serviceConfig *serviceconfig.Service, req *pl
 		}
 	}
 
-	// Record primary proto filenames targeted for generation.
-	if srcFiles := req.GetSourceFileDescriptors(); len(srcFiles) > 0 {
-		serviceProtoFiles := make([]string, 0, len(srcFiles))
-		for _, f := range srcFiles {
-			if name := f.GetName(); name != "" {
-				serviceProtoFiles = append(serviceProtoFiles, name)
-			}
-		}
-		if len(serviceProtoFiles) > 0 {
-			result.WithServiceProtoFiles(serviceProtoFiles...)
-		}
-	} else if len(req.GetFileToGenerate()) > 0 {
-		result.WithServiceProtoFiles(req.GetFileToGenerate()...)
-	}
-
 	// First we need to add all the message and enums types to the
 	// `state.MessageByID` and `state.EnumByID` symbol tables. We may not need
 	// to generate these elements, but we need them to be available to generate
@@ -453,9 +438,6 @@ func makeAPIForProtobufWithOptions(serviceConfig *serviceconfig.Service, req *pl
 		fFQN := "." + f.GetPackage()
 		comments := fileComments[f]
 		locs := fileLocations[f.GetName()]
-		if name := f.GetName(); name != "" && len(f.GetDependency()) > 0 {
-			result.AddFileDependencies(name, f.GetDependency()...)
-		}
 		indexFileSourceLocations(result, f, locs)
 		for i, m := range f.MessageType {
 			mFQN := fFQN + "." + m.GetName()
@@ -782,7 +764,6 @@ func processService(model *api.APIBuilder, s *descriptorpb.ServiceDescriptorProt
 		WithPackage(packagez).
 		WithDocumentation(doc).
 		WithDefaultHost(parseDefaultHost(s.GetOptions())).
-		WithOAuthScopes(parseOAuthScopes(s.GetOptions())...).
 		WithAPIVersion(apiVersion).
 		WithDeprecated(s.GetOptions().GetDeprecated()).
 		WithSourceFile(sourceFile).
@@ -855,7 +836,6 @@ func buildProtobufMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptor
 		WithSignatures(signatures).
 		WithRawMethodSignatures(rawSignatures...).
 		WithConfiguredAutoPopulatedFieldNames(configuredAutoPopulated...).
-		WithIdempotencyLevel(int32(m.GetOptions().GetIdempotencyLevel())).
 		WithSourceFile(sourceFile).
 		WithSourceLine(sourceLine).
 		WithRawDocumentation(rawDoc).

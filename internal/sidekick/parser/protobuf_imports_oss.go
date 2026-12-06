@@ -50,7 +50,6 @@ var (
 	eRouting            = annotations.E_Routing
 	eHttp               = annotations.E_Http
 	eDefaultHost        = annotations.E_DefaultHost
-	eOauthScopes        = annotations.E_OauthScopes
 	eApiVersion         = annotations.E_ApiVersion
 	eFieldInfo          = annotations.E_FieldInfo
 	eFieldBehavior      = annotations.E_FieldBehavior

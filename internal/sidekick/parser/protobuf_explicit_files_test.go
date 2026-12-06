@@ -114,9 +114,6 @@ message ExtraRequest {
 
 			// Only primary.v1.PrimaryService should be emitted as a primary service,
 			// and file options must not conflict with nested/a/service.proto.
-			if diff := cmp.Diff([]string{primaryRel}, got.ServiceProtoFiles()); diff != "" {
-				t.Errorf("mismatch (-want +got):\n%s", diff)
-			}
 			if diff := cmp.Diff("example.com/primary/v1;primarypb", got.GoPackage()); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

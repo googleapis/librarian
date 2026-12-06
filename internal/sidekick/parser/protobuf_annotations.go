@@ -272,23 +272,6 @@ func parseDefaultHost(m proto.Message) string {
 	return defaultHost
 }
 
-func parseOAuthScopes(m proto.Message) []string {
-	if !proto.HasExtension(m, eOauthScopes) {
-		return nil
-	}
-	raw, ok := proto.GetExtension(m, eOauthScopes).(string)
-	if !ok || raw == "" {
-		return nil
-	}
-	var scopes []string
-	for s := range strings.SplitSeq(raw, ",") {
-		if s = strings.TrimSpace(s); s != "" {
-			scopes = append(scopes, s)
-		}
-	}
-	return scopes
-}
-
 func parseAPIVersion(serviceID string, m proto.Message) string {
 	apiVersion := proto.GetExtension(m, eApiVersion)
 	if version, ok := apiVersion.(string); ok {

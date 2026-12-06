@@ -34,13 +34,6 @@ func TestProtobuf_ImportedSourceCodeInfoAndLocations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if diff := cmp.Diff([]string{"with_import.proto"}, got.ServiceProtoFiles()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff([]string{"imported.proto"}, got.FileDependencies("with_import.proto")); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-
 	// Imported message and its fields must preserve SourceFile, SourceLine, and
 	// untrimmed RawDocumentation while leaving trimmed Documentation empty.
 	importedMsg := got.Message(".away.ImportedMessage")
@@ -157,9 +150,6 @@ func TestProtobuf_CommentsRawAndNestedLocations(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if diff := cmp.Diff(" A service.\n\n With a longer service description.\n", svc.RawDocumentation()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff([]string{"https://www.googleapis.com/auth/cloud-platform"}, svc.OAuthScopes()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
@@ -486,12 +476,10 @@ func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
 	})
 }
 
-func TestProtobuf_OperationServiceIdempotencyAndRawHTTP(t *testing.T) {
+func TestProtobuf_OperationServiceAndRawHTTP(t *testing.T) {
 	// Construct a synthetic CodeGeneratorRequest so this test runs even on a
 	// fresh clone without protoc installed.
-	methodOpts := &descriptorpb.MethodOptions{
-		IdempotencyLevel: descriptorpb.MethodOptions_IDEMPOTENT.Enum(),
-	}
+	methodOpts := &descriptorpb.MethodOptions{}
 	proto.SetExtension(methodOpts, eOperationService, "ZoneOperations")
 	proto.SetExtension(methodOpts, eHttp, &httpRule{
 		Pattern: &httpRulePost{
@@ -512,7 +500,6 @@ func TestProtobuf_OperationServiceIdempotencyAndRawHTTP(t *testing.T) {
 	})
 	svcOpts := &descriptorpb.ServiceOptions{}
 	proto.SetExtension(svcOpts, eDefaultHost, "compute.googleapis.com")
-	proto.SetExtension(svcOpts, eOauthScopes, "https://www.googleapis.com/auth/compute, https://www.googleapis.com/auth/cloud-platform")
 	proto.SetExtension(svcOpts, eApiVersion, "v1_20260101")
 
 	fileDesc := &descriptorpb.FileDescriptorProto{
@@ -634,13 +621,6 @@ func TestProtobuf_OperationServiceIdempotencyAndRawHTTP(t *testing.T) {
 	if svc == nil {
 		t.Fatal("missing Instances service")
 	}
-	wantScopes := []string{
-		"https://www.googleapis.com/auth/compute",
-		"https://www.googleapis.com/auth/cloud-platform",
-	}
-	if diff := cmp.Diff(wantScopes, svc.OAuthScopes()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
 	if diff := cmp.Diff(41, svc.SourceLine()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -653,9 +633,6 @@ func TestProtobuf_OperationServiceIdempotencyAndRawHTTP(t *testing.T) {
 		t.Fatal("missing Insert method")
 	}
 	if diff := cmp.Diff("ZoneOperations", m.OperationService()); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff(int32(descriptorpb.MethodOptions_IDEMPOTENT), m.IdempotencyLevel()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if diff := cmp.Diff(46, m.SourceLine()); diff != "" {
