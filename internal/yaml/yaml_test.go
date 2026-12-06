@@ -210,6 +210,10 @@ func TestClearIfEmpty(t *testing.T) {
 }
 
 func TestMarshal_LeadingNewlines(t *testing.T) {
+	type substitution struct {
+		Target      string `yaml:"target"`
+		Replacement string `yaml:"replacement"`
+	}
 	type leadingNewlineConfig struct {
 		SingleNewline    string            `yaml:"single_newline,omitempty"`
 		DoubleNewline    string            `yaml:"double_newline,omitempty"`
@@ -218,6 +222,7 @@ func TestMarshal_LeadingNewlines(t *testing.T) {
 		TrailingNewline  string            `yaml:"trailing_newline,omitempty"`
 		MidTab           string            `yaml:"mid_tab,omitempty"`
 		Nested           map[string]string `yaml:"nested,omitempty"`
+		Substitutions    []substitution    `yaml:"substitutions,omitempty"`
 	}
 
 	want := &leadingNewlineConfig{
@@ -229,6 +234,16 @@ func TestMarshal_LeadingNewlines(t *testing.T) {
 		MidTab:           "foo\n\tbar",
 		Nested: map[string]string{
 			"inner": "\nbar",
+		},
+		Substitutions: []substitution{
+			{
+				Target:      "\n `create_time_epoch_microseconds >\n [first item's create_time of previous request]` and empty page_token.",
+				Replacement: "\n `create_time_epoch_microseconds > [first item's create_time of previous request]`\n and empty page_token.",
+			},
+			{
+				Target:      " The resource name of the link:\n\n   \"projects/[PROJECT_ID]\"",
+				Replacement: " The resource name of the link:\n\n   \"projects/[PROJECT_ID]\"",
+			},
 		},
 	}
 
