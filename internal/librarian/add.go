@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/librarian/cpp"
 	"github.com/googleapis/librarian/internal/librarian/dart"
 	"github.com/googleapis/librarian/internal/librarian/golang"
 	"github.com/googleapis/librarian/internal/librarian/java"
@@ -192,6 +193,8 @@ func setupResolve(ctx context.Context, cfg *config.Config, name string) (*config
 // The derivation is language-specific.
 func deriveLibraryName(cfg *config.Config, googleapisDir, api string) (string, error) {
 	switch cfg.Language {
+	case config.LanguageCpp:
+		return cpp.DefaultLibraryName(googleapisDir, api)
 	case config.LanguageDart:
 		return dart.DefaultLibraryName(api), nil
 	case config.LanguageFake:
@@ -256,6 +259,9 @@ func findExistingLibraryForAPI(cfg *config.Config, googleapisDir, apiPath string
 		return python.FindExistingLibraryForNewAPI(cfg.Libraries, apiPath), nil
 	default:
 		for _, library := range cfg.Libraries {
+			if cfg.Language == config.LanguageCpp && cpp.HasAPI(library, apiPath) {
+				return library, nil
+			}
 			if slices.ContainsFunc(library.APIs, func(api *config.API) bool { return api.Path == apiPath }) {
 				return library, nil
 			}
@@ -307,6 +313,12 @@ func addNewLibrary(cfg *config.Config, api *config.API, googleapisDir string) (s
 		APIs:          []*config.API{api},
 	}
 	switch cfg.Language {
+	case config.LanguageCpp:
+		var err error
+		lib, err = cpp.Add(lib, googleapisDir)
+		if err != nil {
+			return "", nil, err
+		}
 	case config.LanguageGo:
 		var err error
 		lib, err = golang.Add(lib, googleapisDir)
@@ -358,6 +370,16 @@ func updateExistingLibrary(cfg *config.Config, existingLib *config.Library, api 
 		return "", nil, fmt.Errorf("%w: %s in library %s", errAPIAlreadyExists, api.Path, existingLib.Name)
 	}
 	switch cfg.Language {
+	case config.LanguageCpp:
+		if cpp.HasAPI(existingLib, api.Path) {
+			return "", nil, fmt.Errorf("%w: %s in library %s", errAPIAlreadyExists, api.Path, existingLib.Name)
+		}
+		existingLib.APIs = append(existingLib.APIs, api)
+		var err error
+		existingLib, err = cpp.Add(existingLib, googleapisDir)
+		if err != nil {
+			return "", nil, err
+		}
 	case config.LanguagePython:
 		if err := python.UpdateExistingLibrary(existingLib, api); err != nil {
 			return "", nil, err

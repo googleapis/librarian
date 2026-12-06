@@ -79,6 +79,9 @@ func fillCpp(lib *config.Library, d *config.Default) *config.Library {
 	if lib.Cpp.ClangFormatConfig == "" {
 		lib.Cpp.ClangFormatConfig = d.Cpp.ClangFormatConfig
 	}
+	if lib.Cpp.GenerateScaffold == nil {
+		lib.Cpp.GenerateScaffold = d.Cpp.GenerateScaffold
+	}
 	lib.Cpp.ClassCommentSubstitutions = slices.Concat(d.Cpp.ClassCommentSubstitutions, lib.Cpp.ClassCommentSubstitutions)
 	lib.Cpp.MethodCommentSubstitutions = slices.Concat(d.Cpp.MethodCommentSubstitutions, lib.Cpp.MethodCommentSubstitutions)
 	lib.Cpp.ParameterCommentSubstitutions = slices.Concat(d.Cpp.ParameterCommentSubstitutions, lib.Cpp.ParameterCommentSubstitutions)
@@ -975,6 +978,18 @@ func mergeCpp(dst, src *config.CppLibrary) *config.CppLibrary {
 	}
 	if src.OmitMocksInstallDirectory {
 		res.OmitMocksInstallDirectory = src.OmitMocksInstallDirectory
+	}
+	if src.GenerateScaffold != nil {
+		res.GenerateScaffold = src.GenerateScaffold
+	}
+	if src.BazelDeps != nil {
+		res.BazelDeps = src.BazelDeps
+	}
+	if src.AdditionalBazelDeps != nil {
+		res.AdditionalBazelDeps = src.AdditionalBazelDeps
+	}
+	if src.CrossLibDeps != nil {
+		res.CrossLibDeps = src.CrossLibDeps
 	}
 	if src.ClassCommentSubstitutions != nil {
 		res.ClassCommentSubstitutions = src.ClassCommentSubstitutions

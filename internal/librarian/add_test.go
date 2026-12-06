@@ -1484,3 +1484,192 @@ func TestAddLibraryCommand_Python_NewLibraryReleasePlease(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestAddLibraryCommand_Cpp(t *testing.T) {
+	googleapisDir := t.TempDir()
+	files := map[string]string{
+		"google/cloud/modelarmor/v1/service.proto": `syntax = "proto3";
+package google.cloud.modelarmor.v1;
+service ModelArmor {}
+`,
+		"google/cloud/modelarmor/v1/modelarmor_v1.yaml": `type: google.api.Service
+name: modelarmor.googleapis.com
+title: Model Armor API
+apis:
+- name: google.cloud.modelarmor.v1.ModelArmor
+publishing:
+  api_short_name: modelarmor
+  library_settings:
+  - version: google.cloud.modelarmor.v1
+    launch_stage: GA
+`,
+		"google/cloud/modelarmor/v1/modelarmor_v1_grpc_service_config.json": `{
+  "methodConfig": [{
+    "retryPolicy": {
+      "retryableStatusCodes": ["UNAVAILABLE"]
+    }
+  }]
+}`,
+		"google/cloud/secretmanager/v1/service.proto": `syntax = "proto3";
+package google.cloud.secretmanager.v1;
+service SecretManagerService {}
+`,
+		"google/cloud/secretmanager/v2/service.proto": `syntax = "proto3";
+package google.cloud.secretmanager.v2;
+service SecretManagerV2 {}
+`,
+	}
+	for rel, content := range files {
+		full := filepath.Join(googleapisDir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("adds new cpp library with scaffold enabled", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		t.Chdir(tmpDir)
+
+		cfg := &config.Config{
+			Language: config.LanguageCpp,
+			Sources: &config.Sources{
+				Googleapis: &config.Source{Dir: googleapisDir},
+			},
+			Libraries: []*config.Library{
+				{
+					Name:   "secretmanager",
+					Output: "google/cloud/secretmanager",
+					Cpp: &config.CppLibrary{
+						Services: []*config.CppService{
+							{
+								ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
+								ProductPath:      "google/cloud/secretmanager/v1",
+								CopyrightYear:    "2021",
+							},
+						},
+					},
+				},
+			},
+		}
+		if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := Run(t.Context(), "librarian", "add", "google/cloud/modelarmor/v1"); err != nil {
+			t.Fatal(err)
+		}
+
+		gotCfg, err := yaml.Read[config.Config](config.LibrarianYAML)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lib, err := FindLibrary(gotCfg, "modelarmor")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := &config.Library{
+			Name:          "modelarmor",
+			CopyrightYear: strconv.Itoa(time.Now().Year()),
+			Output:        "google/cloud/modelarmor",
+			APIs:          []*config.API{{Path: "google/cloud/modelarmor/v1"}},
+			Cpp: &config.CppLibrary{
+				GenerateScaffold: new(true),
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath:     "google/cloud/modelarmor/v1/service.proto",
+						ProductPath:          "google/cloud/modelarmor/v1",
+						RetryableStatusCodes: []string{"kUnavailable"},
+					},
+				},
+			},
+		}
+		if diff := cmp.Diff(want, lib); diff != "" {
+			t.Errorf("mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("rejects duplicate api present only in cpp.services", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		t.Chdir(tmpDir)
+
+		cfg := &config.Config{
+			Language: config.LanguageCpp,
+			Sources: &config.Sources{
+				Googleapis: &config.Source{Dir: googleapisDir},
+			},
+			Libraries: []*config.Library{
+				{
+					Name:   "secretmanager",
+					Output: "google/cloud/secretmanager",
+					Cpp: &config.CppLibrary{
+						Services: []*config.CppService{
+							{
+								ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
+								ProductPath:      "google/cloud/secretmanager/v1",
+							},
+						},
+					},
+				},
+			},
+		}
+		if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			t.Fatal(err)
+		}
+
+		gotErr := Run(t.Context(), "librarian", "add", "google/cloud/secretmanager/v1")
+		if !errors.Is(gotErr, errAPIAlreadyExists) {
+			t.Errorf("Run(add) error = %v, wantErr %v", gotErr, errAPIAlreadyExists)
+		}
+	})
+
+	t.Run("expands existing cpp library with new api version", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		t.Chdir(tmpDir)
+
+		cfg := &config.Config{
+			Language: config.LanguageCpp,
+			Sources: &config.Sources{
+				Googleapis: &config.Source{Dir: googleapisDir},
+			},
+			Libraries: []*config.Library{
+				{
+					Name:   "secretmanager",
+					Output: "google/cloud/secretmanager",
+					Cpp: &config.CppLibrary{
+						Services: []*config.CppService{
+							{
+								ServiceProtoPath: "google/cloud/secretmanager/v1/service.proto",
+								ProductPath:      "google/cloud/secretmanager/v1",
+								CopyrightYear:    "2021",
+							},
+						},
+					},
+				},
+			},
+		}
+		if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := Run(t.Context(), "librarian", "add", "google/cloud/secretmanager/v2"); err != nil {
+			t.Fatal(err)
+		}
+		gotCfg, err := yaml.Read[config.Config](config.LibrarianYAML)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lib, err := FindLibrary(gotCfg, "secretmanager")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(lib.Cpp.Services) != 2 {
+			t.Fatalf("got %d services, want 2", len(lib.Cpp.Services))
+		}
+		if lib.Cpp.GenerateScaffold != nil {
+			t.Errorf("expanding existing library should keep GenerateScaffold nil, got %v", *lib.Cpp.GenerateScaffold)
+		}
+	})
+}

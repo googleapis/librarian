@@ -491,10 +491,10 @@ func TestGenerate_CppPostGenerate(t *testing.T) {
 			wantInstallDirs:          true,
 		},
 		{
-			name:                     "single library with update_install_directories skips file",
+			name:                     "single library with update_install_directories writes file",
 			args:                     []string{"librarian", "generate", "secretmanager"},
 			updateInstallDirectories: true,
-			wantInstallDirs:          false,
+			wantInstallDirs:          true,
 		},
 		{
 			name:                     "all flag without update_install_directories skips file",

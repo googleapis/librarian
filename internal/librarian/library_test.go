@@ -73,6 +73,7 @@ func TestFillDefaults(t *testing.T) {
 			defaults: &config.Default{
 				Cpp: &config.CppDefault{
 					ClangFormatConfig: ".clang-format",
+					GenerateScaffold:  new(true),
 					ClassCommentSubstitutions: []*config.CppCommentSubstitution{
 						{Target: "old_class", Replacement: "new_class"},
 					},
@@ -89,6 +90,7 @@ func TestFillDefaults(t *testing.T) {
 				Output: "google/cloud/secretmanager",
 				Cpp: &config.CppLibrary{
 					ClangFormatConfig: ".clang-format",
+					GenerateScaffold:  new(true),
 					ClassCommentSubstitutions: []*config.CppCommentSubstitution{
 						{Target: "old_class", Replacement: "new_class"},
 					},
@@ -102,10 +104,11 @@ func TestFillDefaults(t *testing.T) {
 			},
 		},
 		{
-			name: "cpp defaults do not override library clang-format config and preserve substitution order",
+			name: "cpp defaults do not override library clang-format config or generate_scaffold and preserve substitution order",
 			defaults: &config.Default{
 				Cpp: &config.CppDefault{
 					ClangFormatConfig: ".clang-format",
+					GenerateScaffold:  new(true),
 					ClassCommentSubstitutions: []*config.CppCommentSubstitution{
 						{Target: "def_class", Replacement: "new_def_class"},
 					},
@@ -115,6 +118,7 @@ func TestFillDefaults(t *testing.T) {
 				Output: "google/cloud/secretmanager",
 				Cpp: &config.CppLibrary{
 					ClangFormatConfig: "custom/.clang-format",
+					GenerateScaffold:  new(false),
 					ClassCommentSubstitutions: []*config.CppCommentSubstitution{
 						{Target: "lib_class", Replacement: "new_lib_class"},
 					},
@@ -124,6 +128,7 @@ func TestFillDefaults(t *testing.T) {
 				Output: "google/cloud/secretmanager",
 				Cpp: &config.CppLibrary{
 					ClangFormatConfig: "custom/.clang-format",
+					GenerateScaffold:  new(false),
 					ClassCommentSubstitutions: []*config.CppCommentSubstitution{
 						{Target: "def_class", Replacement: "new_def_class"},
 						{Target: "lib_class", Replacement: "new_lib_class"},
@@ -1971,6 +1976,10 @@ func TestMergeCpp(t *testing.T) {
 				OmitDocDir:                    true,
 				OmitInstallDirectories:        true,
 				OmitMocksInstallDirectory:     true,
+				GenerateScaffold:              new(true),
+				BazelDeps:                     []string{"@googleapis//custom:target"},
+				AdditionalBazelDeps:           []string{"//google/cloud:extra"},
+				CrossLibDeps:                  []string{"common"},
 				ClassCommentSubstitutions:     []*config.CppCommentSubstitution{subA},
 				MethodCommentSubstitutions:    []*config.CppCommentSubstitution{subA},
 				ParameterCommentSubstitutions: []*config.CppCommentSubstitution{subA},
@@ -2024,6 +2033,10 @@ func TestMergeCpp(t *testing.T) {
 				OmitDocDir:                    true,
 				OmitInstallDirectories:        true,
 				OmitMocksInstallDirectory:     true,
+				GenerateScaffold:              new(true),
+				BazelDeps:                     []string{"@googleapis//custom:target"},
+				AdditionalBazelDeps:           []string{"//google/cloud:extra"},
+				CrossLibDeps:                  []string{"common"},
 				ClassCommentSubstitutions:     []*config.CppCommentSubstitution{subA},
 				MethodCommentSubstitutions:    []*config.CppCommentSubstitution{subA},
 				ParameterCommentSubstitutions: []*config.CppCommentSubstitution{subA},
