@@ -216,6 +216,7 @@ func TestMarshal_LeadingNewlines(t *testing.T) {
 		MultilinePrefix  string            `yaml:"multiline_prefix,omitempty"`
 		EscapedBackslash string            `yaml:"escaped_backslash,omitempty"`
 		TrailingNewline  string            `yaml:"trailing_newline,omitempty"`
+		MidTab           string            `yaml:"mid_tab,omitempty"`
 		Nested           map[string]string `yaml:"nested,omitempty"`
 	}
 
@@ -225,6 +226,7 @@ func TestMarshal_LeadingNewlines(t *testing.T) {
 		MultilinePrefix:  "\n `create_time_epoch_microseconds >\n [first item]`",
 		EscapedBackslash: "\\\n",
 		TrailingNewline:  "foo\n\n",
+		MidTab:           "foo\n\tbar",
 		Nested: map[string]string{
 			"inner": "\nbar",
 		},
