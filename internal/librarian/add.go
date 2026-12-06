@@ -236,7 +236,7 @@ func addLibrary(cfg *config.Config, googleapisDir, apiPath string) (string, *con
 		if existingLib == nil {
 			return "", nil, fmt.Errorf("%w: API path %s", errPreviewRequiresLibrary, apiPath)
 		}
-		return addPreviewLibrary(cfg, existingLib, api)
+		return addPreviewLibrary(cfg, existingLib, api, googleapisDir)
 	}
 	if existingLib != nil {
 		return updateExistingLibrary(cfg, existingLib, api, googleapisDir)
@@ -253,15 +253,14 @@ func addLibrary(cfg *config.Config, googleapisDir, apiPath string) (string, *con
 // name isn't always as simple for historical reasons.
 func findExistingLibraryForAPI(cfg *config.Config, googleapisDir, apiPath string) (*config.Library, error) {
 	switch cfg.Language {
+	case config.LanguageCpp:
+		return cpp.FindExistingLibrary(cfg.Libraries, googleapisDir, apiPath)
 	case config.LanguageNodejs:
 		return nodejs.FindExistingLibraryForNewAPI(cfg.Libraries, apiPath), nil
 	case config.LanguagePython:
 		return python.FindExistingLibraryForNewAPI(cfg.Libraries, apiPath), nil
 	default:
 		for _, library := range cfg.Libraries {
-			if cfg.Language == config.LanguageCpp && cpp.HasAPI(library, apiPath) {
-				return library, nil
-			}
 			if slices.ContainsFunc(library.APIs, func(api *config.API) bool { return api.Path == apiPath }) {
 				return library, nil
 			}
@@ -280,8 +279,15 @@ func findExistingLibraryForAPI(cfg *config.Config, googleapisDir, apiPath string
 	}
 }
 
+func defaultOutputForConfig(cfg *config.Config) string {
+	if cfg == nil || cfg.Default == nil {
+		return ""
+	}
+	return cfg.Default.Output
+}
+
 // addPreviewLibrary adds a new preview library to the config.
-func addPreviewLibrary(cfg *config.Config, lib *config.Library, api *config.API) (string, *config.Config, error) {
+func addPreviewLibrary(cfg *config.Config, lib *config.Library, api *config.API, googleapisDir string) (string, *config.Config, error) {
 	if lib.Preview != nil {
 		return "", nil, fmt.Errorf("%w: %s", errPreviewAlreadyExists, lib.Name)
 	}
@@ -297,6 +303,19 @@ func addPreviewLibrary(cfg *config.Config, lib *config.Library, api *config.API)
 	lib.Preview = &config.Library{
 		Version: v,
 		APIs:    []*config.API{api},
+	}
+	if cfg.Language == config.LanguageCpp {
+		seed := &config.Library{
+			Name:          lib.Name,
+			Output:        lib.Output,
+			CopyrightYear: lib.CopyrightYear,
+			APIs:          []*config.API{api},
+		}
+		populated, err := cpp.Add(seed, googleapisDir, defaultOutputForConfig(cfg))
+		if err != nil {
+			return "", nil, err
+		}
+		lib.Preview.Cpp = populated.Cpp
 	}
 	return lib.Name, cfg, nil
 }
@@ -315,7 +334,7 @@ func addNewLibrary(cfg *config.Config, api *config.API, googleapisDir string) (s
 	switch cfg.Language {
 	case config.LanguageCpp:
 		var err error
-		lib, err = cpp.Add(lib, googleapisDir)
+		lib, err = cpp.Add(lib, googleapisDir, defaultOutputForConfig(cfg))
 		if err != nil {
 			return "", nil, err
 		}
@@ -366,19 +385,27 @@ func addNewLibrary(cfg *config.Config, api *config.API, googleapisDir string) (s
 }
 
 func updateExistingLibrary(cfg *config.Config, existingLib *config.Library, api *config.API, googleapisDir string) (string, *config.Config, error) {
-	if slices.ContainsFunc(existingLib.APIs, func(a *config.API) bool { return api.Path == a.Path }) {
+	if cfg.Language != config.LanguageCpp && slices.ContainsFunc(existingLib.APIs, func(a *config.API) bool { return api.Path == a.Path }) {
 		return "", nil, fmt.Errorf("%w: %s in library %s", errAPIAlreadyExists, api.Path, existingLib.Name)
 	}
 	switch cfg.Language {
 	case config.LanguageCpp:
-		if cpp.HasAPI(existingLib, api.Path) {
-			return "", nil, fmt.Errorf("%w: %s in library %s", errAPIAlreadyExists, api.Path, existingLib.Name)
+		hadAPI := cpp.HasAPI(existingLib, api.Path)
+		hadListed := slices.ContainsFunc(existingLib.APIs, func(a *config.API) bool { return api.Path == a.Path })
+		beforeServices := 0
+		if existingLib.Cpp != nil {
+			beforeServices = len(existingLib.Cpp.Services)
 		}
-		existingLib.APIs = append(existingLib.APIs, api)
+		if !hadListed {
+			existingLib.APIs = append(existingLib.APIs, api)
+		}
 		var err error
-		existingLib, err = cpp.Add(existingLib, googleapisDir)
+		existingLib, err = cpp.Add(existingLib, googleapisDir, defaultOutputForConfig(cfg))
 		if err != nil {
 			return "", nil, err
+		}
+		if hadAPI && (existingLib.Cpp == nil || len(existingLib.Cpp.Services) == beforeServices) {
+			return "", nil, fmt.Errorf("%w: %s in library %s", errAPIAlreadyExists, api.Path, existingLib.Name)
 		}
 	case config.LanguagePython:
 		if err := python.UpdateExistingLibrary(existingLib, api); err != nil {

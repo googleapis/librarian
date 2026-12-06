@@ -140,14 +140,26 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 		return fmt.Errorf("%w: %q", ErrLibraryNotFound, libraryName)
 	}
 
+	if cfg.Language == config.LanguageCpp {
+		for _, library := range libraries {
+			if err := cpp.Preflight(cfg, library, sources); err != nil {
+				return fmt.Errorf("preflight library %q (%s): %w", library.Name, cfg.Language, err)
+			}
+		}
+	}
 	if err := cleanLibraries(cfg.Language, libraries); err != nil {
 		return err
 	}
 	if err := generateLibraries(ctx, cfg, libraries, sources); err != nil {
 		return err
 	}
-	if cfg.Language == config.LanguageCpp && cfg.Default != nil && cfg.Default.Cpp != nil && cfg.Default.Cpp.UpdateInstallDirectories {
-		return cpp.PostGenerate(ctx, ".", cfg)
+	if cfg.Language == config.LanguageCpp {
+		if err := cpp.UpdateFeatureLists(ctx, ".", cfg); err != nil {
+			return err
+		}
+		if cfg.Default != nil && cfg.Default.Cpp != nil && cfg.Default.Cpp.UpdateInstallDirectories {
+			return cpp.PostGenerate(ctx, ".", cfg)
+		}
 	}
 	return nil
 }

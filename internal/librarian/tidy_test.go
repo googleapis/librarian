@@ -1042,8 +1042,10 @@ func TestTidy_Cpp(t *testing.T) {
 					GenerateScaffold: new(true),
 					Services: []*config.CppService{
 						{
-							ServiceProtoPath: "google/cloud/modelarmor/v1/service.proto",
-							ProductPath:      "google/cloud/modelarmor/v1",
+							ServiceProtoPath:     "google/cloud/modelarmor/v1/service.proto",
+							ProductPath:          "google/cloud/modelarmor/v1",
+							CopyrightYear:        "2026",
+							RetryableStatusCodes: []string{"kUnavailable"},
 						},
 					},
 				},
@@ -1071,4 +1073,30 @@ func TestTidy_Cpp(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
+
+	t.Run("rejects invalid cpp config", func(t *testing.T) {
+		badCfg := &config.Config{
+			Language: config.LanguageCpp,
+			Sources:  cfg.Sources,
+			Libraries: []*config.Library{
+				{
+					Name:   "bad-name",
+					Output: "google/cloud/bad",
+					Cpp: &config.CppLibrary{
+						Services: []*config.CppService{
+							{
+								ServiceProtoPath:     "google/cloud/bad/v1/bad.proto",
+								ProductPath:          "google/cloud/bad/v1",
+								CopyrightYear:        "2026",
+								RetryableStatusCodes: []string{"kUnavailable"},
+							},
+						},
+					},
+				},
+			},
+		}
+		if err := RunTidyOnConfig(t.Context(), t.TempDir(), badCfg); err == nil {
+			t.Fatal("RunTidyOnConfig() = nil, want validation error")
+		}
+	})
 }

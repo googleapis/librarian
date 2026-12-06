@@ -2203,6 +2203,70 @@ func TestMergeCpp(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "merges library and service extensibility overrides and OmitRetryTraits",
+			dst: &config.CppLibrary{
+				Acronyms: []string{"IAM"},
+				HTTPOperationServices: []*config.CppHTTPOperationService{
+					{Service: "GlobalOperations"},
+				},
+				PaginationOverrides: []*config.CppPaginationOverride{
+					{FieldName: "jobs", MessageType: "Job"},
+				},
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/cloud/foo/v1/foo.proto",
+						ProductPath:      "google/cloud/foo/v1",
+						Acronyms:         []string{"V1"},
+					},
+				},
+			},
+			src: &config.CppLibrary{
+				Acronyms: []string{"KMS"},
+				HTTPOperationServices: []*config.CppHTTPOperationService{
+					{Service: "ZoneOperations"},
+				},
+				PaginationOverrides: []*config.CppPaginationOverride{
+					{FieldName: "rows", MessageType: "Row"},
+				},
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/cloud/foo/v1/foo.proto",
+						OmitRetryTraits:  true,
+						Acronyms:         []string{"Custom"},
+						HTTPOperationServices: []*config.CppHTTPOperationService{
+							{Service: "RegionOperations"},
+						},
+						PaginationOverrides: []*config.CppPaginationOverride{
+							{FieldName: "models", MessageType: "Model"},
+						},
+					},
+				},
+			},
+			want: &config.CppLibrary{
+				Acronyms: []string{"KMS"},
+				HTTPOperationServices: []*config.CppHTTPOperationService{
+					{Service: "ZoneOperations"},
+				},
+				PaginationOverrides: []*config.CppPaginationOverride{
+					{FieldName: "rows", MessageType: "Row"},
+				},
+				Services: []*config.CppService{
+					{
+						ServiceProtoPath: "google/cloud/foo/v1/foo.proto",
+						ProductPath:      "google/cloud/foo/v1",
+						OmitRetryTraits:  true,
+						Acronyms:         []string{"Custom"},
+						HTTPOperationServices: []*config.CppHTTPOperationService{
+							{Service: "RegionOperations"},
+						},
+						PaginationOverrides: []*config.CppPaginationOverride{
+							{FieldName: "models", MessageType: "Model"},
+						},
+					},
+				},
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := mergeCpp(test.dst, test.src)
@@ -2210,5 +2274,36 @@ func TestMergeCpp(t *testing.T) {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestFillCpp_DoesNotMutateInput(t *testing.T) {
+	origSub := &config.CppCommentSubstitution{Target: "svc", Replacement: "lib"}
+	origCpp := &config.CppLibrary{
+		ClassCommentSubstitutions: []*config.CppCommentSubstitution{origSub},
+	}
+	lib := &config.Library{
+		Name: "foo",
+		Cpp:  origCpp,
+	}
+	d := &config.Default{
+		Cpp: &config.CppDefault{
+			ClangFormatConfig: ".clang-format",
+			GenerateScaffold:  new(true),
+			ClassCommentSubstitutions: []*config.CppCommentSubstitution{
+				{Target: "def", Replacement: "default"},
+			},
+		},
+	}
+
+	got := fillCpp(lib, d)
+	if got.Cpp == origCpp {
+		t.Fatal("fillCpp mutated input Cpp pointer instead of shallow copying")
+	}
+	if origCpp.ClangFormatConfig != "" || origCpp.GenerateScaffold != nil || len(origCpp.ClassCommentSubstitutions) != 1 {
+		t.Errorf("input origCpp mutated: %+v", origCpp)
+	}
+	if len(got.Cpp.ClassCommentSubstitutions) != 2 {
+		t.Errorf("got len(ClassCommentSubstitutions) = %d, want 2", len(got.Cpp.ClassCommentSubstitutions))
 	}
 }

@@ -182,6 +182,7 @@ func validateLibraries(cfg *config.Config) error {
 // languageValidators maps a language to a function that validates the language-specific
 // configuration.
 var languageValidators = map[string]func(*config.Config) error{
+	config.LanguageCpp:  cpp.Validate,
 	config.LanguageDart: dart.Validate,
 	config.LanguageJava: java.Validate,
 	config.LanguagePhp:  php.Validate,

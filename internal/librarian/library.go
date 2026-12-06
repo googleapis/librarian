@@ -75,6 +75,9 @@ func fillCpp(lib *config.Library, d *config.Default) *config.Library {
 	}
 	if lib.Cpp == nil {
 		lib.Cpp = &config.CppLibrary{}
+	} else {
+		cppCopy := *lib.Cpp
+		lib.Cpp = &cppCopy
 	}
 	if lib.Cpp.ClangFormatConfig == "" {
 		lib.Cpp.ClangFormatConfig = d.Cpp.ClangFormatConfig
@@ -1000,6 +1003,15 @@ func mergeCpp(dst, src *config.CppLibrary) *config.CppLibrary {
 	if src.ParameterCommentSubstitutions != nil {
 		res.ParameterCommentSubstitutions = src.ParameterCommentSubstitutions
 	}
+	if src.Acronyms != nil {
+		res.Acronyms = src.Acronyms
+	}
+	if src.HTTPOperationServices != nil {
+		res.HTTPOperationServices = src.HTTPOperationServices
+	}
+	if src.PaginationOverrides != nil {
+		res.PaginationOverrides = src.PaginationOverrides
+	}
 	if src.Services != nil {
 		baseByProto := make(map[string][]*config.CppService, len(dst.Services))
 		for _, svc := range dst.Services {
@@ -1074,6 +1086,9 @@ func mergeCppService(dst, src *config.CppService) *config.CppService {
 	if src.OmitStubFactory {
 		res.OmitStubFactory = src.OmitStubFactory
 	}
+	if src.OmitRetryTraits {
+		res.OmitRetryTraits = src.OmitRetryTraits
+	}
 	if src.OmitStreamingUpdater {
 		res.OmitStreamingUpdater = src.OmitStreamingUpdater
 	}
@@ -1142,6 +1157,15 @@ func mergeCppService(dst, src *config.CppService) *config.CppService {
 	}
 	if src.ParameterCommentSubstitutions != nil {
 		res.ParameterCommentSubstitutions = src.ParameterCommentSubstitutions
+	}
+	if src.Acronyms != nil {
+		res.Acronyms = src.Acronyms
+	}
+	if src.HTTPOperationServices != nil {
+		res.HTTPOperationServices = src.HTTPOperationServices
+	}
+	if src.PaginationOverrides != nil {
+		res.PaginationOverrides = src.PaginationOverrides
 	}
 	return &res
 }
