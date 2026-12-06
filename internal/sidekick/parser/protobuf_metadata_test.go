@@ -313,10 +313,10 @@ func TestProtobuf_RawRoutingParameters(t *testing.T) {
 	}
 }
 
-func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
+func TestProtobuf_FieldNumberAndUUID4(t *testing.T) {
 	requireProtoc(t)
 
-	t.Run("proto2 presence and numbers", func(t *testing.T) {
+	t.Run("proto2 field numbers", func(t *testing.T) {
 		got, err := makeAPIForProtobuf(nil, newTestCodeGeneratorRequest(t, "proto2.proto"))
 		if err != nil {
 			t.Fatal(err)
@@ -325,26 +325,9 @@ func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
 		if msg == nil {
 			t.Fatal("missing .test.Fake")
 		}
-		gotPresence := map[string]bool{}
 		gotNumbers := map[string]int32{}
 		for _, f := range msg.Fields() {
-			gotPresence[f.Name()] = f.HasPresence()
 			gotNumbers[f.Name()] = f.Number()
-		}
-		wantPresence := map[string]bool{
-			"f_int32":    true,
-			"f_string":   true,
-			"f_enum":     true,
-			"f_default":  true,
-			"f_required": true,
-			"f_repeated": false,
-			"f_message":  true,
-			"f_map":      false,
-			"f_oneof":    true,
-			"result":     true,
-		}
-		if diff := cmp.Diff(wantPresence, gotPresence); diff != "" {
-			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
 		if diff := cmp.Diff(int32(1), gotNumbers["f_int32"]); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -354,7 +337,7 @@ func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
 		}
 	})
 
-	t.Run("proto3 presence oneof and message fields", func(t *testing.T) {
+	t.Run("oneof source metadata", func(t *testing.T) {
 		got, err := makeAPIForProtobuf(nil, newTestCodeGeneratorRequest(t, "oneofs.proto"))
 		if err != nil {
 			t.Fatal(err)
@@ -362,20 +345,6 @@ func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
 		msg := got.Message(".test.Fake")
 		if msg == nil {
 			t.Fatal("missing .test.Fake")
-		}
-		gotPresence := map[string]bool{}
-		for _, f := range msg.Fields() {
-			gotPresence[f.Name()] = f.HasPresence()
-		}
-		wantPresence := map[string]bool{
-			"field_one":   true,  // oneof string
-			"field_two":   true,  // oneof int64
-			"field_three": true,  // proto3 optional string
-			"field_four":  false, // plain proto3 int32
-			"field_five":  true,  // oneof message
-		}
-		if diff := cmp.Diff(wantPresence, gotPresence); diff != "" {
-			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
 		if len(msg.OneOfs()) != 1 {
 			t.Fatalf("len(msg.OneOfs()) = %d, want 1", len(msg.OneOfs()))
@@ -386,30 +355,6 @@ func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
 		}
 		if diff := cmp.Diff(25, choice.SourceLine()); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
-		}
-	})
-
-	t.Run("proto3 message and repeated and map presence", func(t *testing.T) {
-		gotObj, err := makeAPIForProtobuf(nil, newTestCodeGeneratorRequest(t, "object_fields.proto"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		gotPresence := map[string]bool{}
-		for _, f := range gotObj.Message(".test.Fake").Fields() {
-			gotPresence[f.Name()] = f.HasPresence()
-		}
-		if diff := cmp.Diff(map[string]bool{"singular_object": true, "repeated_object": false}, gotPresence); diff != "" {
-			t.Errorf("mismatch (-want +got):\n%s", diff)
-		}
-
-		gotMap, err := makeAPIForProtobuf(nil, newTestCodeGeneratorRequest(t, "map_fields.proto"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range gotMap.Message(".test.Fake").Fields() {
-			if f.HasPresence() {
-				t.Errorf("map field %q HasPresence() = true, want false", f.Name())
-			}
 		}
 	})
 
@@ -449,16 +394,15 @@ func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
 			fields[f.Name()] = f
 		}
 		for _, test := range []struct {
-			name        string
-			wantUUID4   bool
-			wantPresent bool
+			name      string
+			wantUUID4 bool
 		}{
-			{"request_id", true, false},
-			{"request_id_optional", true, true},
-			{"not_request_id_bad_type", true, false},
-			{"not_request_id_required", true, false},
-			{"not_request_id_missing_field_info", false, false},
-			{"not_request_id_bad_field_info_format", false, false},
+			{"request_id", true},
+			{"request_id_optional", true},
+			{"not_request_id_bad_type", true},
+			{"not_request_id_required", true},
+			{"not_request_id_missing_field_info", false},
+			{"not_request_id_bad_field_info_format", false},
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				f := fields[test.name]
@@ -467,9 +411,6 @@ func TestProtobuf_FieldPresenceNumberAndUUID4(t *testing.T) {
 				}
 				if f.FormatUUID4() != test.wantUUID4 {
 					t.Errorf("field %q FormatUUID4() = %v, want %v", test.name, f.FormatUUID4(), test.wantUUID4)
-				}
-				if f.HasPresence() != test.wantPresent {
-					t.Errorf("field %q HasPresence() = %v, want %v", test.name, f.HasPresence(), test.wantPresent)
 				}
 			})
 		}

@@ -213,7 +213,7 @@ func IgnoreProtoMetadata() cmp.Option {
 			}
 		case fieldType:
 			switch field {
-			case ".sourceFile", ".sourceLine", ".rawDocumentation", ".number", ".hasPresence", ".formatUUID4":
+			case ".sourceFile", ".sourceLine", ".rawDocumentation", ".number", ".formatUUID4":
 				return true
 			}
 		}

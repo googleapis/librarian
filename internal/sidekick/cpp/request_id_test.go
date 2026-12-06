@@ -56,8 +56,18 @@ func TestMeetsRequestIDRequirements(t *testing.T) {
 			want:  false,
 		},
 		{
-			name:  "explicit presence rejected",
-			field: api.NewTestField("request_id").WithType(api.TypezString).WithHasPresence(true).WithFormatUUID4(true),
+			name:  "proto3 optional rejected",
+			field: api.NewTestField("request_id").WithType(api.TypezString).WithOptional().WithFormatUUID4(true),
+			want:  false,
+		},
+		{
+			name:  "oneof rejected",
+			field: api.NewTestField("request_id").WithType(api.TypezString).WithOneOf().WithFormatUUID4(true),
+			want:  false,
+		},
+		{
+			name:  "proto2 optional rejected",
+			field: api.NewTestField("request_id").WithType(api.TypezString).WithProto2Optional().WithFormatUUID4(true),
 			want:  false,
 		},
 		{

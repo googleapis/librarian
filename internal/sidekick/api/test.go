@@ -1182,12 +1182,6 @@ func (f *Field) WithNumber(number int32) *Field {
 	return f
 }
 
-// WithHasPresence sets whether the field tracks explicit presence.
-func (f *Field) WithHasPresence(hasPresence bool) *Field {
-	f.hasPresence = hasPresence
-	return f
-}
-
 // WithFormatUUID4 sets whether (google.api.field_info).format is UUID4.
 func (f *Field) WithFormatUUID4(formatUUID4 bool) *Field {
 	f.formatUUID4 = formatUUID4

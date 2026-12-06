@@ -849,20 +849,6 @@ func isProto2(f *descriptorpb.FileDescriptorProto) bool {
 	return f.GetSyntax() == "" || f.GetSyntax() == "proto2"
 }
 
-func fieldHasPresence(mf *descriptorpb.FieldDescriptorProto, proto2 bool) bool {
-	if mf.GetLabel() == descriptorpb.FieldDescriptorProto_LABEL_REPEATED {
-		return false
-	}
-	if mf.GetType() == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE ||
-		mf.GetType() == descriptorpb.FieldDescriptorProto_TYPE_GROUP {
-		return true
-	}
-	if mf.OneofIndex != nil || mf.GetProto3Optional() {
-		return true
-	}
-	return proto2
-}
-
 func processMessage(model *api.APIBuilder, m *descriptorpb.DescriptorProto, mFQN, packagez, sourceFile string, proto2 bool, parent *api.Message, comments map[string]string, locs map[string]protoSourceLocation, pathPrefix []int32) (*api.Message, error) {
 	mLoc := lookupLocation(locs, pathPrefix)
 	mb := api.NewMessageBuilder().
@@ -956,7 +942,6 @@ func processField(model *api.APIBuilder, mf *descriptorpb.FieldDescriptorProto, 
 		WithAutoPopulated(protobufIsAutoPopulated(mf)).
 		WithFormatUUID4(protobufFieldFormatUUID4(mf)).
 		WithNumber(mf.GetNumber()).
-		WithHasPresence(fieldHasPresence(mf, proto2)).
 		WithSourceFile(sourceFile).
 		WithSourceLine(loc.line).
 		WithRawDocumentation(loc.rawComments).

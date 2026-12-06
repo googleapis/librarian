@@ -21,7 +21,9 @@ func meetsRequestIDRequirements(field *api.Field) bool {
 		field.Typez() == api.TypezString &&
 		!field.Repeated() &&
 		!field.Map() &&
-		!field.HasPresence() &&
+		!field.Optional() &&
+		!field.IsOneOf() &&
+		!field.Proto2Optional() &&
 		field.FormatUUID4()
 }
 

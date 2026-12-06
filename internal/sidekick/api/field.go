@@ -97,8 +97,6 @@ type Field struct {
 	resourceNamePattern *ResourceNamePattern
 	// number is the protobuf field tag number.
 	number int32
-	// hasPresence matches protobuf C++ FieldDescriptor::has_presence().
-	hasPresence bool
 	// formatUUID4 is true when (google.api.field_info).format == UUID4.
 	formatUUID4 bool
 	// sourceFile is the proto file where the field is declared.
@@ -182,10 +180,6 @@ func (f *Field) ResourceNamePattern() *ResourceNamePattern { return f.resourceNa
 
 // Number returns the protobuf field tag number.
 func (f *Field) Number() int32 { return f.number }
-
-// HasPresence returns true if this field tracks explicit presence, matching
-// protobuf C++ FieldDescriptor::has_presence().
-func (f *Field) HasPresence() bool { return f.hasPresence }
 
 // FormatUUID4 returns true when (google.api.field_info).format is UUID4.
 func (f *Field) FormatUUID4() bool { return f.formatUUID4 }

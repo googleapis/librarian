@@ -293,7 +293,6 @@ func TestMessageFieldOneOfEnumSourceMetadata(t *testing.T) {
 	field := NewFieldBuilder().
 		WithName("request_id").
 		WithNumber(7).
-		WithHasPresence(true).
 		WithFormatUUID4(true).
 		WithSourceFile("test/msg.proto").
 		WithSourceLine(15).
@@ -304,9 +303,6 @@ func TestMessageFieldOneOfEnumSourceMetadata(t *testing.T) {
 	for _, f := range []*Field{field, copiedField} {
 		if diff := cmp.Diff(int32(7), f.Number()); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
-		}
-		if !f.HasPresence() {
-			t.Errorf("HasPresence() = false, want true")
 		}
 		if !f.FormatUUID4() {
 			t.Errorf("FormatUUID4() = false, want true")
@@ -394,7 +390,6 @@ func TestMessageFieldOneOfEnumSourceMetadata(t *testing.T) {
 func TestFluentSourceMetadataHelpers(t *testing.T) {
 	f := NewTestField("request_id").
 		WithNumber(3).
-		WithHasPresence(true).
 		WithFormatUUID4(true).
 		WithSourceFile("a.proto").
 		WithSourceLine(9).
@@ -442,7 +437,7 @@ func TestFluentSourceMetadataHelpers(t *testing.T) {
 	if file, line, ok := model.SourceLocation("test.Req"); !ok || file != "a.proto" || line != 8 {
 		t.Errorf("SourceLocation() = (%q, %d, %v), want (%q, 8, true)", file, line, ok, "a.proto")
 	}
-	if f.Number() != 3 || !f.HasPresence() || !f.FormatUUID4() || f.SourceFile() != "a.proto" || f.SourceLine() != 9 || f.RawDocumentation() != " raw field\n" {
+	if f.Number() != 3 || !f.FormatUUID4() || f.SourceFile() != "a.proto" || f.SourceLine() != 9 || f.RawDocumentation() != " raw field\n" {
 		t.Errorf("unexpected field fluent metadata: %+v", f)
 	}
 	if o.SourceFile() != "a.proto" || o.SourceLine() != 11 || o.RawDocumentation() != " raw oneof\n" {
