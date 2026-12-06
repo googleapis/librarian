@@ -401,3 +401,288 @@ func TestPostGenerate_Error(t *testing.T) {
 		}
 	})
 }
+
+func TestPostGenerate_FeatureLists(t *testing.T) {
+	initialCMake := `# header
+set(GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES # cmake-format: sort
+)
+
+set(GOOGLE_CLOUD_CPP_TRANSITION_LIBRARIES # cmake-format: sort
+                                          "storage_grpc")
+
+set(GOOGLE_CLOUD_CPP_GA_LIBRARIES
+    # cmake-format: sort
+    "accessapproval"
+    "workstations")
+`
+	initialBzl := `# header
+GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES = [
+]
+
+GOOGLE_CLOUD_CPP_TRANSITION_LIBRARIES = [
+    "storage_grpc",
+]
+
+GOOGLE_CLOUD_CPP_GA_LIBRARIES = [
+    "accessapproval",
+    "workstations",
+]
+`
+
+	for _, test := range []struct {
+		name      string
+		cfg       *config.Config
+		wantCMake string
+		wantBzl   string
+	}{
+		{
+			name: "adds missing GA and experimental scaffold libraries in sorted order",
+			cfg: &config.Config{
+				Language: config.LanguageCpp,
+				Libraries: []*config.Library{
+					{
+						Name:   "modelarmor",
+						Output: "google/cloud/modelarmor",
+						Cpp: &config.CppLibrary{
+							GenerateScaffold: new(true),
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "google/cloud/modelarmor/v1/service.proto",
+									ProductPath:      "google/cloud/modelarmor/v1",
+								},
+							},
+						},
+					},
+					{
+						Name:   "widget",
+						Output: "google/cloud/widget",
+						Cpp: &config.CppLibrary{
+							GenerateScaffold: new(true),
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "google/cloud/widget/v1beta1/widget.proto",
+									ProductPath:      "google/cloud/widget/v1beta1",
+									Experimental:     true,
+								},
+							},
+						},
+					},
+					{
+						Name:   "accessapproval",
+						Output: "google/cloud/accessapproval",
+						Cpp: &config.CppLibrary{
+							GenerateScaffold: new(true),
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "google/cloud/accessapproval/v1/accessapproval.proto",
+									ProductPath:      "google/cloud/accessapproval/v1",
+								},
+							},
+						},
+					},
+					{
+						Name:   "storage_grpc",
+						Output: "google/cloud/storage_grpc",
+						Cpp: &config.CppLibrary{
+							GenerateScaffold: new(true),
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "google/storage/v2/storage.proto",
+									ProductPath:      "google/cloud/storage_grpc",
+								},
+							},
+						},
+					},
+					{
+						Name:   "legacy_noscaffold",
+						Output: "google/cloud/legacy_noscaffold",
+						Cpp: &config.CppLibrary{
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "google/cloud/legacy_noscaffold/v1/legacy.proto",
+									ProductPath:      "google/cloud/legacy_noscaffold/v1",
+								},
+							},
+						},
+					},
+					{
+						Name:   "golden",
+						Output: "generator/integration_tests/golden",
+						Cpp: &config.CppLibrary{
+							GenerateScaffold:       new(true),
+							OmitInstallDirectories: true,
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "generator/integration_tests/test.proto",
+									ProductPath:      "generator/integration_tests/golden/v1",
+								},
+							},
+						},
+					},
+				},
+			},
+			wantCMake: `# header
+set(GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES
+    # cmake-format: sort
+    "widget")
+
+set(GOOGLE_CLOUD_CPP_TRANSITION_LIBRARIES # cmake-format: sort
+                                          "storage_grpc")
+
+set(GOOGLE_CLOUD_CPP_GA_LIBRARIES
+    # cmake-format: sort
+    "accessapproval"
+    "modelarmor"
+    "workstations")
+`,
+			wantBzl: `# header
+GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES = [
+    "widget",
+]
+
+GOOGLE_CLOUD_CPP_TRANSITION_LIBRARIES = [
+    "storage_grpc",
+]
+
+GOOGLE_CLOUD_CPP_GA_LIBRARIES = [
+    "accessapproval",
+    "modelarmor",
+    "workstations",
+]
+`,
+		},
+		{
+			name: "inherits generate_scaffold and output from defaults",
+			cfg: &config.Config{
+				Language: config.LanguageCpp,
+				Default: &config.Default{
+					Output: "google/cloud",
+					Cpp: &config.CppDefault{
+						GenerateScaffold: new(true),
+					},
+				},
+				Libraries: []*config.Library{
+					{
+						Name: "modelarmor",
+						Cpp: &config.CppLibrary{
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "google/cloud/modelarmor/v1/service.proto",
+									ProductPath:      "google/cloud/modelarmor/v1",
+								},
+							},
+						},
+					},
+				},
+			},
+			wantCMake: `# header
+set(GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES # cmake-format: sort
+)
+
+set(GOOGLE_CLOUD_CPP_TRANSITION_LIBRARIES # cmake-format: sort
+                                          "storage_grpc")
+
+set(GOOGLE_CLOUD_CPP_GA_LIBRARIES
+    # cmake-format: sort
+    "accessapproval"
+    "modelarmor"
+    "workstations")
+`,
+			wantBzl: `# header
+GOOGLE_CLOUD_CPP_EXPERIMENTAL_LIBRARIES = [
+]
+
+GOOGLE_CLOUD_CPP_TRANSITION_LIBRARIES = [
+    "storage_grpc",
+]
+
+GOOGLE_CLOUD_CPP_GA_LIBRARIES = [
+    "accessapproval",
+    "modelarmor",
+    "workstations",
+]
+`,
+		},
+		{
+			name: "leaves feature lists untouched when no scaffold libraries are missing",
+			cfg: &config.Config{
+				Language: config.LanguageCpp,
+				Libraries: []*config.Library{
+					{
+						Name:   "accessapproval",
+						Output: "google/cloud/accessapproval",
+						Cpp: &config.CppLibrary{
+							Services: []*config.CppService{
+								{
+									ServiceProtoPath: "google/cloud/accessapproval/v1/accessapproval.proto",
+									ProductPath:      "google/cloud/accessapproval/v1",
+								},
+							},
+						},
+					},
+				},
+			},
+			wantCMake: initialCMake,
+			wantBzl:   initialBzl,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repoDir := t.TempDir()
+			writeTestFile(t, filepath.Join(repoDir, "cmake/GoogleCloudCppFeatures.cmake"), initialCMake)
+			writeTestFile(t, filepath.Join(repoDir, "libraries.bzl"), initialBzl)
+
+			if err := PostGenerate(t.Context(), repoDir, test.cfg); err != nil {
+				t.Fatal(err)
+			}
+
+			gotCMake, err := os.ReadFile(filepath.Join(repoDir, "cmake/GoogleCloudCppFeatures.cmake"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.wantCMake, string(gotCMake)); diff != "" {
+				t.Errorf("GoogleCloudCppFeatures.cmake mismatch (-want +got):\n%s", diff)
+			}
+
+			gotBzl, err := os.ReadFile(filepath.Join(repoDir, "libraries.bzl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.wantBzl, string(gotBzl)); diff != "" {
+				t.Errorf("libraries.bzl mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+
+	t.Run("symlinked libraries.bzl rejects modification", func(t *testing.T) {
+		repoDir := t.TempDir()
+		outside := t.TempDir()
+		victim := filepath.Join(outside, "libraries.bzl")
+		writeTestFile(t, victim, initialBzl)
+		if err := os.Symlink(victim, filepath.Join(repoDir, "libraries.bzl")); err != nil {
+			t.Fatal(err)
+		}
+
+		cfg := &config.Config{
+			Language: config.LanguageCpp,
+			Libraries: []*config.Library{
+				{
+					Name:   "modelarmor",
+					Output: "google/cloud/modelarmor",
+					Cpp: &config.CppLibrary{
+						GenerateScaffold: new(true),
+						Services: []*config.CppService{
+							{
+								ServiceProtoPath: "google/cloud/modelarmor/v1/service.proto",
+								ProductPath:      "google/cloud/modelarmor/v1",
+							},
+						},
+					},
+				},
+			},
+		}
+		gotErr := PostGenerate(t.Context(), repoDir, cfg)
+		if !errors.Is(gotErr, ErrInvalidProductPath) {
+			t.Fatalf("PostGenerate() error = %v, wantErr %v", gotErr, ErrInvalidProductPath)
+		}
+	})
+}

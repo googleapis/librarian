@@ -612,7 +612,7 @@ func TestWriteScaffoldFiles_Error(t *testing.T) {
 					protoDir:    "google/cloud/missing/v1",
 				},
 			},
-			wantErr: errMissingBazelTarget,
+			wantErr: ErrMissingBazelTarget,
 		},
 		{
 			name:    "BUILD.bazel only loads rule without invocation",
@@ -625,7 +625,7 @@ func TestWriteScaffoldFiles_Error(t *testing.T) {
 					protoDir:    "google/cloud/loadonly/v1",
 				},
 			},
-			wantErr: errMissingBazelTarget,
+			wantErr: ErrMissingBazelTarget,
 		},
 		{
 			name:    "service outDir outside library output",

@@ -34,7 +34,9 @@ import (
 )
 
 var (
-	errMissingBazelTarget = errors.New("cannot find Bazel proto/gRPC target")
+	// ErrMissingBazelTarget indicates that no Bazel proto or gRPC target could
+	// be resolved for a service when generating BUILD.bazel.
+	ErrMissingBazelTarget = errors.New("cannot find Bazel proto/gRPC target")
 
 	bazelRuleStartRE = regexp.MustCompile(`(?m)^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(`)
 	bazelNameAttrRE  = regexp.MustCompile(`\bname[ \t]*=[ \t]*["']([^"']+)["']`)
@@ -228,17 +230,17 @@ func resolveScaffoldBazelDeps(library *config.Library, jobs []serviceJob) ([]str
 		}
 		seen[key] = true
 		if job.primaryRoot == "" || job.protoDir == "" || job.protoDir == "." {
-			return nil, fmt.Errorf("%w: missing proto source directory for %q (configure cpp.bazel_deps explicitly)", errMissingBazelTarget, job.svc.ServiceProtoPath)
+			return nil, fmt.Errorf("%w: missing proto source directory for %q (configure cpp.bazel_deps explicitly)", ErrMissingBazelTarget, job.svc.ServiceProtoPath)
 		}
 		buildPath := filepath.Join(job.primaryRoot, filepath.FromSlash(job.protoDir), "BUILD.bazel")
 		targetName, err := findBazelTarget(buildPath, ruleName)
 		if err != nil {
-			return nil, fmt.Errorf("%w for %q: %w", errMissingBazelTarget, job.svc.ServiceProtoPath, err)
+			return nil, fmt.Errorf("%w for %q: %w", ErrMissingBazelTarget, job.svc.ServiceProtoPath, err)
 		}
 		deps = append(deps, fmt.Sprintf("@googleapis//%s:%s", job.protoDir, targetName))
 	}
 	if len(deps) == 0 {
-		return nil, fmt.Errorf("%w: no proto targets resolved", errMissingBazelTarget)
+		return nil, fmt.Errorf("%w: no proto targets resolved", ErrMissingBazelTarget)
 	}
 	slices.Sort(deps)
 	return slices.Compact(deps), nil
