@@ -144,6 +144,11 @@ func (c *codec) annotateLROAnyFields() {
 		}
 		annotations.LROAnyConverter = c.LROAnyConverter
 	}
+	if opAnn, ok := operation.Codec().(*messageAnnotations); ok {
+		// Recompute after `LROAnyConverter` is populated on `Operation`'s `Any`
+		// fields; `annotateMessage` runs before `annotateLROAnyFields`.
+		opAnn.NeedsWktConvert = messageNeedsWktConvert(operation)
+	}
 }
 
 // annotateLROAnyConverter collects the payload types for the package's

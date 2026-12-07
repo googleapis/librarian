@@ -240,7 +240,6 @@ func TestAnnotateMessage_ConvertImports(t *testing.T) {
 			},
 			wantImports: []string{
 				"@_spi(GoogleCloudInternal) import GoogleWKT",
-				"@_spi(GoogleCloudInternal) import GoogleWKTConvert",
 			},
 		},
 		{
@@ -255,7 +254,6 @@ func TestAnnotateMessage_ConvertImports(t *testing.T) {
 			},
 			wantImports: []string{
 				"@_spi(CustomSPI) import GoogleWKT",
-				"@_spi(GoogleCloudInternal) import GoogleWKTConvert",
 			},
 		},
 	} {
