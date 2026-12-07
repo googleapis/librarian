@@ -919,6 +919,75 @@ func TestTidy_SkipGenerate(t *testing.T) {
 	}
 }
 
+func TestTidy_NilDefaultDoesNotPanic(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		output     string
+		wantOutput string
+	}{
+		{
+			name:       "preserves non-derivable output when default is omitted",
+			output:     ".",
+			wantOutput: ".",
+		},
+		{
+			name:       "clears derivable output when default is omitted",
+			output:     "compute",
+			wantOutput: "",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			cfg := &config.Config{
+				Language: config.LanguageProto,
+				Sources: &config.Sources{
+					Googleapis: &config.Source{
+						Commit: "57aa4dbce5d23b2115b2732b10dcb7ddc8e8698d",
+						SHA256: "8cbdbd7b67d3ed5e09b5e3e8c4c46c340263a3b1d47bbc5171ef07e215ee2c5c",
+					},
+					Discovery: &config.Source{
+						Dir: "../generator/discovery",
+					},
+				},
+				Libraries: []*config.Library{
+					{
+						Name:                "compute",
+						Output:              test.output,
+						CopyrightYear:       "2026",
+						SkipClean:           true,
+						SpecificationFormat: config.SpecDiscovery,
+						Roots:               []string{"discovery", "googleapis"},
+						APIs: []*config.API{
+							{Path: "compute_public_google_rest_v1.json"},
+						},
+						Proto: &config.ProtoPackage{
+							DiscoveryDocumentURL: "file:///workspace/generator/discovery/compute_public_google_rest_v1.json",
+							ExportOutput:         "..",
+							OperationServices:    []string{"GlobalOperations"},
+						},
+					},
+				},
+			}
+			if err := RunTidyOnConfig(t.Context(), tempDir, cfg); err != nil {
+				t.Fatalf("RunTidyOnConfig() error = %v", err)
+			}
+			got, err := yaml.Read[config.Config](filepath.Join(tempDir, config.LibrarianYAML))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Libraries) != 1 {
+				t.Fatalf("got %d libraries, want 1", len(got.Libraries))
+			}
+			if diff := cmp.Diff(test.wantOutput, got.Libraries[0].Output); diff != "" {
+				t.Errorf("Output mismatch (-want +got):\n%s", diff)
+			}
+			if !got.Libraries[0].SkipClean {
+				t.Errorf("expected SkipClean to be preserved as true")
+			}
+		})
+	}
+}
+
 func TestTidy_PreservesComments(t *testing.T) {
 	for _, test := range []struct {
 		name string

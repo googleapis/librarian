@@ -485,6 +485,160 @@ libraries:
 	}
 }
 
+func TestGenerate_Proto(t *testing.T) {
+	tempDir := t.TempDir()
+	protosDir := filepath.Join(tempDir, "protos")
+	discoveryDir := filepath.Join(tempDir, "discovery")
+	googleapisDir := filepath.Join(tempDir, "googleapis")
+	binDir := filepath.Join(tempDir, "bin")
+	for _, dir := range []string{protosDir, discoveryDir, googleapisDir, binDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Fake clang-format no-op so this test runs hermetically without requiring
+	// clang-format on PATH.
+	fakeClangFormat := filepath.Join(binDir, "clang-format")
+	if err := os.WriteFile(fakeClangFormat, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	discoveryJSON := `{
+  "kind": "discovery#restDescription",
+  "discoveryVersion": "v1",
+  "id": "widget:v1",
+  "name": "widget",
+  "version": "v1",
+  "revision": "20261106",
+  "rootUrl": "https://widget.googleapis.com/",
+  "servicePath": "widget/v1/",
+  "schemas": {
+    "Widget": {
+      "id": "Widget",
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"}
+      }
+    }
+  },
+  "resources": {
+    "widgets": {
+      "methods": {
+        "get": {
+          "id": "widget.widgets.get",
+          "path": "projects/{project}/widgets/{widget}",
+          "httpMethod": "GET",
+          "parameters": {
+            "project": {"type": "string", "required": true, "location": "path"},
+            "widget": {"type": "string", "required": true, "location": "path"}
+          },
+          "parameterOrder": ["project", "widget"],
+          "response": {"$ref": "Widget"},
+          "scopes": ["https://www.googleapis.com/auth/cloud-platform"]
+        }
+      }
+    }
+  }
+}`
+	if err := os.WriteFile(filepath.Join(discoveryDir, "widget_v1.json"), []byte(discoveryJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Place a hand-maintained file in protosDir to confirm skip_clean preserves it.
+	keepFile := filepath.Join(protosDir, "google", "cloud", "widget", "BUILD.bazel")
+	if err := os.MkdirAll(filepath.Dir(keepFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keepFile, []byte("# keep\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	configContent := fmt.Sprintf(`language: proto
+sources:
+  googleapis:
+    dir: %s
+  discovery:
+    dir: %s
+libraries:
+  - name: widget
+    output: .
+    copyright_year: "2026"
+    skip_clean: true
+    specification_format: discovery
+    roots:
+      - discovery
+      - googleapis
+    apis:
+      - path: widget_v1.json
+    proto:
+      discovery_document_url: file:///workspace/widget_v1.json
+      export_output: ..
+`, googleapisDir, discoveryDir)
+	if err := os.WriteFile(filepath.Join(protosDir, config.LibrarianYAML), []byte(configContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(protosDir)
+	if err := Run(t.Context(), "librarian", "generate", "widget"); err != nil {
+		t.Fatalf("Run(generate widget) error = %v", err)
+	}
+
+	for _, path := range []string{
+		keepFile,
+		filepath.Join(protosDir, "google", "cloud", "widget", "widgets", "v1", "widgets.proto"),
+		filepath.Join(protosDir, "google", "cloud", "widget", "v1", "internal", "common_000.proto"),
+		filepath.Join(tempDir, "google", "cloud", "widget", "widgets", "v1", "widgets_proto_export.h"),
+	} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("expected file %q to exist: %v", path, err)
+		}
+	}
+}
+
+func TestCleanLibraries_Proto(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		skipClean bool
+		wantExist bool
+	}{
+		{
+			name:      "default skip_clean false cleans output",
+			skipClean: false,
+			wantExist: false,
+		},
+		{
+			name:      "skip_clean true preserves output",
+			skipClean: true,
+			wantExist: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			outDir := t.TempDir()
+			file := filepath.Join(outDir, "existing.proto")
+			if err := os.WriteFile(file, []byte("syntax = \"proto3\";\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			lib := &config.Library{
+				Name:      "compute",
+				Output:    outDir,
+				SkipClean: test.skipClean,
+			}
+			if err := cleanLibraries(config.LanguageProto, []*config.Library{lib}); err != nil {
+				t.Fatalf("cleanLibraries() error = %v", err)
+			}
+			_, err := os.Stat(file)
+			if test.wantExist && err != nil {
+				t.Errorf("expected %q to exist, got err = %v", file, err)
+			}
+			if !test.wantExist && !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("expected %q to be deleted, got err = %v", file, err)
+			}
+		})
+	}
+}
+
 // createGoogleapisServiceConfigs creates a mock googleapis directory structure
 // with service config files for testing purposes.
 // The configs map keys are api paths (e.g., "google/cloud/speech/v1")
@@ -552,6 +706,13 @@ func TestDefaultOutput(t *testing.T) {
 			api:        "google/cloud/secretmanager/v1",
 			defaultOut: "packages",
 			want:       "packages/google-cloud-secretmanager",
+		},
+		{
+			name:       "proto",
+			language:   config.LanguageProto,
+			libName:    "compute",
+			defaultOut: "protos",
+			want:       "protos/compute",
 		},
 		{
 			name:       "ruby",

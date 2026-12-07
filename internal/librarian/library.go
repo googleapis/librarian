@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
@@ -60,6 +61,8 @@ func fillDefaults(lib *config.Library, d *config.Default) *config.Library {
 		return fillSwift(lib, d)
 	case d.PHP != nil:
 		return fillPHP(lib, d)
+	case d.Proto != nil:
+		return fillProto(lib, d)
 	default:
 		return lib
 	}
@@ -77,6 +80,26 @@ func fillPHP(lib *config.Library, d *config.Default) *config.Library {
 		if api.PHP.CommonResources == nil && d.PHP.CommonResources != nil {
 			api.PHP.CommonResources = d.PHP.CommonResources
 		}
+	}
+	return lib
+}
+
+// fillProto populates empty Proto-specific fields in lib from the provided default.
+func fillProto(lib *config.Library, d *config.Default) *config.Library {
+	if d == nil || d.Proto == nil {
+		return lib
+	}
+	if lib.Proto == nil {
+		lib.Proto = &config.ProtoPackage{}
+	}
+	if lib.Proto.DiscoveryDocumentURL == "" {
+		lib.Proto.DiscoveryDocumentURL = d.Proto.DiscoveryDocumentURL
+	}
+	if lib.Proto.ExportOutput == "" {
+		lib.Proto.ExportOutput = d.Proto.ExportOutput
+	}
+	if len(lib.Proto.OperationServices) == 0 {
+		lib.Proto.OperationServices = slices.Clone(d.Proto.OperationServices)
 	}
 	return lib
 }
@@ -345,7 +368,7 @@ func defaultAPIs(language string, lib *config.Library) []*config.API {
 // derive the API path.
 func canDeriveAPIPath(language string) bool {
 	switch language {
-	case config.LanguageGo, config.LanguagePython, config.LanguageNodejs, config.LanguageJava, config.LanguagePhp, config.LanguageRuby:
+	case config.LanguageGo, config.LanguagePython, config.LanguageNodejs, config.LanguageJava, config.LanguagePhp, config.LanguageProto, config.LanguageRuby:
 		return false
 	default:
 		return true
@@ -448,6 +471,8 @@ func resolvePreview(lib *config.Library, language string) *config.Library {
 		res.Java = mergeJava(res.Java, p.Java)
 	case config.LanguageNodejs:
 		res.Nodejs = mergeNodejs(res.Nodejs, p.Nodejs)
+	case config.LanguageProto:
+		res.Proto = mergeProto(res.Proto, p.Proto)
 	case config.LanguagePython:
 		res.Python = mergePython(res.Python, p.Python)
 	case config.LanguageRust:
@@ -928,5 +953,25 @@ func mergeSwift(dst, src *config.SwiftPackage) *config.SwiftPackage {
 		res.IdempotencyHook = src.IdempotencyHook
 	}
 	res.Discovery = mergeCommonDiscovery(res.Discovery, src.Discovery)
+	return &res
+}
+
+func mergeProto(dst, src *config.ProtoPackage) *config.ProtoPackage {
+	if src == nil {
+		return dst
+	}
+	if dst == nil {
+		return src
+	}
+	res := *dst
+	if src.DiscoveryDocumentURL != "" {
+		res.DiscoveryDocumentURL = src.DiscoveryDocumentURL
+	}
+	if src.ExportOutput != "" {
+		res.ExportOutput = src.ExportOutput
+	}
+	if src.OperationServices != nil {
+		res.OperationServices = src.OperationServices
+	}
 	return &res
 }

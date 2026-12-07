@@ -119,7 +119,11 @@ func tidyLibrary(cfg *config.Config, lib *config.Library) (*config.Library, erro
 }
 
 func isDerivableOutput(cfg *config.Config, lib *config.Library) bool {
-	derivedOutput := defaultOutput(cfg.Language, lib.Name, lib.APIs[0].Path, cfg.Default.Output)
+	var defaultOut string
+	if cfg.Default != nil {
+		defaultOut = cfg.Default.Output
+	}
+	derivedOutput := defaultOutput(cfg.Language, lib.Name, lib.APIs[0].Path, defaultOut)
 	return lib.Output == derivedOutput
 }
 

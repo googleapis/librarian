@@ -27,7 +27,7 @@ import (
 )
 
 func TestInstallCommand_WithLanguage(t *testing.T) {
-	for _, lang := range []string{"dart", "fake", "rust", "swift"} {
+	for _, lang := range []string{"dart", "fake", "proto", "rust", "swift"} {
 		t.Run(lang, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			if err := Run(t.Context(), "librarian", "install", lang); err != nil {
@@ -38,7 +38,7 @@ func TestInstallCommand_WithLanguage(t *testing.T) {
 }
 
 func TestInstallCommand_FromConfig(t *testing.T) {
-	for _, lang := range []string{config.LanguageDart, config.LanguageFake, config.LanguageRust, config.LanguageSwift} {
+	for _, lang := range []string{config.LanguageDart, config.LanguageFake, config.LanguageProto, config.LanguageRust, config.LanguageSwift} {
 		t.Run(lang, func(t *testing.T) {
 			tmpDir := t.TempDir()
 			t.Chdir(tmpDir)
