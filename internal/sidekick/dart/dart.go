@@ -199,12 +199,13 @@ func httpPathFmt(pathInfo *api.PathInfo) string {
 
 // isMultiSegment returns whether a path variable can span several URL path
 // segments, such as `{name=projects/*/secrets/*}` or `{name=**}`, rather than
-// exactly one, such as `{name}` or `{name=*}`.
+// exactly one, such as `{name}` or `{name=*}`. A variable without segments is
+// `{name}`, with its `*` implied.
 //
 // See the rules for path variables in `google/api/http.proto`.
 func isMultiSegment(v *api.PathVariable) bool {
 	segments := v.Segments()
-	return len(segments) != 1 || segments[0] == api.MultiSegmentWildcard
+	return len(segments) > 1 || (len(segments) == 1 && segments[0] == api.MultiSegmentWildcard)
 }
 
 // commentRefsRegex matches Google API documentation reference links; it supports

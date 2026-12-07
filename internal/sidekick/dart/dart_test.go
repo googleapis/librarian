@@ -549,6 +549,11 @@ func TestIsMultiSegment(t *testing.T) {
 			want:     false,
 		},
 		{
+			name:     "{name} without segments",
+			variable: api.NewPathVariableBuilder("name").Build(),
+			want:     false,
+		},
+		{
 			name:     "{name=projects}",
 			variable: api.NewPathVariableBuilder("name").WithLiteral("projects").Build(),
 			want:     false,
