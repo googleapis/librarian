@@ -307,6 +307,136 @@ libraries:
 	}
 }
 
+func TestGenerateSkipClean(t *testing.T) {
+	baseTempDir := t.TempDir()
+	googleapisDir := createGoogleapisServiceConfigs(t, baseTempDir, map[string]string{
+		"google/cloud/speech/v1": "speech_v1.yaml",
+	})
+
+	for _, test := range []struct {
+		name      string
+		config    string
+		args      []string
+		outputDir string
+		wantErr   error
+	}{
+		{
+			name: "default skip_clean false runs clean before generate",
+			config: fmt.Sprintf(`language: fake
+version: v0.1.0
+sources:
+  googleapis:
+    dir: %s
+libraries:
+  - name: library-one
+    output: output1
+    apis:
+      - path: google/cloud/speech/v1
+`, googleapisDir),
+			args:      []string{"librarian", "generate", "library-one"},
+			outputDir: "output1",
+			// fakeClean attempts to remove README.md when output1 exists;
+			// failing with fs.ErrNotExist proves cleaning ran by default.
+			wantErr: fs.ErrNotExist,
+		},
+		{
+			name: "skip_clean true preserves destination files before generate",
+			config: fmt.Sprintf(`language: fake
+version: v0.1.0
+sources:
+  googleapis:
+    dir: %s
+libraries:
+  - name: library-one
+    output: output1
+    skip_clean: true
+    apis:
+      - path: google/cloud/speech/v1
+`, googleapisDir),
+			args:      []string{"librarian", "generate", "library-one"},
+			outputDir: "output1",
+		},
+		{
+			name: "skip_clean true on preview skips clean for preview output",
+			config: fmt.Sprintf(`language: fake
+version: v0.1.0
+sources:
+  googleapis:
+    dir: %s
+libraries:
+  - name: library-one
+    output: output1
+    apis:
+      - path: google/cloud/speech/v1
+    preview:
+      output: output1-preview
+      skip_clean: true
+`, googleapisDir),
+			args:      []string{"librarian", "generate", "library-one-preview"},
+			outputDir: "output1-preview",
+		},
+		{
+			name: "skip_clean true inherited by preview skips clean",
+			config: fmt.Sprintf(`language: fake
+version: v0.1.0
+sources:
+  googleapis:
+    dir: %s
+libraries:
+  - name: library-one
+    output: output1
+    skip_clean: true
+    apis:
+      - path: google/cloud/speech/v1
+    preview:
+      output: output1-preview
+`, googleapisDir),
+			args:      []string{"librarian", "generate", "library-one-preview"},
+			outputDir: "output1-preview",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			t.Chdir(tempDir)
+			if err := os.WriteFile(filepath.Join(tempDir, config.LibrarianYAML), []byte(test.config), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			outDir := filepath.Join(tempDir, test.outputDir)
+			if err := os.MkdirAll(outDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			existingPath := filepath.Join(outDir, "existing.txt")
+			if err := os.WriteFile(existingPath, []byte("keep me\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			err := Run(t.Context(), test.args...)
+			if test.wantErr != nil {
+				if !errors.Is(err, test.wantErr) {
+					t.Fatalf("want error %v, got %v", test.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Run() error = %v", err)
+			}
+
+			gotExisting, err := os.ReadFile(existingPath)
+			if err != nil {
+				t.Fatalf("expected existing file to be preserved: %v", err)
+			}
+			if diff := cmp.Diff("keep me\n", string(gotExisting)); diff != "" {
+				t.Errorf("existing file content mismatch (-want +got):\n%s", diff)
+			}
+			readmePath := filepath.Join(outDir, "README.md")
+			if _, err := os.Stat(readmePath); err != nil {
+				t.Errorf("expected README.md to be generated: %v", err)
+			}
+		})
+	}
+}
+
 func TestGenerate_Java(t *testing.T) {
 	tempDir := t.TempDir()
 	t.Chdir(tempDir)

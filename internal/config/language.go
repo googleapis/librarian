@@ -39,6 +39,9 @@ const (
 	LanguageNodejs = "nodejs"
 	// LanguagePhp is the language identifier for PHP.
 	LanguagePhp = "php"
+	// LanguageProto is the language identifier for Protobuf definitions generated
+	// from API specifications such as Discovery Documents.
+	LanguageProto = "proto"
 	// LanguagePython is the language identifier for Python.
 	LanguagePython = "python"
 	// LanguageRuby is the language identifier for Ruby.

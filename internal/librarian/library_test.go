@@ -964,6 +964,7 @@ func TestResolvePreview(t *testing.T) {
 				Keep:                []string{"base-keep"},
 				Output:              "base-out",
 				Roots:               []string{"base-root"},
+				SkipClean:           false,
 				SkipGenerate:        false,
 				SkipRelease:         false,
 				SpecificationFormat: "protobuf",
@@ -978,6 +979,7 @@ func TestResolvePreview(t *testing.T) {
 					Keep:                []string{"preview-keep"},
 					Output:              "preview-out",
 					Roots:               []string{"preview-root"},
+					SkipClean:           true,
 					SkipGenerate:        true,
 					SkipRelease:         true,
 					SpecificationFormat: "discovery",
@@ -994,6 +996,7 @@ func TestResolvePreview(t *testing.T) {
 				Keep:                []string{"preview-keep"},
 				Output:              "preview-out",
 				Roots:               []string{"preview-root"},
+				SkipClean:           true,
 				SkipGenerate:        true,
 				SkipRelease:         true,
 				SpecificationFormat: "discovery",
@@ -1049,6 +1052,23 @@ func TestResolvePreview(t *testing.T) {
 					IncludeList: []string{"b"},
 				},
 				Preview: nil,
+			},
+		},
+		{
+			name:     "preserves base skip_clean when unset on preview",
+			language: config.LanguageGo,
+			lib: &config.Library{
+				Name:      "base-name",
+				SkipClean: true,
+				Preview: &config.Library{
+					Version: "1.1.0-alpha",
+				},
+			},
+			want: &config.Library{
+				Name:      "base-name",
+				Version:   "1.1.0-alpha",
+				SkipClean: true,
+				Preview:   nil,
 			},
 		},
 	} {

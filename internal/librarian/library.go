@@ -425,6 +425,9 @@ func resolvePreview(lib *config.Library, language string) *config.Library {
 	if p.Roots != nil {
 		res.Roots = p.Roots
 	}
+	if p.SkipClean {
+		res.SkipClean = p.SkipClean
+	}
 	if p.SkipGenerate {
 		res.SkipGenerate = p.SkipGenerate
 	}

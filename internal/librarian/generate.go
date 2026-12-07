@@ -150,6 +150,9 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 func cleanLibraries(language string, libraries []*config.Library) error {
 	var err error
 	for _, library := range libraries {
+		if library.SkipClean {
+			continue
+		}
 		switch language {
 		case config.LanguageDart:
 			keep, keepErr := dart.Keep(library)
