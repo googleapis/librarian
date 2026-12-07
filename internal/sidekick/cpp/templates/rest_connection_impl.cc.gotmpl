@@ -138,13 +138,25 @@ StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagina
         return op.status() == "DONE";
     },
     [request](std::string const& op, {{ .Codec.Service.LongrunningService.GetOperationRequestType }}& r) {
+      {{- if .Codec.Service.LongrunningService.HasSingleOperationField }}
+      // clang-format off
+      {{- end }}
       {{- range .Codec.Service.LongrunningService.OperationFields }}
       r.set_{{ .Name }}({{ if .IsOperation }}op{{ else }}request.{{ .Name }}(){{ end }});
       {{- end }}
+      {{- if .Codec.Service.LongrunningService.HasSingleOperationField }}
+      // clang-format on
+      {{- end }}
     },
     [request](std::string const& op, {{ .Codec.Service.LongrunningService.CancelOperationRequestType }}& r) {
+      {{- if .Codec.Service.LongrunningService.HasSingleOperationField }}
+      // clang-format off
+      {{- end }}
       {{- range .Codec.Service.LongrunningService.OperationFields }}
       r.set_{{ .Name }}({{ if .IsOperation }}op{{ else }}request.{{ .Name }}(){{ end }});
+      {{- end }}
+      {{- if .Codec.Service.LongrunningService.HasSingleOperationField }}
+      // clang-format on
       {{- end }}
     }){{ if .Codec.IsResponseEmpty }}
     .then([](future<StatusOr<google::protobuf::Empty>> f) {

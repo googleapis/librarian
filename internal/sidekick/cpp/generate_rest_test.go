@@ -206,13 +206,14 @@ func TestGenerateRestTransport_StandardService(t *testing.T) {
 
 func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 	for _, test := range []struct {
-		name              string
-		opService         string
-		wantOpHeader      string
-		wantGetReqType    string
-		wantDeleteReqType string
-		wantPathPieces    []string
-		wantInfoSetters   []string
+		name               string
+		opService          string
+		wantOpHeader       string
+		wantGetReqType     string
+		wantDeleteReqType  string
+		wantClangFormatOff bool
+		wantPathPieces     []string
+		wantInfoSetters    []string
 	}{
 		{
 			name:              "ZoneOperations",
@@ -242,13 +243,14 @@ func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 			wantInfoSetters:   []string{"r.set_project(info.project);", "r.set_operation(info.operation);"},
 		},
 		{
-			name:              "GlobalOrganizationOperations",
-			opService:         "GlobalOrganizationOperations",
-			wantOpHeader:      "google/cloud/compute/global_organization_operations/v1/global_organization_operations.pb.h",
-			wantGetReqType:    "google::cloud::cpp::compute::global_organization_operations::v1::GetOperationRequest",
-			wantDeleteReqType: "google::cloud::cpp::compute::global_organization_operations::v1::DeleteOperationRequest",
-			wantPathPieces:    []string{`"compute"`, `"locations"`, `"global"`, `"operations"`, `request.operation()`},
-			wantInfoSetters:   []string{"r.set_operation(info.operation);"},
+			name:               "GlobalOrganizationOperations",
+			opService:          "GlobalOrganizationOperations",
+			wantOpHeader:       "google/cloud/compute/global_organization_operations/v1/global_organization_operations.pb.h",
+			wantGetReqType:     "google::cloud::cpp::compute::global_organization_operations::v1::GetOperationRequest",
+			wantDeleteReqType:  "google::cloud::cpp::compute::global_organization_operations::v1::DeleteOperationRequest",
+			wantClangFormatOff: true,
+			wantPathPieces:     []string{`"compute"`, `"locations"`, `"global"`, `"operations"`, `request.operation()`},
+			wantInfoSetters:    []string{"r.set_operation(info.operation);"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -382,6 +384,11 @@ func TestGenerateRestTransport_ComputeHTTPLROAndMapPagination(t *testing.T) {
 			}, test.wantInfoSetters...) {
 				if !strings.Contains(connImplCc, want) {
 					t.Errorf("disks_rest_connection_impl.cc missing %q", want)
+				}
+			}
+			for _, guard := range []string{"// clang-format off", "// clang-format on"} {
+				if got := strings.Contains(connImplCc, guard); got != test.wantClangFormatOff {
+					t.Errorf("strings.Contains(disks_rest_connection_impl.cc, %q) = %v, want %v", guard, got, test.wantClangFormatOff)
 				}
 			}
 

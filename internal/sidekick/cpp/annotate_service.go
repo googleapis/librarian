@@ -66,6 +66,13 @@ type longrunningServiceAnnotation struct {
 	DocumentationURL           string
 }
 
+// HasSingleOperationField reports whether this custom HTTP LRO service sets
+// only a single operation field, which needs clang-format off/on guards to
+// preserve legacy formatting parity.
+func (l *longrunningServiceAnnotation) HasSingleOperationField() bool {
+	return l != nil && len(l.OperationFields) == 1
+}
+
 type bespokeMethodAnnotation struct {
 	Name               string
 	ReturnType         string
