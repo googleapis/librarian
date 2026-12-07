@@ -17,6 +17,7 @@ package discovery
 import (
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/api/apitest"
 )
@@ -76,8 +77,112 @@ func TestService(t *testing.T) {
 	want := newDiscoveryTestService("zones").
 		WithDocumentation("Service for the `zones` resource.").
 		WithDefaultHost("compute.googleapis.com").
+		WithOAuthScopes(
+			"https://www.googleapis.com/auth/cloud-platform",
+			"https://www.googleapis.com/auth/compute",
+			"https://www.googleapis.com/auth/compute.readonly",
+		).
 		WithMethods(getMethod, listMethod)
 	apitest.CheckService(t, got, want)
+}
+
+func TestServiceOAuthScopes(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		contents string
+		want     []string
+	}{
+		{
+			name: "sorted deduplicated union ignoring empty scopes",
+			contents: `{
+				"name": "compute",
+				"version": "v1",
+				"rootUrl": "https://compute.googleapis.com/",
+				"resources": {
+					"widgets": {
+						"methods": {
+							"list": {
+								"path": "widgets",
+								"httpMethod": "GET",
+								"scopes": [
+									"https://www.googleapis.com/auth/compute.readonly",
+									"",
+									"https://www.googleapis.com/auth/cloud-platform"
+								]
+							},
+							"insert": {
+								"path": "widgets",
+								"httpMethod": "POST",
+								"scopes": [
+									"https://www.googleapis.com/auth/compute",
+									"https://www.googleapis.com/auth/cloud-platform",
+									""
+								]
+							}
+						}
+					}
+				}
+			}`,
+			want: []string{
+				"https://www.googleapis.com/auth/cloud-platform",
+				"https://www.googleapis.com/auth/compute",
+				"https://www.googleapis.com/auth/compute.readonly",
+			},
+		},
+		{
+			name: "no scopes on any method",
+			contents: `{
+				"name": "compute",
+				"version": "v1",
+				"rootUrl": "https://compute.googleapis.com/",
+				"resources": {
+					"widgets": {
+						"methods": {
+							"get": {
+								"path": "widgets",
+								"httpMethod": "GET"
+							}
+						}
+					}
+				}
+			}`,
+			want: nil,
+		},
+		{
+			name: "only empty scope entries",
+			contents: `{
+				"name": "compute",
+				"version": "v1",
+				"rootUrl": "https://compute.googleapis.com/",
+				"resources": {
+					"widgets": {
+						"methods": {
+							"get": {
+								"path": "widgets",
+								"httpMethod": "GET",
+								"scopes": ["", ""]
+							}
+						}
+					}
+				}
+			}`,
+			want: nil,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			model, err := NewAPI(nil, []byte(test.contents), nil)
+			if err != nil {
+				t.Fatalf("NewAPI() failed: %v", err)
+			}
+			svc := model.Service("..widgets")
+			if svc == nil {
+				t.Fatalf("expected service %q in model", "..widgets")
+			}
+			if diff := cmp.Diff(test.want, svc.OAuthScopes()); diff != "" {
+				t.Errorf("OAuthScopes() mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
 }
 
 func TestServiceDeprecated(t *testing.T) {

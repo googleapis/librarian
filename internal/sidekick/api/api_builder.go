@@ -56,6 +56,7 @@ func NewAPIBuilderFrom(a *API) *APIBuilder {
 		title:               a.title,
 		description:         a.description,
 		revision:            a.revision,
+		version:             a.version,
 		services:            slices.Clone(a.services),
 		messages:            slices.Clone(a.messages),
 		externalMessages:    slices.Clone(a.externalMessages),
@@ -149,6 +150,17 @@ func (b *APIBuilder) Description() string {
 func (b *APIBuilder) WithRevision(revision string) *APIBuilder {
 	b.a.revision = revision
 	return b
+}
+
+// WithVersion sets the API version.
+func (b *APIBuilder) WithVersion(version string) *APIBuilder {
+	b.a.version = version
+	return b
+}
+
+// Version returns the API version currently set on the builder.
+func (b *APIBuilder) Version() string {
+	return b.a.version
 }
 
 // WithServices sets the services slice.

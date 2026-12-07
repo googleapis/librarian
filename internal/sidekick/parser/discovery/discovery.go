@@ -40,6 +40,7 @@ func NewAPI(serviceConfig *serviceconfig.Service, contents []byte, discoveryConf
 		WithTitle(doc.Title).
 		WithDescription(doc.Description).
 		WithRevision(doc.Revision).
+		WithVersion(doc.Version).
 		WithMessages().
 		LoadWellKnownTypes()
 

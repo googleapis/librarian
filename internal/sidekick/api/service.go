@@ -32,6 +32,8 @@ type Service struct {
 	methods []*Method
 	// DefaultHost fragment of a URL.
 	defaultHost string
+	// OAuth 2.0 scopes for the service.
+	oauthScopes []string
 	// The Protobuf package this service belongs to.
 	packagez string
 
@@ -62,6 +64,9 @@ func (s *Service) Methods() []*Method { return slices.Clone(s.methods) }
 
 // DefaultHost returns the default host fragment of a URL for the service.
 func (s *Service) DefaultHost() string { return s.defaultHost }
+
+// OAuthScopes returns the OAuth 2.0 scopes for the service.
+func (s *Service) OAuthScopes() []string { return slices.Clone(s.oauthScopes) }
 
 // Package returns the Protobuf package this service belongs to.
 func (s *Service) Package() string { return s.packagez }
@@ -97,6 +102,7 @@ func (s *Service) Clone() *Service {
 		id:               s.id,
 		deprecated:       s.deprecated,
 		defaultHost:      s.defaultHost,
+		oauthScopes:      slices.Clone(s.oauthScopes),
 		packagez:         s.packagez,
 		model:            s.model,
 		quickstartMethod: s.quickstartMethod,

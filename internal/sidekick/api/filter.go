@@ -86,6 +86,7 @@ func (a *API) Filter(keep func(id string) bool) *API {
 		title:               a.Title(),
 		description:         a.Description(),
 		revision:            a.Revision(),
+		version:             a.Version(),
 		services:            services,
 		messages:            filteredMsgs,
 		externalMessages:    externalMessages,

@@ -51,9 +51,46 @@ func TestInfo(t *testing.T) {
 		WithName("compute").
 		WithTitle("Compute Engine API").
 		WithDescription("Creates and runs virtual machines on Google Cloud Platform. ").
-		WithRevision("20250810")
+		WithRevision("20250810").
+		WithVersion("v1")
 	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if got.Version() != "v1" {
+		t.Errorf("got.Version() = %q, want %q", got.Version(), "v1")
+	}
+}
+
+func TestVersion(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		contents string
+		want     string
+	}{
+		{
+			name:     "explicit version",
+			contents: `{"name": "compute", "version": "v1beta1"}`,
+			want:     "v1beta1",
+		},
+		{
+			name:     "empty version",
+			contents: `{"name": "compute"}`,
+			want:     "",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := NewAPI(nil, []byte(test.contents), nil)
+			if err != nil {
+				t.Fatalf("NewAPI() failed: %v", err)
+			}
+			if got.Version() != test.want {
+				t.Errorf("got.Version() = %q, want %q", got.Version(), test.want)
+			}
+			rebuilt := api.NewAPIBuilderFrom(got).BuildWithoutValidations()
+			if rebuilt.Version() != test.want {
+				t.Errorf("NewAPIBuilderFrom().BuildWithoutValidations().Version() = %q, want %q", rebuilt.Version(), test.want)
+			}
+		})
 	}
 }
 
@@ -72,7 +109,8 @@ func TestServiceConfigOverridesInfo(t *testing.T) {
 		WithTitle(sc.Title).
 		WithDescription(sc.Documentation.Summary).
 		WithPackageName("google.cloud.secretmanager.v1").
-		WithRevision("20250810")
+		WithRevision("20250810").
+		WithVersion("v1")
 	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}

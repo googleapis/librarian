@@ -92,6 +92,11 @@ func (b *ServiceBuilder) DefaultHost() string {
 	return b.s.defaultHost
 }
 
+// OAuthScopes returns the OAuth 2.0 scopes currently set on the builder.
+func (b *ServiceBuilder) OAuthScopes() []string {
+	return slices.Clone(b.s.oauthScopes)
+}
+
 // Documentation returns the documentation currently set on the builder.
 func (b *ServiceBuilder) Documentation() string {
 	return b.s.documentation
@@ -100,6 +105,12 @@ func (b *ServiceBuilder) Documentation() string {
 // WithDefaultHost sets the default host fragment of a URL for the service.
 func (b *ServiceBuilder) WithDefaultHost(host string) *ServiceBuilder {
 	b.s.defaultHost = host
+	return b
+}
+
+// WithOAuthScopes sets the OAuth 2.0 scopes for the service.
+func (b *ServiceBuilder) WithOAuthScopes(scopes ...string) *ServiceBuilder {
+	b.s.oauthScopes = slices.Clone(scopes)
 	return b
 }
 
