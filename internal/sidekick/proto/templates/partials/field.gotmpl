@@ -1,0 +1,32 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- if .NestedMessage }}
+{{- include "templates/partials/message" .NestedMessage }}
+{{- "\n" }}
+{{- end }}
+{{- range .DocLines }}
+{{- if . }}
+// {{ . }}
+{{- else }}
+//
+{{- end }}
+{{- end }}
+{{ if .IsRepeated }}repeated {{ else if .IsOptional }}optional {{ end -}}
+{{- if .IsMap }}map<string, {{ .MapValueType }}>{{ else }}{{ .Type }}{{ end }} {{ .Name }} = {{ .Number }} [
+{{- if .Required }}(google.api.field_behavior) = REQUIRED, {{ end -}}
+{{- if .OperationRequestField }}(google.cloud.operation_request_field) = "{{ .OperationRequestField }}", {{ end -}}
+{{- if .DebugRedact }}debug_redact = true, {{ end -}}
+json_name = "{{ .JSONName }}"];

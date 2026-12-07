@@ -33,3 +33,7 @@ package {{ .Package }};
 import "{{ . }}";
 {{- end }}
 {{- end }}
+{{- range .Messages }}
+{{- "\n" }}
+{{- include "templates/partials/message" . }}
+{{- end }}

@@ -51,6 +51,7 @@ type ProtoFileAnnotation struct {
 	Revision             string
 	Package              string
 	Imports              []string
+	Messages             []*MessageAnnotation
 }
 
 type codec struct {
