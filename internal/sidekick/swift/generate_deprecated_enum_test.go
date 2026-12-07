@@ -15,13 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateEnum_Deprecated(t *testing.T) {
@@ -85,18 +84,13 @@ func TestGenerateEnum_Deprecated(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Status.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Status.swift")
 
-			got := extractBlock(t, contentStr, "/// -- enum marker --", "public enum Status")
+			got := testhelper.ExtractBlock(t, contentStr, "/// -- enum marker --", "public enum Status")
 			if diff := cmp.Diff(test.wantEnum, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
-			got = extractBlock(t, contentStr, "/// -- case marker --", "case unspecified")
+			got = testhelper.ExtractBlock(t, contentStr, "/// -- case marker --", "case unspecified")
 			if diff := cmp.Diff(test.wantCase, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -165,12 +159,7 @@ func TestGenerateEnum_Diagnose(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Status.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Status.swift")
 
 			checkDiagnose(t, contentStr, "  ", "public init() {", test.wantDefault)
 			checkDiagnose(t, contentStr, "  ", "public init(stringValue: Swift.String) {", test.wantValues)

@@ -15,14 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateReadme_ServiceLibrary(t *testing.T) {
@@ -55,12 +53,7 @@ func TestGenerateReadme_ServiceLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	readmePath := filepath.Join(outDir, "README.md")
-	contentBytes, err := os.ReadFile(readmePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(contentBytes)
+	content := testhelper.ReadFile(t, outDir, "README.md")
 
 	want := `# Google Cloud Client Libraries for Swift - Secret Manager API
 
@@ -174,18 +167,12 @@ func TestGenerateReadme_WithTraits(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contentBytes, err := os.ReadFile(filepath.Join(outDir, "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(contentBytes)
+	content := testhelper.ReadFile(t, outDir, "README.md")
 
-	if !strings.Contains(content, "- `ServiceClient`: Client for the Service. (enabled by the `Service` trait)") {
-		t.Errorf("expected service to mention trait, got:\n%s", content)
-	}
-	if !strings.Contains(content, "- `OtherServiceClient`: Client for the OtherService. (enabled by the `OtherService` trait)") {
-		t.Errorf("expected other service to mention trait, got:\n%s", content)
-	}
+	testhelper.CheckContains(t, "README.md", content,
+		"- `ServiceClient`: Client for the Service. (enabled by the `Service` trait)",
+		"- `OtherServiceClient`: Client for the OtherService. (enabled by the `OtherService` trait)",
+	)
 
 	wantTraitsSection := `### Package Traits
 
@@ -208,9 +195,7 @@ To enable additional traits alongside the defaults, specify them in ` + "`Packag
 | ` + "`Service`" + ` | Yes | ` + "`ServiceClient`" + ` |
 `
 
-	if !strings.Contains(content, wantTraitsSection) {
-		t.Errorf("expected package traits section in README.md, got:\n%s", content)
-	}
+	testhelper.CheckContains(t, "README.md", content, wantTraitsSection)
 }
 
 func TestGenerateReadme_TypeOnlyLibrary(t *testing.T) {
@@ -232,32 +217,19 @@ func TestGenerateReadme_TypeOnlyLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	readmePath := filepath.Join(outDir, "README.md")
-	contentBytes, err := os.ReadFile(readmePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(contentBytes)
-
-	if !strings.Contains(content, "https://swiftpackageindex.com/googleapis/swift-google-type") {
-		t.Errorf("expected SPI shields in README.md, got:\n%s", content)
-	}
+	content := testhelper.ReadFile(t, outDir, "README.md")
 
 	wantOverview := `## Overview
 
 This is a type-only library containing a collection of common types used by other
 Google Cloud packages. It does not contain client types to make RPCs.`
 
-	if !strings.Contains(content, wantOverview) {
-		t.Errorf("expected type-only overview, got:\n%s", content)
-	}
-
-	if !strings.Contains(content, "swift package add-dependency https://github.com/googleapis/swift-google-type.git --from 0.1.0-preview") {
-		t.Errorf("expected installation add-dependency command, got:\n%s", content)
-	}
-	if !strings.Contains(content, "swift package add-target-dependency GoogleType <target-name> --package swift-google-type") {
-		t.Errorf("expected installation add-target-dependency command, got:\n%s", content)
-	}
+	testhelper.CheckContains(t, "README.md", content,
+		"https://swiftpackageindex.com/googleapis/swift-google-type",
+		wantOverview,
+		"swift package add-dependency https://github.com/googleapis/swift-google-type.git --from 0.1.0-preview",
+		"swift package add-target-dependency GoogleType <target-name> --package swift-google-type",
+	)
 }
 
 func TestGenerateReadme_WithRevision(t *testing.T) {
@@ -279,16 +251,10 @@ func TestGenerateReadme_WithRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contentBytes, err := os.ReadFile(filepath.Join(outDir, "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(contentBytes)
+	content := testhelper.ReadFile(t, outDir, "README.md")
 
 	wantRevision := `This client library was generated from the "20260101" revision of the API.`
-	if !strings.Contains(content, wantRevision) {
-		t.Errorf("expected revision text, got:\n%s", content)
-	}
+	testhelper.CheckContains(t, "README.md", content, wantRevision)
 }
 
 func TestGenerateDoc_UnescapedDescription(t *testing.T) {
@@ -321,31 +287,13 @@ func TestGenerateDoc_UnescapedDescription(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	readmeBytes, err := os.ReadFile(filepath.Join(outDir, "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	readme := string(readmeBytes)
-	wantReadmeLine := "- `ExampleServiceClient`: Manages user's & group's private clusters in the Cloud."
-	if !strings.Contains(readme, wantReadmeLine) {
-		t.Errorf("expected README.md to contain unescaped line %q, got:\n%s", wantReadmeLine, readme)
-	}
-	if strings.Contains(readme, "&#39;") || strings.Contains(readme, "&amp;") {
-		t.Errorf("expected README.md to not contain HTML entities, got:\n%s", readme)
-	}
+	readme := testhelper.ReadFile(t, outDir, "README.md")
+	testhelper.CheckContains(t, "README.md", readme, "- `ExampleServiceClient`: Manages user's & group's private clusters in the Cloud.")
+	testhelper.CheckNotContains(t, "README.md", readme, "&#39;", "&amp;")
 
-	doccBytes, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleCloudExampleV1", "GoogleCloudExampleV1.docc", "Index.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	docc := string(doccBytes)
-	wantDoccLine := "- ``ExampleServiceClient``: Manages user's & group's private clusters in the Cloud."
-	if !strings.Contains(docc, wantDoccLine) {
-		t.Errorf("expected Index.md to contain unescaped line %q, got:\n%s", wantDoccLine, docc)
-	}
-	if strings.Contains(docc, "&#39;") || strings.Contains(docc, "&amp;") {
-		t.Errorf("expected Index.md to not contain HTML entities, got:\n%s", docc)
-	}
+	docc := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudExampleV1", "GoogleCloudExampleV1.docc", "Index.md")
+	testhelper.CheckContains(t, "Index.md", docc, "- ``ExampleServiceClient``: Manages user's & group's private clusters in the Cloud.")
+	testhelper.CheckNotContains(t, "Index.md", docc, "&#39;", "&amp;")
 }
 
 func TestGenerateReadme_QuickstartServiceOverride(t *testing.T) {
@@ -386,31 +334,19 @@ func TestGenerateReadme_QuickstartServiceOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contentBytes, err := os.ReadFile(filepath.Join(outDir, "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(contentBytes)
+	content := testhelper.ReadFile(t, outDir, "README.md")
 
 	// Quickstart section in README should show Service2Client.
-	if !strings.Contains(content, "The following example demonstrates using `Service2Client`:") {
-		t.Errorf("expected Quickstart section to show Service2Client, got:\n%s", content)
-	}
-	if !strings.Contains(content, "try GoogleCloudExampleV1.Service2Client()") {
-		t.Errorf("expected quickstart code sample to use Service2Client, got:\n%s", content)
-	}
+	testhelper.CheckContains(t, "README.md", content,
+		"The following example demonstrates using `Service2Client`:",
+		"try GoogleCloudExampleV1.Service2Client()",
+	)
 
-	doccBytes, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleCloudExampleV1", "GoogleCloudExampleV1.docc", "Index.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	docc := string(doccBytes)
-	if !strings.Contains(docc, "The following example demonstrates using ``Service2Client``:") {
-		t.Errorf("expected Index.md Quickstart section to show Service2Client, got:\n%s", docc)
-	}
-	if !strings.Contains(docc, `@Snippet(path: "Service2Quickstart")`) {
-		t.Errorf("expected Index.md Quickstart section to snippet Service2Quickstart, got:\n%s", docc)
-	}
+	docc := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudExampleV1", "GoogleCloudExampleV1.docc", "Index.md")
+	testhelper.CheckContains(t, "Index.md", docc,
+		"The following example demonstrates using ``Service2Client``:",
+		`@Snippet(path: "Service2Quickstart")`,
+	)
 }
 
 func TestGenerateReadme_WithCrossReferenceLinks(t *testing.T) {
@@ -443,17 +379,11 @@ func TestGenerateReadme_WithCrossReferenceLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	readmeBytes, err := os.ReadFile(filepath.Join(outDir, "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	readme := string(readmeBytes)
+	readme := testhelper.ReadFile(t, outDir, "README.md")
 	want := `Accepts [Request][google.cloud.example.v1.Request] and returns [Response][google.cloud.example.v1.Response].
 See [documentation](https://cloud.google.com) and ` + "`array[a][b]`." + `
 
 [google.cloud.example.v1.Request]: https://swiftpackageindex.com/googleapis/swift-google-cloud-example-v1/1.0.0/documentation/googlecloudexamplev1/request
 [google.cloud.example.v1.Response]: https://swiftpackageindex.com/googleapis/swift-google-cloud-example-v1/1.0.0/documentation/googlecloudexamplev1/response`
-	if !strings.Contains(readme, want) {
-		t.Errorf("expected README.md to contain %q, got:\n%s", want, readme)
-	}
+	testhelper.CheckContains(t, "README.md", readme, want)
 }

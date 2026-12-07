@@ -31,6 +31,7 @@ import (
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
 	"github.com/googleapis/librarian/internal/sources"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 var (
@@ -233,17 +234,13 @@ func TestRustFromDiscoveryWithLro(t *testing.T) {
 			t.Errorf("generated files should not be executable %s: %o", filename, stat.Mode())
 		}
 	}
-	contentBytes, err := os.ReadFile(path.Join(outDir, "Cargo.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contents := string(contentBytes)
-	got := extractBlock(t, contents, fmt.Sprintf("\n%s", lroOperationFeature), " = []\n")
+	contents := testhelper.ReadFile(t, outDir, "Cargo.toml")
+	got := testhelper.ExtractBlock(t, contents, fmt.Sprintf("\n%s", lroOperationFeature), " = []\n")
 	want := fmt.Sprintf("\n%s = []\n", lroOperationFeature)
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s\n====\n%s", diff, contents)
 	}
-	got = extractBlock(t, contents, "\nautoscalers = ", "]\n")
+	got = testhelper.ExtractBlock(t, contents, "\nautoscalers = ", "]\n")
 	want = fmt.Sprintf("\nautoscalers = [\"%s\", ]\n", lroOperationFeature)
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s\n====\n%s", diff, contents)
@@ -335,10 +332,7 @@ func TestRustClient(t *testing.T) {
 			}
 		}
 		for _, unexpected := range unexpectedInClient {
-			filename := path.Join(outDir, unexpected)
-			if stat, err := os.Stat(filename); err == nil {
-				t.Errorf("did not expect file %s, got=%v", unexpected, stat)
-			}
+			testhelper.CheckFileNotExist(t, outDir, unexpected)
 		}
 		importsModelModules(t, path.Join(outDir, "model.rs"))
 	}
@@ -471,11 +465,8 @@ func TestRustBootstrapWkt(t *testing.T) {
 
 func importsModelModules(t *testing.T, filename string) {
 	t.Helper()
-	contents, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.ReplaceAll(string(contents), "\r\n", "\n"), "\n")
+	contents := testhelper.ReadFile(t, filename)
+	lines := strings.Split(strings.ReplaceAll(contents, "\r\n", "\n"), "\n")
 	for _, want := range []string{"mod debug;", "mod serialize;", "mod deserialize;"} {
 		if !slices.Contains(lines, want) {
 			t.Errorf("expected file %s to have a line matching %q, got:\n%s", filename, want, contents)
@@ -485,11 +476,8 @@ func importsModelModules(t *testing.T, filename string) {
 
 func checkApiVersionComments(t *testing.T, outDir string) {
 	t.Helper()
-	contents, err := os.ReadFile(path.Join(outDir, "src", "client.rs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.ReplaceAll(string(contents), "\r\n", "\n"), "\n")
+	contents := testhelper.ReadFile(t, outDir, "src", "client.rs")
+	lines := strings.Split(strings.ReplaceAll(contents, "\r\n", "\n"), "\n")
 	for _, test := range []struct {
 		featureName string
 		wantVersion string
@@ -592,11 +580,7 @@ func TestGenerateExtensibleBuilders(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	builderBytes, err := os.ReadFile(filepath.Join(outDir, "src", "builder.rs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	builderRs := string(builderBytes)
+	builderRs := testhelper.ReadFile(t, outDir, "src", "builder.rs")
 
 	wantSnippets := []string{
 		"pub(crate) stub: std::sync::Arc<dyn super::super::stub::dynamic::ExtensibleService>,",
@@ -605,11 +589,7 @@ func TestGenerateExtensibleBuilders(t *testing.T) {
 		"stub: std::sync::Arc<dyn super::super::stub::dynamic::PrivateService>,",
 		"pub struct OtherAction(RequestBuilder<crate::model::Request>);",
 	}
-	for _, want := range wantSnippets {
-		if !strings.Contains(builderRs, want) {
-			t.Errorf("builder.rs missing %q in:\n%s", want, builderRs)
-		}
-	}
+	testhelper.CheckContains(t, "src/builder.rs", builderRs, wantSnippets...)
 }
 
 func TestGenerateTracingTarget(t *testing.T) {
@@ -680,11 +660,8 @@ func TestGenerateTracingTarget(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			contents, err := os.ReadFile(filepath.Join(outDir, test.tracingFile))
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := extractBlock(t, string(contents), "    #[tracing::instrument(", "    async fn get_resource(")
+			contents := testhelper.ReadFile(t, outDir, test.tracingFile)
+			got := testhelper.ExtractBlock(t, contents, "    #[tracing::instrument(", "    async fn get_resource(")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

@@ -15,13 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 type expectedBlock struct {
@@ -221,15 +220,10 @@ func TestGenerateService_DeprecatedMethods(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "Test", "TestService.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "Test", "TestService.swift")
 
 			for _, want := range test.want {
-				got := extractBlock(t, contentStr, want.start, want.end)
+				got := testhelper.ExtractBlock(t, contentStr, want.start, want.end)
 				if diff := cmp.Diff(want.want, got); diff != "" {
 					t.Errorf("mismatch (-want +got):\n%s", diff)
 				}
@@ -325,29 +319,20 @@ func TestGenerateService_DiagnoseMethodTypes(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			read := func(basename string) string {
-				t.Helper()
-				content, err := os.ReadFile(filepath.Join(outDir, "Sources", "Test", basename))
-				if err != nil {
-					t.Fatal(err)
-				}
-				return string(content)
-			}
-
 			// The client class and the protocol default implementations.
-			serviceFile := read("TestService.swift")
+			serviceFile := testhelper.ReadFile(t, outDir, "Sources", "Test", "TestService.swift")
 			checkDiagnose(t, serviceFile, "  ", "public func simpleMethod(", test.wantPublic)
 			// The protocol requirements.
 			checkDiagnose(t, serviceFile, "    ", "func simpleMethod(", test.wantPublic)
 
-			checkDiagnose(t, read("TestService+Stub.swift"), "    ",
+			checkDiagnose(t, testhelper.ReadFile(t, outDir, "Sources", "Test", "TestService+Stub.swift"), "    ",
 				"func simpleMethod(", test.wantStub)
 			for _, basename := range []string{
 				"TestService+Retry.swift",
 				"TestService+Logging.swift",
 				"TestService+Transport.swift",
 			} {
-				checkDiagnose(t, read(basename), "    ", "public func simpleMethod(", test.wantStub)
+				checkDiagnose(t, testhelper.ReadFile(t, outDir, "Sources", "Test", basename), "    ", "public func simpleMethod(", test.wantStub)
 			}
 		})
 	}
@@ -411,15 +396,7 @@ func TestGenerateService_DiagnoseRequestFields(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			read := func(basename string) string {
-				t.Helper()
-				content, err := os.ReadFile(filepath.Join(outDir, "Sources", "Test", basename))
-				if err != nil {
-					t.Fatal(err)
-				}
-				return string(content)
-			}
-			contentStr := read("TestService.swift")
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "Test", "TestService.swift")
 
 			// Overloads are only generated as default implementations in the protocol extension.
 			checkDiagnose(t, contentStr, "  ",
@@ -433,7 +410,7 @@ func TestGenerateService_DiagnoseRequestFields(t *testing.T) {
 
 			// The transport reads the request fields to build the path and the
 			// query string.
-			checkDiagnose(t, read("TestService+Transport.swift"), "    ",
+			checkDiagnose(t, testhelper.ReadFile(t, outDir, "Sources", "Test", "TestService+Transport.swift"), "    ",
 				"public func simpleMethod(", test.fieldDeprecated)
 
 			// The rest of the internal layer only names the request and
@@ -442,9 +419,9 @@ func TestGenerateService_DiagnoseRequestFields(t *testing.T) {
 				"TestService+Retry.swift",
 				"TestService+Logging.swift",
 			} {
-				checkDiagnose(t, read(basename), "    ", "public func simpleMethod(", false)
+				checkDiagnose(t, testhelper.ReadFile(t, outDir, "Sources", "Test", basename), "    ", "public func simpleMethod(", false)
 			}
-			checkDiagnose(t, read("TestService+Stub.swift"), "    ", "func simpleMethod(", false)
+			checkDiagnose(t, testhelper.ReadFile(t, outDir, "Sources", "Test", "TestService+Stub.swift"), "    ", "func simpleMethod(", false)
 		})
 	}
 }

@@ -15,14 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateService_Telemetry(t *testing.T) {
@@ -67,13 +65,8 @@ func TestGenerateService_Telemetry(t *testing.T) {
 
 func checkClientsContents(t *testing.T, outDir string) {
 	t.Helper()
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Clients.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
-	got := extractBlock(t, contentStr, ".gapic(", "\n")
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Clients.swift")
+	got := testhelper.ExtractBlock(t, contentStr, ".gapic(", "\n")
 	want := ".gapic(packageVersion: \"1.2.3-preview\")\n"
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -82,13 +75,8 @@ func checkClientsContents(t *testing.T, outDir string) {
 
 func checkStubContents(t *testing.T, outDir string) {
 	t.Helper()
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "SecretManager+Transport.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
-	got := extractBlock(t, contentStr, "self.inner = try GoogleGax._HTTPClient(", "\n      )")
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "SecretManager+Transport.swift")
+	got := testhelper.ExtractBlock(t, contentStr, "self.inner = try GoogleGax._HTTPClient(", "\n      )")
 	want := `self.inner = try GoogleGax._HTTPClient(
         from: options,
         withDefaultEndpoint: "https://",
@@ -97,7 +85,5 @@ func checkStubContents(t *testing.T, outDir string) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
-	if strings.Contains(contentStr, "req.addHeader(name: GoogleGax._HeaderNames.apiClient") {
-		t.Errorf("expected no per-RPC clientHeader addition in method stub:\n%s", contentStr)
-	}
+	testhelper.CheckNotContains(t, "SecretManager+Transport.swift", contentStr, "req.addHeader(name: GoogleGax._HeaderNames.apiClient")
 }

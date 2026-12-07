@@ -15,13 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateService_APIVersion(t *testing.T) {
@@ -98,14 +97,9 @@ func TestGenerateService_APIVersion(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "Test", "TestService+Transport.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "Test", "TestService+Transport.swift")
 
-			got := extractBlock(t, contentStr, test.wantStart, "\n          ]")
+			got := testhelper.ExtractBlock(t, contentStr, test.wantStart, "\n          ]")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

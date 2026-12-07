@@ -15,7 +15,6 @@
 package rust
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,6 +23,7 @@ import (
 	libconfig "github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateExplicitEmptyRouting(t *testing.T) {
@@ -93,24 +93,16 @@ func TestGenerateExplicitEmptyRouting(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			contentBytes, err := os.ReadFile(filepath.Join(outDir, test.filePath))
-			if err != nil {
-				t.Fatal(err)
-			}
-			content := string(contentBytes)
+			content := testhelper.ReadFile(t, outDir, test.filePath)
 
 			if got := strings.Count(content, "let x_goog_request_params = String::new();"); got != 2 {
 				t.Errorf("expected 2 empty routing header bindings, got %d in:\n%s", got, content)
 			}
-			for _, forbidden := range []string{
+			testhelper.CheckNotContains(t, test.filePath, content,
 				"table_name={v}",
 				"BindingError",
 				"use gaxi::routing_parameter::Segment;",
-			} {
-				if strings.Contains(content, forbidden) {
-					t.Errorf("expected generated %s not to contain %q in:\n%s", test.filePath, forbidden, content)
-				}
-			}
+			)
 		})
 	}
 }
@@ -284,15 +276,9 @@ func verifyImplicitHTTPRouting(t *testing.T, tc implicitHTTPRoutingCase) {
 		t.Fatal(err)
 	}
 
-	contentBytes, err := os.ReadFile(filepath.Join(outDir, tc.filePath))
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(contentBytes)
+	content := testhelper.ReadFile(t, outDir, tc.filePath)
 
-	if strings.Contains(content, `.fold(String::new(), |b, p| b + "&" + &p)`) {
-		t.Errorf("expected generated %s not to contain legacy fold expression", tc.filePath)
-	}
+	testhelper.CheckNotContains(t, tc.filePath, content, `.fold(String::new(), |b, p| b + "&" + &p)`)
 
 	for _, test := range []struct {
 		name     string
@@ -395,9 +381,9 @@ func verifyImplicitHTTPRouting(t *testing.T, tc implicitHTTPRoutingCase) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			methodBody := extractBlock(t, content, test.startStr, "\n    }")
+			methodBody := testhelper.ExtractBlock(t, content, test.startStr, "\n    }")
 			endStr := tc.endMarkers[test.kind]
-			raw := extractBlock(t, methodBody, "        let x_goog_request_params =", endStr)
+			raw := testhelper.ExtractBlock(t, methodBody, "        let x_goog_request_params =", endStr)
 			got := strings.TrimRight(strings.TrimSuffix(raw, endStr), " \n")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -522,11 +508,7 @@ func verifyExplicitRoutingSegments(t *testing.T, filePath string, codec map[stri
 		t.Fatal(err)
 	}
 
-	contentBytes, err := os.ReadFile(filepath.Join(outDir, filePath))
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(contentBytes)
+	content := testhelper.ReadFile(t, outDir, filePath)
 
 	for _, test := range []struct {
 		name     string
@@ -669,9 +651,9 @@ func verifyExplicitRoutingSegments(t *testing.T, filePath string, codec map[stri
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			methodBody := extractBlock(t, content, test.startStr, "\n    }")
+			methodBody := testhelper.ExtractBlock(t, content, test.startStr, "\n    }")
 			endStr := "\n        type TR ="
-			raw := extractBlock(t, methodBody, "        let x_goog_request_params =", endStr)
+			raw := testhelper.ExtractBlock(t, methodBody, "        let x_goog_request_params =", endStr)
 			got := strings.TrimRight(strings.TrimSuffix(raw, endStr), " \n")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
