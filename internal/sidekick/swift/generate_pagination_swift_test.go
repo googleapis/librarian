@@ -15,14 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateService_MapPagination(t *testing.T) {
@@ -117,14 +115,9 @@ func TestGenerateService_MapPagination(t *testing.T) {
 
 func verifyGeneratedMapService(t *testing.T, outDir string) {
 	t.Helper()
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudSecretmanagerV1", "SecretManagerService.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudSecretmanagerV1", "SecretManagerService.swift")
 
-	gotMethodOverload := extractBlock(t, contentStr, `  public func listSecretsByItems(
+	gotMethodOverload := testhelper.ExtractBlock(t, contentStr, `  public func listSecretsByItems(
     request: `, "\n  }")
 	wantMethodOverload := `  public func listSecretsByItems(
     request: ListSecretsRequest, options: GoogleGax.RequestOptions
@@ -144,28 +137,15 @@ func verifyGeneratedMapService(t *testing.T, outDir string) {
 
 func verifyGeneratedMapResponse(t *testing.T, outDir string, wantNextPageToken string) {
 	t.Helper()
-	respFilename := filepath.Join(outDir, "Sources", "GoogleCloudSecretmanagerV1", "ListSecretsResponse.swift")
-	respContent, err := os.ReadFile(respFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	respContentStr := string(respContent)
+	respContentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudSecretmanagerV1", "ListSecretsResponse.swift")
 
-	gotResponseMessage := extractBlock(t, respContentStr, "public struct ListSecretsResponse: ", "{")
-	for _, p := range []string{"Codable", "Equatable", "GoogleWKT._AnyPackable", "Sendable"} {
-		if !strings.Contains(gotResponseMessage, p) {
-			t.Errorf("expected %q in ListSecretsResponse declaration, got: %s", p, gotResponseMessage)
-		}
-	}
+	gotResponseMessage := testhelper.ExtractBlock(t, respContentStr, "public struct ListSecretsResponse: ", "{")
+	testhelper.CheckContains(t, "ListSecretsResponse declaration", gotResponseMessage,
+		"Codable", "Equatable", "GoogleWKT._AnyPackable", "Sendable")
 
-	gotExtension := extractBlock(t, respContentStr, "@_spi(GoogleCloudInternal)\nextension ListSecretsResponse: GoogleGax._PaginatedResponse {", "\n}")
+	gotExtension := testhelper.ExtractBlock(t, respContentStr, "@_spi(GoogleCloudInternal)\nextension ListSecretsResponse: GoogleGax._PaginatedResponse {", "\n}")
 	wantGetItems := `  public func _getPaginatedItems() -> [(Swift.String, Secret)] {
     return self.secrets.map { ($0, $1) }
   }`
-	if !strings.Contains(gotExtension, wantGetItems) {
-		t.Errorf("expected %q in ListSecretsResponse extension, got:\n%s", wantGetItems, gotExtension)
-	}
-	if !strings.Contains(gotExtension, wantNextPageToken) {
-		t.Errorf("expected %q in ListSecretsResponse extension, got:\n%s", wantNextPageToken, gotExtension)
-	}
+	testhelper.CheckContains(t, "ListSecretsResponse extension", gotExtension, wantGetItems, wantNextPageToken)
 }

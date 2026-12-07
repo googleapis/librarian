@@ -15,14 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateConversions_MissingModulePath(t *testing.T) {
@@ -61,28 +59,16 @@ func TestGenerateConversions_Message(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "Folder+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "Folder+Convert.swift")
 
-	// Check output imports
-	if strings.Contains(gotContent, "GoogleGax") {
-		t.Errorf("Folder+Convert.swift unexpectedly imports GoogleGax:\n%s", gotContent)
-	}
-	if strings.Contains(gotContent, "GoogleWKTConvert") {
-		t.Errorf("Folder+Convert.swift unexpectedly imports GoogleWKTConvert:\n%s", gotContent)
-	}
-	if !strings.Contains(gotContent, "internal import StorageControlProtos") {
-		t.Errorf("expected generated file to import StorageControlProtos")
-	}
-	if !strings.Contains(gotContent, "internal import SwiftProtobuf") {
-		t.Errorf("expected generated file to import SwiftProtobuf")
-	}
+	testhelper.CheckNotContains(t, "Folder+Convert.swift", gotContent, "GoogleGax", "GoogleWKTConvert")
+	testhelper.CheckContains(t, "Folder+Convert.swift", gotContent,
+		"internal import StorageControlProtos",
+		"internal import SwiftProtobuf",
+	)
 
 	// Check conversion logic
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     self.name = proto.name
@@ -94,7 +80,7 @@ func TestGenerateConversions_Message(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     proto.name = self.name
@@ -139,13 +125,9 @@ func TestGenerateConversions_RecursiveMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "Node+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "Node+Convert.swift")
 
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     self.childNode = proto.hasChildNode ? GoogleWKT.WKTRecursive(value: try .init(proto: proto.childNode)) : nil
@@ -156,7 +138,7 @@ func TestGenerateConversions_RecursiveMessage(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     if let childNode = self.childNode { proto.childNode = try childNode.value.toProto() }
@@ -188,13 +170,9 @@ func TestGenerateConversions_NoConvertedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "EmptyMessage+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "EmptyMessage+Convert.swift")
 
-	got := extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     if !self._unknownFields.proto.isEmpty {
@@ -241,13 +219,9 @@ func TestGenerateConversions_RepeatedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "Container+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "Container+Convert.swift")
 
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     self.names = proto.names
@@ -259,7 +233,7 @@ func TestGenerateConversions_RepeatedFields(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     proto.names = self.names
@@ -302,13 +276,9 @@ func TestGenerateConversions_OneOf(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "Outer+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "Outer+Convert.swift")
 
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     if let oneof = proto.choice {
@@ -325,7 +295,7 @@ func TestGenerateConversions_OneOf(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     if let oneof = self.choice {
@@ -392,13 +362,9 @@ func TestGenerateConversions_MapFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "ObjectIndex+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "ObjectIndex+Convert.swift")
 
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     self.labels = proto.labels
@@ -410,7 +376,7 @@ func TestGenerateConversions_MapFields(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     proto.labels = self.labels
@@ -458,38 +424,20 @@ func TestGenerateConversions_Diagnose(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			read := func(basename string) string {
-				t.Helper()
-				content, err := os.ReadFile(filepath.Join(outDir, basename))
-				if err != nil {
-					t.Fatal(err)
-				}
-				return string(content)
-			}
-
-			message := read("Folder+Convert.swift")
-			if strings.Contains(message, "Foundation") {
-				t.Errorf("Folder+Convert.swift unexpectedly contains Foundation:\n%s", message)
-			}
+			message := testhelper.ReadFile(t, outDir, "Folder+Convert.swift")
+			testhelper.CheckNotContains(t, "Folder+Convert.swift", message, "Foundation")
 			checkDiagnose(t, message, "  ", "internal init(proto: ProtoType) throws {", test.deprecated)
 			checkDiagnose(t, message, "  ", "internal func toProto() throws -> ProtoType {", test.deprecated)
 
 			// `toProto()` only pattern matches, which does not warn.
-			statusContent := read("Status+Convert.swift")
-			if strings.Contains(statusContent, "Foundation") {
-				t.Errorf("Status+Convert.swift unexpectedly contains Foundation:\n%s", statusContent)
-			}
+			statusContent := testhelper.ReadFile(t, outDir, "Status+Convert.swift")
+			testhelper.CheckNotContains(t, "Status+Convert.swift", statusContent, "Foundation", "SwiftProtobuf")
 			checkDiagnose(t, statusContent, "  ",
 				"internal init(proto: TestProtos.Test_Status) {", test.deprecated)
-			if !strings.Contains(statusContent, "@_spi(GoogleCloudInternal) import GoogleGax") {
-				t.Errorf("expected Status+Convert.swift to import GoogleGax with @_spi(GoogleCloudInternal), got:\n%s", statusContent)
-			}
-			if !strings.Contains(statusContent, "internal import TestProtos") {
-				t.Errorf("expected Status+Convert.swift to import TestProtos, got:\n%s", statusContent)
-			}
-			if strings.Contains(statusContent, "SwiftProtobuf") {
-				t.Errorf("Status+Convert.swift unexpectedly imports SwiftProtobuf:\n%s", statusContent)
-			}
+			testhelper.CheckContains(t, "Status+Convert.swift", statusContent,
+				"@_spi(GoogleCloudInternal) import GoogleGax",
+				"internal import TestProtos",
+			)
 		})
 	}
 }
@@ -654,21 +602,9 @@ func TestGenerateConversions_Imports(t *testing.T) {
 			if err := GenerateConversions(t.Context(), model, outDir, &lib, module); err != nil {
 				t.Fatal(err)
 			}
-			b, err := os.ReadFile(filepath.Join(outDir, test.fileName))
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := string(b)
-			for _, want := range test.want {
-				if !strings.Contains(got, want) {
-					t.Errorf("%s missing %q:\n%s", test.fileName, want, got)
-				}
-			}
-			for _, unwanted := range test.unwanted {
-				if strings.Contains(got, unwanted) {
-					t.Errorf("%s unexpectedly contains %q:\n%s", test.fileName, unwanted, got)
-				}
-			}
+			got := testhelper.ReadFile(t, outDir, test.fileName)
+			testhelper.CheckContains(t, test.fileName, got, test.want...)
+			testhelper.CheckNotContains(t, test.fileName, got, test.unwanted...)
 		})
 	}
 }

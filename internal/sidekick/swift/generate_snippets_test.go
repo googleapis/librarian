@@ -15,14 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateSnippets(t *testing.T) {
@@ -127,12 +125,8 @@ func TestGenerateSnippets(t *testing.T) {
 			if err := Generate(t.Context(), model, outDir, library, nil); err != nil {
 				t.Fatal(err)
 			}
-			contentsBytes, err := os.ReadFile(filepath.Join(outDir, "Snippets", test.file))
-			if err != nil {
-				t.Fatal(err)
-			}
-			contents := string(contentsBytes)
-			got := extractBlock(t, contents, "func sample(", "\n}")
+			contents := testhelper.ReadFile(t, outDir, "Snippets", test.file)
+			got := testhelper.ExtractBlock(t, contents, "func sample(", "\n}")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -211,24 +205,15 @@ func TestGenerateSnippets_Diagnose(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			read := func(basename string) string {
-				t.Helper()
-				contents, err := os.ReadFile(filepath.Join(outDir, "Snippets", basename))
-				if err != nil {
-					t.Fatal(err)
-				}
-				return string(contents)
-			}
-
 			// The method snippet names the client type, the method and the
 			// request fields; the runner's `main()` only names the client type.
-			methodSnippet := read("TestService_GetThing.swift")
+			methodSnippet := testhelper.ReadFile(t, outDir, "Snippets", "TestService_GetThing.swift")
 			checkDiagnose(t, methodSnippet, "", "func sample(", test.wantSample)
 			checkDiagnose(t, methodSnippet, "    ", "static func main()", test.wantRunner)
 
 			// The client snippet inlines the quickstart method's body, so it
 			// names everything the method snippet does.
-			checkDiagnose(t, read("TestServiceQuickstart.swift"), "", "func sample(", test.wantSample)
+			checkDiagnose(t, testhelper.ReadFile(t, outDir, "Snippets", "TestServiceQuickstart.swift"), "", "func sample(", test.wantSample)
 		})
 	}
 }
@@ -268,17 +253,11 @@ func TestGenerateSnippets_UpdateMask(t *testing.T) {
 	if err := Generate(t.Context(), model, outDir, library, nil); err != nil {
 		t.Fatal(err)
 	}
-	contentsBytes, err := os.ReadFile(filepath.Join(outDir, "Snippets", "TestService_UpdateThing.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contents := string(contentsBytes)
-	if !strings.Contains(contents, "import GoogleWKT") {
-		t.Errorf("expected snippet to contain 'import GoogleWKT', got:\n%s", contents)
-	}
-	if !strings.Contains(contents, "$0.updateMask = GoogleWKT.WKTFieldMask(paths: [\"field.path1\", \"field.path2\"])") {
-		t.Errorf("expected snippet to contain updateMask assignment, got:\n%s", contents)
-	}
+	contents := testhelper.ReadFile(t, outDir, "Snippets", "TestService_UpdateThing.swift")
+	testhelper.CheckContains(t, "TestService_UpdateThing.swift", contents,
+		"import GoogleWKT",
+		`$0.updateMask = GoogleWKT.WKTFieldMask(paths: ["field.path1", "field.path2"])`,
+	)
 }
 
 func TestGenerateSnippets_List(t *testing.T) {
@@ -318,11 +297,8 @@ func TestGenerateSnippets_List(t *testing.T) {
 	if err := Generate(t.Context(), model, outDir, library, nil); err != nil {
 		t.Fatal(err)
 	}
-	contentsBytes, err := os.ReadFile(filepath.Join(outDir, "Snippets", "TestService_ListThings.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := extractBlock(t, string(contentsBytes), "func sample(", "\n}")
+	contents := testhelper.ReadFile(t, outDir, "Snippets", "TestService_ListThings.swift")
+	got := testhelper.ExtractBlock(t, contents, "func sample(", "\n}")
 	want := `func sample(client: TestServiceClient) async throws {
   let items = client.listThingsByItems(
     request: ListThingsRequest()
@@ -367,11 +343,8 @@ func TestGenerateSnippets_LRO(t *testing.T) {
 	if err := Generate(t.Context(), model, outDir, library, nil); err != nil {
 		t.Fatal(err)
 	}
-	contentsBytes, err := os.ReadFile(filepath.Join(outDir, "Snippets", "TestService_CreateThing.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := extractBlock(t, string(contentsBytes), "func sample(", "\n}")
+	contents := testhelper.ReadFile(t, outDir, "Snippets", "TestService_CreateThing.swift")
+	got := testhelper.ExtractBlock(t, contents, "func sample(", "\n}")
 	want := `func sample(client: TestServiceClient) async throws {
   let response = try await client.createThingPollingUntilDone(
     request: CreateThingRequest()
@@ -411,11 +384,8 @@ func TestGenerateSnippets_LRO_Empty(t *testing.T) {
 	if err := Generate(t.Context(), model, outDir, library, nil); err != nil {
 		t.Fatal(err)
 	}
-	contentsBytes, err := os.ReadFile(filepath.Join(outDir, "Snippets", "TestService_DeleteThing.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := extractBlock(t, string(contentsBytes), "func sample(", "\n}")
+	contents := testhelper.ReadFile(t, outDir, "Snippets", "TestService_DeleteThing.swift")
+	got := testhelper.ExtractBlock(t, contents, "func sample(", "\n}")
 	want := `func sample(client: TestServiceClient) async throws {
   try await client.deleteThingPollingUntilDone(
     request: DeleteThingRequest()

@@ -15,8 +15,6 @@
 package rust_prost
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,6 +23,7 @@ import (
 	libconfig "github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerate_ProtocConfigError(t *testing.T) {
@@ -66,17 +65,12 @@ func TestCopyCargoLock(t *testing.T) {
 			if err := copyCargoLock(tmpDir); err != nil {
 				t.Fatalf("copyCargoLock() unexpected error: %v", err)
 			}
-			got, err := os.ReadFile(filepath.Join(tmpDir, "Cargo.lock"))
 			if !test.wantExists {
-				if !errors.Is(err, fs.ErrNotExist) {
-					t.Fatalf("expected ErrNotExist, got %v", err)
-				}
+				testhelper.CheckFileNotExist(t, tmpDir, "Cargo.lock")
 				return
 			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if diff := cmp.Diff(test.lockContent, string(got)); diff != "" {
+			got := testhelper.ReadFile(t, tmpDir, "Cargo.lock")
+			if diff := cmp.Diff(test.lockContent, got); diff != "" {
 				t.Errorf("Cargo.lock content mismatch (-want +got):\n%s", diff)
 			}
 		})

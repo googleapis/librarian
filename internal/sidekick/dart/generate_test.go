@@ -29,6 +29,7 @@ import (
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
 	"github.com/googleapis/librarian/internal/sources"
+	"github.com/googleapis/librarian/internal/testhelper"
 	"github.com/googleapis/librarian/internal/yaml"
 )
 
@@ -96,10 +97,7 @@ func TestFromProtobuf(t *testing.T) {
 		}
 	}
 
-	gitattributesContent, err := os.ReadFile(filepath.Join(outDir, ".gitattributes"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	gitattributesContent := testhelper.ReadFile(t, outDir, ".gitattributes")
 	wantGitattributes := `.gitattributes linguist-generated=true
 LICENSE linguist-generated=true
 README.md linguist-generated=true
@@ -110,7 +108,7 @@ lib/src/version.dart linguist-generated=true
 lib/testing.dart linguist-generated=true
 skills/** linguist-generated=true
 `
-	if diff := cmp.Diff(wantGitattributes, string(gitattributesContent)); diff != "" {
+	if diff := cmp.Diff(wantGitattributes, gitattributesContent); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -167,10 +165,7 @@ func TestFromProtobuf_NoServices(t *testing.T) {
 		}
 	}
 
-	gitattributesContent, err := os.ReadFile(filepath.Join(outDir, ".gitattributes"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	gitattributesContent := testhelper.ReadFile(t, outDir, ".gitattributes")
 	wantGitattributes := `.gitattributes linguist-generated=true
 LICENSE linguist-generated=true
 README.md linguist-generated=true
@@ -179,7 +174,7 @@ lib/type.dart linguist-generated=true
 lib/src/api.g.dart linguist-generated=true
 lib/src/version.dart linguist-generated=true
 `
-	if diff := cmp.Diff(wantGitattributes, string(gitattributesContent)); diff != "" {
+	if diff := cmp.Diff(wantGitattributes, gitattributesContent); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -215,13 +210,8 @@ func TestGenerate_SDKVersion(t *testing.T) {
 				t.Fatal(err)
 			}
 			pubspecPath := filepath.Join(outDir, "pubspec.yaml")
-			raw, err := os.ReadFile(pubspecPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(string(raw), test.wantLine) {
-				t.Errorf("pubspec.yaml missing line %q:\n%s", test.wantLine, raw)
-			}
+			raw := testhelper.ReadFile(t, outDir, "pubspec.yaml")
+			testhelper.CheckContains(t, "pubspec.yaml", raw, test.wantLine)
 			got, err := yaml.Read[pubspec](pubspecPath)
 			if err != nil {
 				t.Fatal(err)

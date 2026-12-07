@@ -15,29 +15,14 @@
 package rust
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	libconfig "github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
-
-func extractBlock(t *testing.T, content, startStr, endStr string) string {
-	t.Helper()
-	startIdx := strings.Index(content, startStr)
-	if startIdx == -1 {
-		t.Fatalf("missing expected block start %q\n\n%s", startStr, content)
-	}
-	endIdx := strings.Index(content[startIdx:], endStr)
-	if endIdx == -1 {
-		t.Fatalf("missing expected block end %q\n\n%s", endStr, content)
-	}
-	return content[startIdx : startIdx+endIdx+len(endStr)]
-}
 
 func TestGenerateBidiStreaming(t *testing.T) {
 	outDir := t.TempDir()
@@ -72,19 +57,6 @@ func TestGenerateBidiStreaming(t *testing.T) {
 	}
 	if err := Generate(t.Context(), model, outDir, cfg); err != nil {
 		t.Fatal(err)
-	}
-
-	files := make(map[string]string)
-	readFile := func(relPath string) string {
-		if content, ok := files[relPath]; ok {
-			return content
-		}
-		b, err := os.ReadFile(filepath.Join(outDir, relPath))
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[relPath] = string(b)
-		return files[relPath]
 	}
 
 	for _, test := range []struct {
@@ -291,26 +263,24 @@ prost.workspace      = true
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			content := readFile(test.file)
-			got := extractBlock(t, content, test.startStr, test.endStr)
+			content := testhelper.ReadFile(t, outDir, test.file)
+			got := testhelper.ExtractBlock(t, content, test.startStr, test.endStr)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
 
-	builderContent := readFile("src/builder.rs")
-	if strings.Contains(builderContent, "use crate::Result;") {
-		t.Errorf("src/builder.rs should not contain 'use crate::Result;' for bidi-only service")
-	}
-	if strings.Contains(builderContent, "struct RequestBuilder<") {
-		t.Errorf("src/builder.rs should not contain 'struct RequestBuilder<' for bidi-only service")
-	}
+	builderContent := testhelper.ReadFile(t, outDir, "src/builder.rs")
+	testhelper.CheckNotContains(t, "src/builder.rs", builderContent,
+		"use crate::Result;",
+		"struct RequestBuilder<",
+	)
 
-	tracingContent := readFile("src/tracing.rs")
-	if !strings.Contains(tracingContent, "#[allow(dead_code)]\n    duration: gaxi::observability::DurationMetric,") {
-		t.Errorf("src/tracing.rs should contain '#[allow(dead_code)]\\n    duration: gaxi::observability::DurationMetric,'")
-	}
+	tracingContent := testhelper.ReadFile(t, outDir, "src/tracing.rs")
+	testhelper.CheckContains(t, "src/tracing.rs", tracingContent,
+		"#[allow(dead_code)]\n    duration: gaxi::observability::DurationMetric,",
+	)
 }
 
 func TestGenerateGrpcClientBidiStreaming(t *testing.T) {
@@ -344,19 +314,6 @@ func TestGenerateGrpcClientBidiStreaming(t *testing.T) {
 	}
 	if err := Generate(t.Context(), model, outDir, cfg); err != nil {
 		t.Fatal(err)
-	}
-
-	files := make(map[string]string)
-	readFile := func(relPath string) string {
-		if content, ok := files[relPath]; ok {
-			return content
-		}
-		b, err := os.ReadFile(filepath.Join(outDir, relPath))
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[relPath] = string(b)
-		return files[relPath]
 	}
 
 	for _, test := range []struct {
@@ -483,8 +440,8 @@ func TestGenerateGrpcClientBidiStreaming(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			content := readFile(test.file)
-			got := extractBlock(t, content, test.startStr, test.endStr)
+			content := testhelper.ReadFile(t, outDir, test.file)
+			got := testhelper.ExtractBlock(t, content, test.startStr, test.endStr)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

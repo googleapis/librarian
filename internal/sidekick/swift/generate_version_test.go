@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateVersion(t *testing.T) {
@@ -33,11 +34,8 @@ func TestGenerateVersion(t *testing.T) {
 	if err := GenerateVersion(t.Context(), outDir, library); err != nil {
 		t.Fatal(err)
 	}
+	contentStr := testhelper.ReadFile(t, outDir, expectedFile)
 	filename := filepath.Join(outDir, expectedFile)
-	contents, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
 	stat, err := os.Stat(filename)
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +44,6 @@ func TestGenerateVersion(t *testing.T) {
 		t.Errorf("generated files should just be read-write %s: %o", filename, stat.Mode())
 	}
 
-	contentStr := string(contents)
 	for _, test := range []struct {
 		start string
 		want  string
@@ -55,7 +52,7 @@ func TestGenerateVersion(t *testing.T) {
 		{"static let version:", "static let version: Swift.String = \"1.2.3-test\"\n"},
 	} {
 		t.Run(test.start, func(t *testing.T) {
-			got := extractBlock(t, contentStr, test.start, "\n")
+			got := testhelper.ExtractBlock(t, contentStr, test.start, "\n")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

@@ -15,14 +15,12 @@
 package swift
 
 import (
-	"github.com/googleapis/librarian/internal/config"
-
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateField_InitFromDecoder(t *testing.T) {
@@ -54,17 +52,10 @@ func TestGenerateField_InitFromDecoder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expectedDir := filepath.Join(outDir, "Sources", "GoogleCloudTestV1")
-	filename := filepath.Join(expectedDir, "TestMessage.swift")
-
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
 
 	// Verify init(from decoder: any Decoder) content
-	gotBlock := extractBlock(t, contentStr, "  public init(from decoder: any Decoder) throws {", "\n  }")
+	gotBlock := testhelper.ExtractBlock(t, contentStr, "  public init(from decoder: any Decoder) throws {", "\n  }")
 	wantBlock := `  public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     if let value = try container.decodeIfPresent(Swift.String.self, forKey: .normalField) {
@@ -109,30 +100,25 @@ func TestGenerateField_DocComments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
 
 	// Verify normal field documentation
 	want := "  /// Documentation for normal_field.\n  public var normalField: Swift.String"
-	got := extractBlock(t, contentStr, "  /// Documentation for normal_field.", "public var normalField: Swift.String")
+	got := testhelper.ExtractBlock(t, contentStr, "  /// Documentation for normal_field.", "public var normalField: Swift.String")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
 	// Verify oneof documentation in the message
 	want = "  /// Documentation for my_oneof.\n  public var myOneof: MyOneofOneOf?"
-	got = extractBlock(t, contentStr, "  /// Documentation for my_oneof.", "public var myOneof: MyOneofOneOf?")
+	got = testhelper.ExtractBlock(t, contentStr, "  /// Documentation for my_oneof.", "public var myOneof: MyOneofOneOf?")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
 	// Verify field documentation in the oneof enum
 	want = "    /// Documentation for oneof_field.\n    case oneofField(Swift.String)"
-	got = extractBlock(t, contentStr, "    /// Documentation for oneof_field.", "case oneofField(Swift.String)")
+	got = testhelper.ExtractBlock(t, contentStr, "    /// Documentation for oneof_field.", "case oneofField(Swift.String)")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -177,13 +163,9 @@ func TestGenerateField_ExplicitNull(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "ExplicitNullMessage.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
+	content := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "ExplicitNullMessage.swift")
 
-	got := extractBlock(t, string(content), "  public init(from decoder: any Decoder) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, content, "  public init(from decoder: any Decoder) throws {", "\n  }")
 	want := `  public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     if container.contains(.singularValue) {
@@ -252,13 +234,9 @@ func TestGenerateField_EncodeToEncoder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "EncodeMessage.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
+	content := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "EncodeMessage.swift")
 
-	got := extractBlock(t, string(content), "  public func encode(to encoder: any Encoder) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, content, "  public func encode(to encoder: any Encoder) throws {", "\n  }")
 	want := `  public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(self.name, forKey: .name)
@@ -308,13 +286,9 @@ func TestGenerateField_EncodeUrlSafe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "UrlSafeMessage.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
+	content := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "UrlSafeMessage.swift")
 
-	got := extractBlock(t, string(content), "  public func encode(to encoder: any Encoder) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, content, "  public func encode(to encoder: any Encoder) throws {", "\n  }")
 	want := `  public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(

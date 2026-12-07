@@ -15,15 +15,13 @@
 package swift
 
 import (
-	"github.com/googleapis/librarian/internal/config"
-
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateOneOf(t *testing.T) {
@@ -69,14 +67,7 @@ func TestGenerateOneOf(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expectedDir := filepath.Join(outDir, "Sources", "GoogleCloudTestV1")
-	filename := filepath.Join(expectedDir, "Outer.swift")
-
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Outer.swift")
 
 	// Extract content from "public struct Outer" to the end
 	startIdx := strings.Index(contentStr, "public struct Outer")
@@ -255,15 +246,8 @@ func TestGenerateOneOfWithKeyword(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expectedDir := filepath.Join(outDir, "Sources", "GoogleApi")
-	filename := filepath.Join(expectedDir, "JwtLocation.swift")
-
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
-	got := extractBlock(t, contentStr, "public struct JwtLocation", "public enum InOneOf")
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleApi", "JwtLocation.swift")
+	got := testhelper.ExtractBlock(t, contentStr, "public struct JwtLocation", "public enum InOneOf")
 
 	// I (coryan@) don't particularly like testing a big string like this. It is a bit of a change
 	// detector test. On the other hand, checking that the oneof fields are defined properly, and
@@ -386,13 +370,9 @@ func TestGenerateOneOf_ExplicitNull(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "OneOfExplicitNull.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
+	content := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "OneOfExplicitNull.swift")
 
-	got := extractBlock(t, string(content), "  public init(from decoder: any Decoder) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, content, "  public init(from decoder: any Decoder) throws {", "\n  }")
 	want := `  public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
 

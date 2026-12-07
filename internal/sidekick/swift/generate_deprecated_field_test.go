@@ -15,13 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateField_Deprecated(t *testing.T) {
@@ -99,14 +98,9 @@ func TestGenerateField_Deprecated(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
 
-			got := extractBlock(t, contentStr, "  /// -- field marker --", test.endStr)
+			got := testhelper.ExtractBlock(t, contentStr, "  /// -- field marker --", test.endStr)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

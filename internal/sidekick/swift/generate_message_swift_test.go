@@ -17,12 +17,12 @@ package swift
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func swiftConfig(t *testing.T, extraDependencies []config.SwiftDependency) *config.SwiftPackage {
@@ -88,50 +88,19 @@ func TestGenerateMessage_WithNestedMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expectedDir := filepath.Join(outDir, "Sources", "GoogleCloudTestV1")
-	filename := filepath.Join(expectedDir, "WithNested.swift")
 	for _, unexpected := range []string{"Nested1.swift", "Nested2.swift"} {
-		unexpectedFilename := filepath.Join(expectedDir, unexpected)
-		if _, err := os.Stat(unexpectedFilename); err == nil {
-			t.Errorf("unexpected file generated: %s", unexpectedFilename)
-		}
+		testhelper.CheckFileNotExist(t, outDir, "Sources", "GoogleCloudTestV1", unexpected)
 	}
 
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "WithNested.swift")
 
-	startIdx1 := strings.Index(contentStr, "public struct Nested1")
-	if startIdx1 == -1 {
-		t.Fatal("missing public struct Nested1")
-	}
-	endIdx1 := strings.Index(contentStr[startIdx1:], "{")
-	if endIdx1 == -1 {
-		t.Fatal("missing { for Nested1")
-	}
-	decl1 := contentStr[startIdx1 : startIdx1+endIdx1]
-	for _, p := range []string{"Codable", "Equatable", "GoogleWKT._AnyPackable", "Sendable"} {
-		if !strings.Contains(decl1, p) {
-			t.Errorf("expected %q in Nested1 declaration, got: %s", p, decl1)
-		}
-	}
+	decl1 := testhelper.ExtractBlock(t, contentStr, "public struct Nested1", "{")
+	testhelper.CheckContains(t, "Nested1 declaration", decl1,
+		"Codable", "Equatable", "GoogleWKT._AnyPackable", "Sendable")
 
-	startIdx2 := strings.Index(contentStr, "public struct Nested2")
-	if startIdx2 == -1 {
-		t.Fatal("missing public struct Nested2")
-	}
-	endIdx2 := strings.Index(contentStr[startIdx2:], "{")
-	if endIdx2 == -1 {
-		t.Fatal("missing { for Nested2")
-	}
-	decl2 := contentStr[startIdx2 : startIdx2+endIdx2]
-	for _, p := range []string{"Codable", "Equatable", "GoogleWKT._AnyPackable", "Sendable"} {
-		if !strings.Contains(decl2, p) {
-			t.Errorf("expected %q in Nested2 declaration, got: %s", p, decl2)
-		}
-	}
+	decl2 := testhelper.ExtractBlock(t, contentStr, "public struct Nested2", "{")
+	testhelper.CheckContains(t, "Nested2 declaration", decl2,
+		"Codable", "Equatable", "GoogleWKT._AnyPackable", "Sendable")
 }
 
 func TestGenerateMessage_WithNestedEnum(t *testing.T) {
@@ -153,20 +122,11 @@ func TestGenerateMessage_WithNestedEnum(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expectedDir := filepath.Join(outDir, "Sources", "GoogleCloudTestV1")
-	filename := filepath.Join(expectedDir, "WithNestedEnum.swift")
-	unexpectedFilename := filepath.Join(expectedDir, "NestedEnum.swift")
-	if _, err := os.Stat(unexpectedFilename); err == nil {
-		t.Errorf("unexpected file generated: %s", unexpectedFilename)
-	}
+	testhelper.CheckFileNotExist(t, outDir, "Sources", "GoogleCloudTestV1", "NestedEnum.swift")
 
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "WithNestedEnum.swift")
 
-	gotBlock := extractBlock(t, contentStr, "public enum NestedEnum", ", Sendable {")
+	gotBlock := testhelper.ExtractBlock(t, contentStr, "public enum NestedEnum", ", Sendable {")
 	wantBlock := "public enum NestedEnum: Codable, Equatable, Hashable, Sendable {"
 	if diff := cmp.Diff(wantBlock, gotBlock); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -206,20 +166,10 @@ func TestGenerateMessage_WithExternalImports(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expectedDir := filepath.Join(outDir, "Sources", "GoogleCloudTestV1")
-	filename := filepath.Join(expectedDir, "LocalMessage.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "LocalMessage.swift")
 
-	if !strings.Contains(contentStr, "public import GoogleCloudExternalV1") {
-		t.Errorf("expected 'public import GoogleCloudExternalV1' in %s", filename)
-	}
-	if strings.Contains(contentStr, "import GoogleCloudUnusedV1") {
-		t.Errorf("unexpected 'import GoogleCloudUnusedV1' in %s", filename)
-	}
+	testhelper.CheckContains(t, "LocalMessage.swift", contentStr, "public import GoogleCloudExternalV1")
+	testhelper.CheckNotContains(t, "LocalMessage.swift", contentStr, "import GoogleCloudUnusedV1")
 }
 
 func TestGenerateMessage_WithRecursiveTypes(t *testing.T) {
@@ -250,25 +200,13 @@ func TestGenerateMessage_WithRecursiveTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expectedDir := filepath.Join(outDir, "Sources", "GoogleCloudTestV1")
-	filenameA := filepath.Join(expectedDir, "NodeA.swift")
-	contentA, err := os.ReadFile(filenameA)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStrA := string(contentA)
+	contentStrA := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "NodeA.swift")
 
-	// Verify struct property uses WKTRecursive
-	wantProp := "public var nodeB: GoogleWKT.WKTRecursive<NodeB>?"
-	if !strings.Contains(contentStrA, wantProp) {
-		t.Errorf("property definition mismatch: want %q; got:\n%s", wantProp, contentStrA)
-	}
-
-	// Verify initializer is the default initializer
-	wantInit := "public init() {}"
-	if !strings.Contains(contentStrA, wantInit) {
-		t.Errorf("initializer mismatch: want %q; got:\n%s", wantInit, contentStrA)
-	}
+	// Verify struct property uses WKTRecursive and default initializer.
+	testhelper.CheckContains(t, "NodeA.swift", contentStrA,
+		"public var nodeB: GoogleWKT.WKTRecursive<NodeB>?",
+		"public init() {}",
+	)
 }
 
 func TestGenerateMessage_SelfRecursive(t *testing.T) {
@@ -293,25 +231,13 @@ func TestGenerateMessage_SelfRecursive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expectedDir := filepath.Join(outDir, "Sources", "GoogleCloudTestV1")
-	filename := filepath.Join(expectedDir, "Node.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Node.swift")
 
-	// Verify struct property uses WKTRecursive
-	wantProp := "public var child: GoogleWKT.WKTRecursive<Node>?"
-	if !strings.Contains(contentStr, wantProp) {
-		t.Errorf("property definition mismatch: want %q; got:\n%s", wantProp, contentStr)
-	}
-
-	// Verify initializer is the default initializer
-	wantInit := "public init() {}"
-	if !strings.Contains(contentStr, wantInit) {
-		t.Errorf("initializer mismatch: want %q; got:\n%s", wantInit, contentStr)
-	}
+	// Verify struct property uses WKTRecursive and default initializer.
+	testhelper.CheckContains(t, "Node.swift", contentStr,
+		"public var child: GoogleWKT.WKTRecursive<Node>?",
+		"public init() {}",
+	)
 }
 
 func TestGenerateMessage_RecursiveChain(t *testing.T) {
@@ -348,56 +274,26 @@ func TestGenerateMessage_RecursiveChain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expectedDir := filepath.Join(outDir, "Sources", "GoogleCloudTestV1")
-
 	// Verify NodeA contains wrapped NodeB
-	filenameA := filepath.Join(expectedDir, "NodeA.swift")
-	contentA, err := os.ReadFile(filenameA)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStrA := string(contentA)
-	// Verify NodeA contains wrapped NodeB
-	wantPropA := "public var nodeB: GoogleWKT.WKTRecursive<NodeB>?"
-	if !strings.Contains(contentStrA, wantPropA) {
-		t.Errorf("nodeB property definition mismatch: want %q; got:\n%s", wantPropA, contentStrA)
-	}
-	wantInitA := "public init() {}"
-	if !strings.Contains(contentStrA, wantInitA) {
-		t.Errorf("nodeB initializer mismatch: want %q; got:\n%s", wantInitA, contentStrA)
-	}
+	contentStrA := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "NodeA.swift")
+	testhelper.CheckContains(t, "NodeA.swift", contentStrA,
+		"public var nodeB: GoogleWKT.WKTRecursive<NodeB>?",
+		"public init() {}",
+	)
 
 	// Verify NodeB contains wrapped NodeC
-	filenameB := filepath.Join(expectedDir, "NodeB.swift")
-	contentB, err := os.ReadFile(filenameB)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStrB := string(contentB)
-	wantPropB := "public var nodeC: GoogleWKT.WKTRecursive<NodeC>?"
-	if !strings.Contains(contentStrB, wantPropB) {
-		t.Errorf("nodeC property definition mismatch: want %q; got:\n%s", wantPropB, contentStrB)
-	}
-	wantInitB := "public init() {}"
-	if !strings.Contains(contentStrB, wantInitB) {
-		t.Errorf("nodeC initializer mismatch: want %q; got:\n%s", wantInitB, contentStrB)
-	}
+	contentStrB := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "NodeB.swift")
+	testhelper.CheckContains(t, "NodeB.swift", contentStrB,
+		"public var nodeC: GoogleWKT.WKTRecursive<NodeC>?",
+		"public init() {}",
+	)
 
 	// Verify NodeC contains wrapped NodeA
-	filenameC := filepath.Join(expectedDir, "NodeC.swift")
-	contentC, err := os.ReadFile(filenameC)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStrC := string(contentC)
-	wantPropC := "public var nodeA: GoogleWKT.WKTRecursive<NodeA>? = nil"
-	if !strings.Contains(contentStrC, wantPropC) {
-		t.Errorf("nodeA property definition mismatch: want %q; got:\n%s", wantPropC, contentStrC)
-	}
-	wantInitC := "public init() {}"
-	if !strings.Contains(contentStrC, wantInitC) {
-		t.Errorf("nodeA initializer mismatch: want %q; got:\n%s", wantInitC, contentStrC)
-	}
+	contentStrC := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "NodeC.swift")
+	testhelper.CheckContains(t, "NodeC.swift", contentStrC,
+		"public var nodeA: GoogleWKT.WKTRecursive<NodeA>? = nil",
+		"public init() {}",
+	)
 }
 
 func TestGenerateMessage_DocComments(t *testing.T) {
@@ -420,23 +316,18 @@ func TestGenerateMessage_DocComments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
 
 	// Verify top-level message documentation
 	want := "/// Documentation for TestMessage.\npublic struct TestMessage"
-	got := extractBlock(t, contentStr, "/// Documentation for TestMessage.", "public struct TestMessage")
+	got := testhelper.ExtractBlock(t, contentStr, "/// Documentation for TestMessage.", "public struct TestMessage")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
 	// Verify nested message documentation
 	want = "  /// Documentation for NestedMessage.\n  public struct NestedMessage"
-	got = extractBlock(t, contentStr, "  /// Documentation for NestedMessage.", "public struct NestedMessage")
+	got = testhelper.ExtractBlock(t, contentStr, "  /// Documentation for NestedMessage.", "public struct NestedMessage")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -528,18 +419,13 @@ func TestGenerateMessage_FoundationImport(t *testing.T) {
 			if message.ServicePlaceholder() {
 				basename = message.Name() + "+Requests.swift"
 			}
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", basename)
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", basename)
 
-			if test.wantImport != "" && !strings.Contains(contentStr, test.wantImport) {
-				t.Errorf("expected %q in %s, got:\n%s", test.wantImport, filename, contentStr)
+			if test.wantImport != "" {
+				testhelper.CheckContains(t, basename, contentStr, test.wantImport)
 			}
-			if test.unwantImport != "" && strings.Contains(contentStr, test.unwantImport) {
-				t.Errorf("did not expect %q in %s, got:\n%s", test.unwantImport, filename, contentStr)
+			if test.unwantImport != "" {
+				testhelper.CheckNotContains(t, basename, contentStr, test.unwantImport)
 			}
 		})
 	}
@@ -585,19 +471,12 @@ func TestGenerateMessage_WKT(t *testing.T) {
 		{filename: "WKTField.swift", wantDecl: "public enum Kind:"},
 		{filename: "WKTSyntax.swift", wantDecl: "public enum WKTSyntax:"},
 	} {
-		content, err := os.ReadFile(filepath.Join(outDir, test.filename))
-		if err != nil {
-			t.Fatalf("expected generated file %s: %v", test.filename, err)
-		}
-		if !strings.Contains(string(content), test.wantDecl) {
-			t.Errorf("expected %s to contain %q, got:\n%s", test.filename, test.wantDecl, string(content))
-		}
-		if strings.Contains(string(content), "Foundation") {
-			t.Errorf("expected %s to omit Foundation, got:\n%s", test.filename, string(content))
-		}
-		if strings.Contains(string(content), "// limitations under the License.\n\n\n") {
-			t.Errorf("unexpected consecutive blank lines after license header in %s:\n%s", test.filename, string(content))
-		}
+		content := testhelper.ReadFile(t, outDir, test.filename)
+		testhelper.CheckContains(t, test.filename, content, test.wantDecl)
+		testhelper.CheckNotContains(t, test.filename, content,
+			"Foundation",
+			"// limitations under the License.\n\n\n",
+		)
 	}
 }
 
@@ -613,12 +492,7 @@ func TestGenerateMessage_AnyPackableDocComments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "FooMessage.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "FooMessage.swift")
 
 	wantAnyBlock := `  /// The type URL for ` + "`FooMessage`: `\"type.googleapis.com/google.cloud.test.v1.FooMessage\"`." + `
   public static var _anyTypeUrl: Swift.String {
@@ -641,7 +515,7 @@ func TestGenerateMessage_AnyPackableDocComments(t *testing.T) {
     return try GoogleWKT._anySerialize(message: self)
   }`
 
-	got := extractBlock(t, contentStr, "  /// The type URL for `FooMessage`", "GoogleWKT._anySerialize(message: self)\n  }")
+	got := testhelper.ExtractBlock(t, contentStr, "  /// The type URL for `FooMessage`", "GoogleWKT._anySerialize(message: self)\n  }")
 	if diff := cmp.Diff(wantAnyBlock, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}

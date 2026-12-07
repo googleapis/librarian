@@ -17,12 +17,12 @@ package swift
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGeneratePackageSwift_WithDependencies(t *testing.T) {
@@ -54,21 +54,16 @@ func TestGeneratePackageSwift_WithDependencies(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	packageSwiftPath := filepath.Join(outDir, "Package.swift")
-	content, err := os.ReadFile(packageSwiftPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Package.swift")
 
-	gotPackage := extractBlock(t, contentStr, "let package = Package(", "\n  platforms:")
+	gotPackage := testhelper.ExtractBlock(t, contentStr, "let package = Package(", "\n  platforms:")
 	wantPackage := `let package = Package(
   name: "GoogleCloudWorkflowsV1",
   platforms:`
 	if diff := cmp.Diff(wantPackage, gotPackage); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
-	gotPackageDeps := extractBlock(t, contentStr, "  dependencies: [", "\n  ],")
+	gotPackageDeps := testhelper.ExtractBlock(t, contentStr, "  dependencies: [", "\n  ],")
 	wantPackageDeps := `  dependencies: [
     localOrRemotePackage(
       url: "https://github.com/googleapis/swift-google-auth",
@@ -83,7 +78,7 @@ func TestGeneratePackageSwift_WithDependencies(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	gotTargetDeps := extractBlock(t, contentStr, "      dependencies: [", "\n      ]")
+	gotTargetDeps := testhelper.ExtractBlock(t, contentStr, "      dependencies: [", "\n      ]")
 	wantTargetDeps := `      dependencies: [
         .product(name: "auth", package: "swift-google-auth"),
         .product(name: "gax", package: "gax"),
@@ -94,7 +89,7 @@ func TestGeneratePackageSwift_WithDependencies(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	gotSwiftSettings := extractBlock(t, contentStr, "      swiftSettings: [", "\n      ]")
+	gotSwiftSettings := testhelper.ExtractBlock(t, contentStr, "      swiftSettings: [", "\n      ]")
 	wantSwiftSettings := `      swiftSettings: [
         .enableUpcomingFeature("ExistentialAny"),
         .enableUpcomingFeature("InternalImportsByDefault"),
@@ -106,7 +101,7 @@ func TestGeneratePackageSwift_WithDependencies(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	gotHelper := extractBlock(t, contentStr, "func localOrRemotePackage(", "  return .package(url: url, from: version)\n}\n")
+	gotHelper := testhelper.ExtractBlock(t, contentStr, "func localOrRemotePackage(", "  return .package(url: url, from: version)\n}\n")
 	wantHelper := `func localOrRemotePackage(url: String, path: String, from version: Version) -> Package.Dependency {
   if let env = Context.environment["GOOGLE_CLOUD_SWIFT_LOCAL_DEPS"], !env.isEmpty {
     let root = (env == "1" || env == "true") ? "\(Context.packageDirectory)/../.." : env
@@ -118,17 +113,4 @@ func TestGeneratePackageSwift_WithDependencies(t *testing.T) {
 	if diff := cmp.Diff(wantHelper, gotHelper); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
-}
-
-func extractBlock(t *testing.T, content, startStr, endStr string) string {
-	t.Helper()
-	startIdx := strings.Index(content, startStr)
-	if startIdx == -1 {
-		t.Fatalf("missing expected block start %q\n\n%s", startStr, content)
-	}
-	endIdx := strings.Index(content[startIdx:], endStr)
-	if endIdx == -1 {
-		t.Fatalf("missing expected block end %q\n\n%s", endStr, content)
-	}
-	return content[startIdx : startIdx+endIdx+len(endStr)]
 }

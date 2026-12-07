@@ -15,15 +15,14 @@
 package swift
 
 import (
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateStub_Structure(t *testing.T) {
@@ -57,14 +56,9 @@ func TestGenerateStub_Structure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stubFilename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Protocol+Stub.swift")
-	stubContent, err := os.ReadFile(stubFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stubContentStr := string(stubContent)
+	stubContentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Protocol+Stub.swift")
 
-	got := extractBlock(t, stubContentStr, `  protocol ProtocolStub: Sendable {`, "\n"+`  }`)
+	got := testhelper.ExtractBlock(t, stubContentStr, `  protocol ProtocolStub: Sendable {`, "\n"+`  }`)
 	want := `  protocol ProtocolStub: Sendable {
     func getThing(
     request: SomeTestPackage.Request, options: GoogleGax.RequestOptions
@@ -75,21 +69,16 @@ func TestGenerateStub_Structure(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	transportFilename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Protocol+Transport.swift")
-	transportContent, err := os.ReadFile(transportFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	transportContentStr := string(transportContent)
+	transportContentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Protocol+Transport.swift")
 
-	got = extractBlock(t, transportContentStr, `  final class ProtocolTransport: `, `HTTPClient`)
+	got = testhelper.ExtractBlock(t, transportContentStr, `  final class ProtocolTransport: `, `HTTPClient`)
 	want = `  final class ProtocolTransport: ProtocolStub {
     let inner: GoogleGax._HTTPClient`
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, transportContentStr, `return try await req.rpc(`, ".get()\n    }")
+	got = testhelper.ExtractBlock(t, transportContentStr, `return try await req.rpc(`, ".get()\n    }")
 	want = `return try await req.rpc(
         SomeTestPackage.Response.self, timeout: options.attemptTimeout
       ).get()
@@ -98,7 +87,7 @@ func TestGenerateStub_Structure(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, transportContentStr, `URLQueryItem(name: "$alt",`, ")")
+	got = testhelper.ExtractBlock(t, transportContentStr, `URLQueryItem(name: "$alt",`, ")")
 	want = `URLQueryItem(name: "$alt", value: "json;enum-encoding=int")`
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -143,20 +132,15 @@ func TestGenerateStub_QueryParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "Test", "Service+Transport.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "Test", "Service+Transport.swift")
 
-	got := extractBlock(t, contentStr, `contentsOf: try encoder.encode(request.enable`, `)`)
+	got := testhelper.ExtractBlock(t, contentStr, `contentsOf: try encoder.encode(request.enable`, `)`)
 	want := `contentsOf: try encoder.encode(request.enable, prefix: "enable")`
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, contentStr, `request.expiration.flatMap {`, `prefix: "ttlDays")`)
+	got = testhelper.ExtractBlock(t, contentStr, `request.expiration.flatMap {`, `prefix: "ttlDays")`)
 	want = `request.expiration.flatMap { (oneof) -> Swift.String? in
                 if case let .ttlDays(v) = oneof { v } else { nil }
               }, prefix: "ttlDays")`
@@ -164,7 +148,7 @@ func TestGenerateStub_QueryParameters(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, contentStr, `var query = [`, `query.append(`)
+	got = testhelper.ExtractBlock(t, contentStr, `var query = [`, `query.append(`)
 	want = `var query = [
             URLQueryItem(name: "$alt", value: "json;enum-encoding=int"),
           ]
@@ -210,11 +194,8 @@ func TestGenerateStub_Discovery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contentBytes, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleCloudComputeV1", "Addresses+Transport.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := extractBlock(t, string(contentBytes), `URLQueryItem(name: "$alt",`, ")")
+	content := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudComputeV1", "Addresses+Transport.swift")
+	got := testhelper.ExtractBlock(t, content, `URLQueryItem(name: "$alt",`, ")")
 	want := `URLQueryItem(name: "$alt", value: "json")`
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -308,95 +289,43 @@ func TestGenerateStub_Grpc(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stubFilename := filepath.Join(outDir, "StorageControl+Stub.swift")
-	stubContent, err := os.ReadFile(stubFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stubStr := string(stubContent)
-	if !strings.Contains(stubStr, "protocol StorageControlStub: Sendable {") {
-		t.Errorf("stub file missing StorageControlStub protocol:\n%s", stubStr)
-	}
-	if !strings.Contains(stubStr, "func createFolder(") || !strings.Contains(stubStr, "func deleteFolder(") || !strings.Contains(stubStr, "func getOperation(") {
-		t.Errorf("stub file missing methods:\n%s", stubStr)
-	}
-	if !strings.Contains(stubStr, "\nimport GoogleLongRunning\n") {
-		t.Errorf("stub file missing import GoogleLongRunning:\n%s", stubStr)
-	}
-	for _, unwanted := range []string{"GoogleWKT", "GoogleRpc"} {
-		if strings.Contains(stubStr, unwanted) {
-			t.Errorf("stub file unexpectedly imports %s:\n%s", unwanted, stubStr)
-		}
-	}
+	stubStr := testhelper.ReadFile(t, outDir, "StorageControl+Stub.swift")
+	testhelper.CheckContains(t, "StorageControl+Stub.swift", stubStr,
+		"protocol StorageControlStub: Sendable {",
+		"func createFolder(",
+		"func deleteFolder(",
+		"func getOperation(",
+		"\nimport GoogleLongRunning\n",
+	)
+	testhelper.CheckNotContains(t, "StorageControl+Stub.swift", stubStr, "GoogleWKT", "GoogleRpc")
 
-	transportFilename := filepath.Join(outDir, "StorageControl+Transport.swift")
-	transportContent, err := os.ReadFile(transportFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	transportStr := string(transportContent)
+	transportStr := testhelper.ReadFile(t, outDir, "StorageControl+Transport.swift")
 
-	// Check imports
-	if !strings.Contains(transportStr, "@_spi(GoogleCloudInternal) import GoogleGax") {
-		t.Errorf("transport missing @_spi(GoogleCloudInternal) import GoogleGax:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "\nimport GoogleLongRunning\n") {
-		t.Errorf("transport missing import GoogleLongRunning:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "internal import StorageControlProtos") {
-		t.Errorf("transport missing internal import StorageControlProtos:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "internal import SwiftProtobuf") {
-		t.Errorf("transport missing internal import SwiftProtobuf:\n%s", transportStr)
-	}
-	if strings.Contains(transportStr, "import GoogleAuth") {
-		t.Errorf("transport unexpectedly contains import GoogleAuth:\n%s", transportStr)
-	}
-	for _, unwanted := range []string{"GoogleWKTConvert", "GoogleWKT"} {
-		if strings.Contains(transportStr, unwanted) {
-			t.Errorf("transport unexpectedly imports %s:\n%s", unwanted, transportStr)
-		}
-	}
-
-	// Check gRPC Transport class definition and inner client
-	if !strings.Contains(transportStr, "final class StorageControlTransport: StorageControlStub {") {
-		t.Errorf("transport missing StorageControlTransport class declaration:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "let inner: GoogleGaxGRPC._GRPCClient") {
-		t.Errorf("transport missing inner: GoogleGaxGRPC._GRPCClient field:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, `self.inner = try GoogleGaxGRPC._GRPCClient(`) ||
-		!strings.Contains(transportStr, `withDefaultEndpoint: "https://storage.googleapis.com"`) ||
-		!strings.Contains(transportStr, `clientHeader: Clients.clientHeader`) {
-		t.Errorf("transport missing _GRPCClient initialization with default endpoint:\n%s", transportStr)
-	}
-
-	// Check method body conversions and generic inner.execute dispatch
-	if !strings.Contains(transportStr, "let protoRequest = try request.toProto()") {
-		t.Errorf("transport missing request.toProto() call:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "GoogleGaxGRPC._RoutingMatcher.value(") {
-		t.Errorf("transport missing GoogleGaxGRPC._RoutingMatcher.value for routing params:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, `path: "/google.storage.control.v2.StorageControl/CreateFolder"`) {
-		t.Errorf("transport missing CreateFolder gRPC path in execute:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "return try Folder(proto: protoResponse)") {
-		t.Errorf("transport missing Folder(proto: protoResponse) return:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "let _: SwiftProtobuf.Google_Protobuf_Empty = try await self.inner.execute(") ||
-		!strings.Contains(transportStr, `path: "/google.storage.control.v2.StorageControl/DeleteFolder"`) {
-		t.Errorf("transport missing empty response deleteFolder call:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, `path: "/google.longrunning.Operations/GetOperation"`) {
-		t.Errorf("transport missing operations GetOperation gRPC path in execute:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, `("parent",`) {
-		t.Errorf("transport missing parent routing parameter extraction in method body:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, `("bucket",`) {
-		t.Errorf("transport missing bucket routing parameter extraction in method body:\n%s", transportStr)
-	}
+	testhelper.CheckContains(t, "StorageControl+Transport.swift", transportStr,
+		"@_spi(GoogleCloudInternal) import GoogleGax",
+		"\nimport GoogleLongRunning\n",
+		"internal import StorageControlProtos",
+		"internal import SwiftProtobuf",
+		"final class StorageControlTransport: StorageControlStub {",
+		"let inner: GoogleGaxGRPC._GRPCClient",
+		`self.inner = try GoogleGaxGRPC._GRPCClient(`,
+		`withDefaultEndpoint: "https://storage.googleapis.com"`,
+		`clientHeader: Clients.clientHeader`,
+		"let protoRequest = try request.toProto()",
+		"GoogleGaxGRPC._RoutingMatcher.value(",
+		`path: "/google.storage.control.v2.StorageControl/CreateFolder"`,
+		"return try Folder(proto: protoResponse)",
+		"let _: SwiftProtobuf.Google_Protobuf_Empty = try await self.inner.execute(",
+		`path: "/google.storage.control.v2.StorageControl/DeleteFolder"`,
+		`path: "/google.longrunning.Operations/GetOperation"`,
+		`("parent",`,
+		`("bucket",`,
+	)
+	testhelper.CheckNotContains(t, "StorageControl+Transport.swift", transportStr,
+		"import GoogleAuth",
+		"GoogleWKTConvert",
+		"GoogleWKT",
+	)
 }
 
 func TestGenerateStub_MultipleBindings(t *testing.T) {
@@ -452,34 +381,17 @@ func TestGenerateStub_MultipleBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	transportFilename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Service+Transport.swift")
-	transportContent, err := os.ReadFile(transportFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	transportStr := string(transportContent)
+	transportStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Service+Transport.swift")
 
-	if !strings.Contains(transportStr, "GoogleGax._RoutingMatcher.pathValue(") {
-		t.Errorf("transport missing _RoutingMatcher.pathValue:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "GoogleGax._PathMismatchBuilder()") {
-		t.Errorf("transport missing _PathMismatchBuilder:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "builder.maybeAdd(") {
-		t.Errorf("transport missing builder.maybeAdd:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "throw GoogleGax.RequestError.binding(GoogleGax.BindingError(paths: paths))") {
-		t.Errorf("transport missing throw RequestError.binding:\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "$0.setMethod(.GET)") {
-		t.Errorf("transport missing $0.setMethod(.GET):\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "$0.setMethod(.POST)") {
-		t.Errorf("transport missing $0.setMethod(.POST):\n%s", transportStr)
-	}
-	if !strings.Contains(transportStr, "configure(&req)") {
-		t.Errorf("transport missing configure(&req):\n%s", transportStr)
-	}
+	testhelper.CheckContains(t, "Service+Transport.swift", transportStr,
+		"GoogleGax._RoutingMatcher.pathValue(",
+		"GoogleGax._PathMismatchBuilder()",
+		"builder.maybeAdd(",
+		"throw GoogleGax.RequestError.binding(GoogleGax.BindingError(paths: paths))",
+		"$0.setMethod(.GET)",
+		"$0.setMethod(.POST)",
+		"configure(&req)",
+	)
 }
 
 func TestGenerateStub_GRPCClient_AdditionalBindingsRouting(t *testing.T) {
@@ -548,12 +460,7 @@ func TestGenerateStub_GRPCClient_AdditionalBindingsRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	transportFilename := filepath.Join(outDir, "CloudBilling+Transport.swift")
-	transportContent, err := os.ReadFile(transportFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	transportStr := string(transportContent)
+	transportStr := testhelper.ReadFile(t, outDir, "CloudBilling+Transport.swift")
 
 	for _, test := range []struct {
 		method string
@@ -639,23 +546,16 @@ func TestGenerateStub_GRPCClient_AdditionalBindingsRouting(t *testing.T) {
 		},
 	} {
 		t.Run(test.method, func(t *testing.T) {
-			got := extractBlock(t, transportStr, "    public func "+test.method+"(", "\n    }")
+			got := testhelper.ExtractBlock(t, transportStr, "    public func "+test.method+"(", "\n    }")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
-	if strings.Contains(transportStr, "Foundation") {
-		t.Errorf("CloudBilling+Transport.swift unexpectedly imports Foundation:\n%s", transportStr)
-	}
-	for _, unwanted := range []string{"GoogleWKTConvert", "SwiftProtobuf", "GoogleWKT"} {
-		if strings.Contains(transportStr, unwanted) {
-			t.Errorf("CloudBilling+Transport.swift unexpectedly imports %s:\n%s", unwanted, transportStr)
-		}
-	}
-	if !strings.Contains(transportStr, "internal import CloudBillingProtos\n\nextension Clients {") {
-		t.Errorf("CloudBilling+Transport.swift missing expected import boundary:\n%s", transportStr)
-	}
+	testhelper.CheckNotContains(t, "CloudBilling+Transport.swift", transportStr,
+		"Foundation", "GoogleWKTConvert", "SwiftProtobuf", "GoogleWKT")
+	testhelper.CheckContains(t, "CloudBilling+Transport.swift", transportStr,
+		"internal import CloudBillingProtos\n\nextension Clients {")
 }
 
 func TestGenerateStub_TightenedImports(t *testing.T) {
@@ -707,21 +607,9 @@ func TestGenerateStub_TightenedImports(t *testing.T) {
 		}
 
 		for _, file := range []string{"TestService+Stub.swift", "TestService+Retry.swift", "TestService+Logging.swift"} {
-			b, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleCloudTestV1", file))
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := string(b)
-			for _, want := range []string{"\nimport GoogleExtIn\n", "\nimport GoogleLongRunning\n"} {
-				if !strings.Contains(got, want) {
-					t.Errorf("%s missing %q:\n%s", file, want, got)
-				}
-			}
-			for _, unwanted := range []string{"GoogleRpc", "GoogleWKT", "GoogleSig"} {
-				if strings.Contains(got, unwanted) {
-					t.Errorf("%s unexpectedly contains %s:\n%s", file, unwanted, got)
-				}
-			}
+			got := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", file)
+			testhelper.CheckContains(t, file, got, "\nimport GoogleExtIn\n", "\nimport GoogleLongRunning\n")
+			testhelper.CheckNotContains(t, file, got, "GoogleRpc", "GoogleWKT", "GoogleSig")
 		}
 	})
 
@@ -845,21 +733,9 @@ func TestGenerateStub_TightenedImports(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			b, err := os.ReadFile(filepath.Join(outDir, "Svc+Transport.swift"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := string(b)
-			for _, want := range test.wantLines {
-				if !strings.Contains(got, want) {
-					t.Errorf("Svc+Transport.swift missing %q:\n%s", want, got)
-				}
-			}
-			for _, unwanted := range test.unwant {
-				if strings.Contains(got, unwanted) {
-					t.Errorf("Svc+Transport.swift unexpectedly contains %s:\n%s", unwanted, got)
-				}
-			}
+			got := testhelper.ReadFile(t, outDir, "Svc+Transport.swift")
+			testhelper.CheckContains(t, "Svc+Transport.swift", got, test.wantLines...)
+			testhelper.CheckNotContains(t, "Svc+Transport.swift", got, test.unwant...)
 		})
 	}
 }

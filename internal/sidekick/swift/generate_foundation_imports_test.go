@@ -15,13 +15,11 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateService_FoundationImport(t *testing.T) {
@@ -260,17 +258,12 @@ func TestGenerateService_FoundationImport(t *testing.T) {
 			if err := Generate(t.Context(), model, outDir, library, nil); err != nil {
 				t.Fatal(err)
 			}
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", svcName+".swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", svcName+".swift")
+			if test.wantImport != "" {
+				testhelper.CheckContains(t, svcName+".swift", contentStr, test.wantImport)
 			}
-			contentStr := string(content)
-			if test.wantImport != "" && !strings.Contains(contentStr, test.wantImport) {
-				t.Errorf("expected %q in %s, got:\n%s", test.wantImport, filename, contentStr)
-			}
-			if test.unwantImport != "" && strings.Contains(contentStr, test.unwantImport) {
-				t.Errorf("unexpected %q in %s, got:\n%s", test.unwantImport, filename, contentStr)
+			if test.unwantImport != "" {
+				testhelper.CheckNotContains(t, svcName+".swift", contentStr, test.unwantImport)
 			}
 		})
 	}
@@ -396,17 +389,12 @@ func TestGenerate_FoundationImports_PerServiceTraits(t *testing.T) {
 				wantFoundation: false,
 			},
 		} {
-			path := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", check.file)
-			content, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
-			if !strings.Contains(contentStr, check.wantPrefix) {
-				t.Errorf("%s missing expected header block %q:\n%s", check.file, check.wantPrefix, contentStr)
-			}
-			if gotFoundation := strings.Contains(contentStr, "Foundation"); gotFoundation != check.wantFoundation {
-				t.Errorf("%s contains Foundation = %v, want %v:\n%s", check.file, gotFoundation, check.wantFoundation, contentStr)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", check.file)
+			testhelper.CheckContains(t, check.file, contentStr, check.wantPrefix)
+			if check.wantFoundation {
+				testhelper.CheckContains(t, check.file, contentStr, "Foundation")
+			} else {
+				testhelper.CheckNotContains(t, check.file, contentStr, "Foundation")
 			}
 		}
 	})
@@ -440,17 +428,8 @@ func TestGenerate_FoundationImports_PerServiceTraits(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		content, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleWKT", "WKTEmptyWKT.swift"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		contentStr := string(content)
-		want := "// limitations under the License.\n\n#if WKTService\npublic struct WKTEmptyWKT:"
-		if !strings.Contains(contentStr, want) {
-			t.Errorf("WKTEmptyWKT.swift missing expected header %q:\n%s", want, contentStr)
-		}
-		if strings.Contains(contentStr, "Foundation") {
-			t.Errorf("WKTEmptyWKT.swift unexpectedly contains Foundation:\n%s", contentStr)
-		}
+		contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleWKT", "WKTEmptyWKT.swift")
+		testhelper.CheckContains(t, "WKTEmptyWKT.swift", contentStr, "// limitations under the License.\n\n#if WKTService\npublic struct WKTEmptyWKT:")
+		testhelper.CheckNotContains(t, "WKTEmptyWKT.swift", contentStr, "Foundation")
 	})
 }
