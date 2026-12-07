@@ -80,9 +80,11 @@ func lroAnyTestLibrary(t *testing.T, lroAnyConverter string) *config.Library {
 	swiftPkg := swiftConfig(t, []config.SwiftDependency{
 		{Name: "GoogleGax", RequiredByServices: true},
 		{Name: "GoogleAuth", RequiredByServices: true},
+		{Name: "GoogleIAMV1", ApiPackage: "google.iam.v1"},
 		{Name: "GoogleLongRunning", ApiPackage: "google.longrunning"},
 		{Name: "GoogleWKT", ApiPackage: "google.protobuf"},
 		{Name: "GoogleRpc", ApiPackage: "google.rpc"},
+		{Name: "GoogleType", ApiPackage: "google.type"},
 	})
 	swiftPkg.PackageNameOverride = "GoogleCloudStorage"
 	swiftPkg.LibraryNameOverride = "GoogleCloudStorage"
@@ -229,9 +231,19 @@ func TestGenerateLROAnyConverter(t *testing.T) {
 	gotContent := testhelper.ReadFile(t, outDir, "StorageControlLROAnyConverter.swift")
 	testhelper.CheckContains(t, "StorageControlLROAnyConverter.swift", gotContent,
 		"@_spi(GoogleCloudInternal) import GoogleGax",
+		"\nimport GoogleWKT\n",
+		"internal import StorageControlProtos",
 		"@_spi(GoogleCloudInternal) import GoogleWKTConvert",
+		"internal import SwiftProtobuf",
 	)
-	testhelper.CheckNotContains(t, "StorageControlLROAnyConverter.swift", gotContent, "Foundation")
+	testhelper.CheckNotContains(t, "StorageControlLROAnyConverter.swift", gotContent,
+		"Foundation",
+		"GoogleAuth",
+		"GoogleIAMV1",
+		"GoogleLongRunning",
+		"GoogleRpc",
+		"GoogleType",
+	)
 
 	got := testhelper.ExtractBlock(t, gotContent, "  internal static func fromProto(", "\n  }")
 	wantFromProto := `  internal static func fromProto(
@@ -420,4 +432,51 @@ func TestGenerateLROAnyConverter_PerServiceTraits(t *testing.T) {
 	if !strings.Contains(err.Error(), "per_service_traits") {
 		t.Errorf("expected the error to name the conflicting setting, got: %v", err)
 	}
+}
+
+func TestGenerateLROAnyConverter_ExternalPayloadImports(t *testing.T) {
+	outDir := t.TempDir()
+	extPayload := api.NewTestMessage("ExternalPayload").WithPackage("example.ext")
+	folder := api.NewTestMessage("Folder").WithPackage("google.storage.control.v2")
+	metadata := api.NewTestMessage("RenameFolderMetadata").WithPackage("google.storage.control.v2")
+	op := api.NewTestMessage("Operation").WithPackage("google.longrunning")
+	method := api.NewTestMethod("ImportFolder").
+		WithInput(folder).
+		WithOutput(op).
+		WithPathInfo(nil).
+		WithOperationInfo(api.NewTestOperationInfo(extPayload.ID(), metadata.ID()))
+	service := api.NewTestService("StorageControl").
+		WithPackage("google.storage.control.v2").
+		WithMethods(method)
+	model := api.NewTestAPI([]*api.Message{folder, metadata, op}, nil, []*api.Service{service}).
+		WithPackageName("google.storage.control.v2").
+		WithRegisteredMessages(extPayload)
+	if err := api.CrossReference(model); err != nil {
+		t.Fatal(err)
+	}
+
+	library := lroAnyTestLibrary(t, "StorageControlLROAnyConverter")
+	library.Swift.Dependencies = append(library.Swift.Dependencies, config.SwiftDependency{
+		Name:       "GoogleExt",
+		ApiPackage: "example.ext",
+	})
+	module := &config.SwiftModule{
+		ModuleType: "grpc-client",
+		ModulePath: "StorageControlProtos",
+	}
+	if err := Generate(t.Context(), model, outDir, library, module); err != nil {
+		t.Fatal(err)
+	}
+
+	gotContent := testhelper.ReadFile(t, outDir, "StorageControlLROAnyConverter.swift")
+	testhelper.CheckContains(t, "StorageControlLROAnyConverter.swift", gotContent,
+		"\nimport GoogleExt\nimport GoogleWKT\n",
+	)
+	testhelper.CheckNotContains(t, "StorageControlLROAnyConverter.swift", gotContent,
+		"GoogleAuth",
+		"GoogleIAMV1",
+		"GoogleLongRunning",
+		"GoogleRpc",
+		"GoogleType",
+	)
 }
