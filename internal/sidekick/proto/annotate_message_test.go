@@ -236,3 +236,53 @@ func TestAnnotateMessage_Error(t *testing.T) {
 		t.Error("expected maximum nesting depth error, got nil")
 	}
 }
+
+func TestAnnotateRequestMessage_SortingAndResourceSuffix(t *testing.T) {
+	// Ref name already ending in Resource must not duplicate "_resource".
+	bodyType := api.NewTestMessage("CustomResource")
+	reqMsg := api.NewTestMessage("insertRequest").WithSyntheticRequest().WithFields(
+		api.NewTestField("zone").WithType(api.TypezString).WithDocumentation("Zone name."),
+		api.NewTestField("body").WithMessageType(bodyType).WithOptional(),
+		api.NewTestField("project").WithType(api.TypezString).WithDocumentation("Project ID."),
+		api.NewTestField("requestId").WithType(api.TypezString).WithOptional().WithDocumentation("Request ID."),
+	)
+	method := api.NewTestMethod("insert").
+		WithInput(reqMsg).
+		WithBodyFieldPath("body")
+	model := api.NewTestAPI([]*api.Message{bodyType, reqMsg}, nil, nil)
+
+	c := newCodec(&Config{})
+	ann, err := c.annotateRequestMessage(
+		model,
+		method,
+		"InsertCustom",
+		"google.cloud.cpp.compute.customs.v1",
+		"google.cloud.cpp.compute.v1",
+		true,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("annotateRequestMessage() error: %v", err)
+	}
+
+	// Sorted ASCII keys: "custom_resource" < "project" < "requestId" < "zone".
+	var gotNames []string
+	var gotJSONNames []string
+	var gotOpFields []string
+	for _, f := range ann.Fields {
+		gotNames = append(gotNames, f.Name)
+		gotJSONNames = append(gotJSONNames, f.JSONName)
+		if f.OperationRequestField != "" {
+			gotOpFields = append(gotOpFields, f.OperationRequestField)
+		}
+	}
+	if diff := cmp.Diff([]string{"custom_resource", "project", "request_id", "zone"}, gotNames); diff != "" {
+		t.Errorf("request field order mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]string{"__json_request_body", "project", "requestId", "zone"}, gotJSONNames); diff != "" {
+		t.Errorf("request json_names mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]string{"project", "zone"}, gotOpFields); diff != "" {
+		t.Errorf("operation_request_field mismatch (-want +got):\n%s", diff)
+	}
+}

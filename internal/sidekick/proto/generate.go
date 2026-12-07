@@ -45,13 +45,13 @@ type Config struct {
 }
 
 // Generate renders service and common .proto files for model into outdir and
-// returns their clean relative paths.
+// returns their sorted clean relative paths.
 func Generate(
 	ctx context.Context,
 	model *api.API,
 	outdir string,
 	cfg *Config,
-	_ *descriptorpb.FileDescriptorSet,
+	existingDescriptors *descriptorpb.FileDescriptorSet,
 ) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -60,33 +60,62 @@ func Generate(
 		return nil, err
 	}
 	c := newCodec(cfg)
-	var relPaths []string
-	for _, svc := range model.Services() {
+	modelAnn, err := c.annotateModel(model, existingDescriptors)
+	if err != nil {
+		return nil, err
+	}
+
+	allFiles := make([]*ProtoFileAnnotation, 0, len(modelAnn.CommonFiles)+len(modelAnn.ServiceFiles))
+	allFiles = append(allFiles, modelAnn.CommonFiles...)
+	allFiles = append(allFiles, modelAnn.ServiceFiles...)
+
+	relPaths := make([]string, 0, len(allFiles))
+	for _, fileAnn := range allFiles {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		relPath := serviceProtoRelPath(model.Name(), svc.Name(), model.Version())
-		fileAnn := &ProtoFileAnnotation{
-			RelPath:              relPath,
-			CopyrightYear:        c.copyrightYear,
-			BoilerPlate:          c.boilerPlate,
-			DiscoveryDocumentURL: c.discoveryDocumentURL,
-			Revision:             model.Revision(),
-			Package:              resourcePackageName(model.Name(), svc.Name(), model.Version()),
-			Imports: []string{
-				"google/api/annotations.proto",
-				"google/api/client.proto",
-				"google/api/field_behavior.proto",
-			},
-		}
 		err := parsedTemplates.GenerateElement(outdir, fileAnn, language.GeneratedFile{
 			TemplatePath: "templates/proto.proto.gotmpl",
-			OutputPath:   relPath,
+			OutputPath:   fileAnn.RelPath,
 		})
 		if err != nil {
 			return nil, err
 		}
-		relPaths = append(relPaths, relPath)
+		relPaths = append(relPaths, fileAnn.RelPath)
+	}
+	slices.Sort(relPaths)
+	return relPaths, nil
+}
+
+// GenerateExports renders C++ IWYU proto export headers (*_proto_export.h) for
+// model into outdir and returns their sorted clean relative paths.
+//
+// GenerateExports is strictly read-only with respect to model and never calls
+// SetAnnotations on model or any AST node, so it is safe to call both
+// standalone and immediately after Generate on the same *api.API instance.
+func GenerateExports(ctx context.Context, model *api.API, outdir string, cfg *Config) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := validateModelMetadata(model); err != nil {
+		return nil, err
+	}
+	c := newCodec(cfg)
+	exports := c.buildExportFiles(model)
+
+	relPaths := make([]string, 0, len(exports))
+	for _, exportAnn := range exports {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		err := parsedTemplates.GenerateElement(outdir, exportAnn, language.GeneratedFile{
+			TemplatePath: "templates/export.h.gotmpl",
+			OutputPath:   exportAnn.RelPath,
+		})
+		if err != nil {
+			return nil, err
+		}
+		relPaths = append(relPaths, exportAnn.RelPath)
 	}
 	slices.Sort(relPaths)
 	return relPaths, nil

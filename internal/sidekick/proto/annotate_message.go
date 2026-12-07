@@ -99,3 +99,118 @@ func (c *codec) annotateMessage(model *api.API, msg *api.Message, mctx messageCo
 	msg.SetAnnotations(ann)
 	return ann, nil
 }
+
+type requestMessageFieldEntry struct {
+	sortKey     string
+	isBody      bool
+	field       *api.Field
+	bodyRefName string
+}
+
+func (c *codec) annotateRequestMessage(
+	model *api.API,
+	m *api.Method,
+	formattedMethodName string,
+	resourcePkg string,
+	commonPkg string,
+	returnsOperation bool,
+	descriptors *descriptorIndex,
+) (*MessageAnnotation, error) {
+	input := resolveMethodInput(model, m)
+	if input == nil {
+		return nil, fmt.Errorf("method %s: missing input message", m.Name())
+	}
+	reqName := formattedMethodName + "Request"
+	qualifiedName := resourcePkg + "." + reqName
+	numbering, err := newMessageNumbering(qualifiedName, descriptors)
+	if err != nil {
+		return nil, err
+	}
+
+	bodyFieldPath := ""
+	if m.PathInfo() != nil {
+		bodyFieldPath = m.PathInfo().BodyFieldPath()
+	}
+
+	rawFields := input.Fields()
+	entries := make([]requestMessageFieldEntry, 0, len(rawFields))
+	hasValueSibling := false
+	for _, f := range rawFields {
+		if bodyFieldPath != "" && f.Name() == bodyFieldPath {
+			refMsg := resolveFieldMessageType(model, f)
+			if refMsg == nil {
+				return nil, fmt.Errorf("method %s: unresolved request body type %q", m.Name(), f.TypezID())
+			}
+			entries = append(entries, requestMessageFieldEntry{
+				sortKey:     formatRequestResourceFieldName(refMsg.Name()),
+				isBody:      true,
+				field:       f,
+				bodyRefName: refMsg.Name(),
+			})
+			continue
+		}
+		if f.Name() == "value" {
+			hasValueSibling = true
+		}
+		entries = append(entries, requestMessageFieldEntry{
+			sortKey: f.Name(),
+			field:   f,
+		})
+	}
+	slices.SortFunc(entries, func(a, b requestMessageFieldEntry) int {
+		return strings.Compare(a.sortKey, b.sortKey)
+	})
+
+	annFields := make([]*FieldAnnotation, 0, len(entries))
+	for _, entry := range entries {
+		if entry.isBody {
+			fa, err := c.annotateRequestBodyField(entry.field, entry.bodyRefName, entry.sortKey, commonPkg, numbering)
+			if err != nil {
+				return nil, err
+			}
+			annFields = append(annFields, fa)
+			continue
+		}
+		opReqField := ""
+		if returnsOperation && isOperationRequestFieldName(entry.field.Name()) {
+			opReqField = camelCaseToSnakeCase(entry.field.Name())
+		}
+		fa, err := c.annotateField(model, entry.field, fieldContext{
+			enclosingPkg:          resourcePkg,
+			commonPkg:             commonPkg,
+			qualifiedEnclosing:    qualifiedName,
+			nestingDepth:          0,
+			hasValueSibling:       hasValueSibling,
+			operationRequestField: opReqField,
+			descriptors:           descriptors,
+			numbering:             numbering,
+		})
+		if err != nil {
+			return nil, err
+		}
+		annFields = append(annFields, fa)
+	}
+
+	reserved := numbering.reservedNumbers()
+	ann := &MessageAnnotation{
+		Name:            reqName,
+		DocLines:        formatCommentBlock(fmt.Sprintf("Request message for %s.", formattedMethodName), 0),
+		ReservedNumbers: reserved,
+		Fields:          annFields,
+		IsEmpty:         len(annFields) == 0 && len(reserved) == 0,
+	}
+	input.SetAnnotations(ann)
+	return ann, nil
+}
+
+func formatRequestResourceFieldName(refName string) string {
+	name := camelCaseToSnakeCase(refName)
+	if !strings.HasSuffix(name, "_resource") {
+		name += "_resource"
+	}
+	return name
+}
+
+func isOperationRequestFieldName(rawName string) bool {
+	return rawName == "project" || rawName == "zone" || rawName == "region"
+}

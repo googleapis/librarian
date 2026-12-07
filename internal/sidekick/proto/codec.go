@@ -42,18 +42,6 @@ type keyValue struct {
 	Value string
 }
 
-// ProtoFileAnnotation holds the template view model for a single generated .proto file.
-type ProtoFileAnnotation struct {
-	RelPath              string
-	CopyrightYear        string
-	BoilerPlate          []string
-	DiscoveryDocumentURL string
-	Revision             string
-	Package              string
-	Imports              []string
-	Messages             []*MessageAnnotation
-}
-
 type codec struct {
 	copyrightYear        string
 	boilerPlate          []string
