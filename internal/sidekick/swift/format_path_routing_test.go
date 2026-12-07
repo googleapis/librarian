@@ -50,6 +50,11 @@ func TestResolveRoutingFieldPath(t *testing.T) {
 				api.NewTestField("unconfigured_sibling").WithEnumType(unconfiguredEnum),
 			)
 
+		innerTargetOneOf := api.NewTestOneOf("target").
+			WithFields(
+				api.NewTestField("resource").WithType(api.TypezString),
+				api.NewTestField("target_id").WithType(api.TypezInt64),
+			)
 		innerMsg := api.NewTestMessage("Inner").
 			WithPackage("google.cloud.test.v1").
 			WithFields(
@@ -57,7 +62,37 @@ func TestResolveRoutingFieldPath(t *testing.T) {
 				api.NewTestField("opt_count").WithType(api.TypezInt32).WithOptional(),
 				api.NewTestField("status").WithEnumType(statusEnum),
 				api.NewTestField("opt_status").WithEnumType(statusEnum).WithOptional(),
+			).
+			WithOneOfs(innerTargetOneOf)
+
+		nodeMsg := api.NewTestMessage("Node").
+			WithPackage("google.cloud.test.v1").
+			WithFields(
+				api.NewTestField("label").WithType(api.TypezString),
+				api.NewTestField("rank").WithType(api.TypezInt32),
+			).
+			WithOneOfs(
+				api.NewTestOneOf("node_target").WithFields(
+					api.NewTestField("node_id").WithType(api.TypezInt64),
+				),
 			)
+		nodeMsg.WithFields(
+			api.NewTestField("child").WithMessageType(nodeMsg).WithOptional(),
+		)
+
+		indirectAMsg := api.NewTestMessage("IndirectA").
+			WithPackage("google.cloud.test.v1").
+			WithFields(
+				api.NewTestField("code").WithType(api.TypezInt32),
+			)
+		indirectBMsg := api.NewTestMessage("IndirectB").
+			WithPackage("google.cloud.test.v1").
+			WithFields(
+				api.NewTestField("to_a").WithMessageType(indirectAMsg).WithOptional(),
+			)
+		indirectAMsg.WithFields(
+			api.NewTestField("to_b").WithMessageType(indirectBMsg).WithOptional(),
+		)
 
 		requestMsg := api.NewTestMessage("Request").
 			WithPackage("google.cloud.test.v1").
@@ -74,10 +109,24 @@ func TestResolveRoutingFieldPath(t *testing.T) {
 				api.NewTestField("ext_container").WithMessageType(extContainerMsg).WithOptional(),
 				api.NewTestField("req_inner").WithMessageType(innerMsg),
 				api.NewTestField("info").WithMessageType(innerMsg).WithOptional(),
+				api.NewTestField("node").WithMessageType(nodeMsg).WithOptional(),
+				api.NewTestField("chain").WithMessageType(indirectAMsg).WithOptional(),
+				api.NewTestField("str_wrapper").WithType(api.TypezMessage).WithTypezID(api.WktStringValueID).WithOptional(),
+				api.NewTestField("int64_wrapper").WithType(api.TypezMessage).WithTypezID(api.WktInt64ValueID).WithOptional(),
+				api.NewTestField("bool_wrapper").WithType(api.TypezMessage).WithTypezID(api.WktBoolValueID).WithOptional(),
+			).
+			WithOneOfs(
+				api.NewTestOneOf("source").WithFields(
+					api.NewTestField("bucket").WithType(api.TypezString),
+					api.NewTestField("project_num").WithType(api.TypezInt64),
+					api.NewTestField("oneof_status").WithEnumType(statusEnum),
+					api.NewTestField("nested_inner").WithMessageType(innerMsg),
+					api.NewTestField("oneof_wrapper").WithType(api.TypezMessage).WithTypezID(api.WktInt64ValueID),
+				),
 			)
 
 		model := api.NewTestAPI(
-			[]*api.Message{innerMsg, requestMsg},
+			[]*api.Message{innerMsg, nodeMsg, indirectAMsg, indirectBMsg, requestMsg},
 			[]*api.Enum{statusEnum, extEnum},
 			nil,
 		).WithPackageName("google.cloud.test.v1").
@@ -86,6 +135,7 @@ func TestResolveRoutingFieldPath(t *testing.T) {
 		if err := api.CrossReference(model); err != nil {
 			t.Fatal(err)
 		}
+		api.LabelRecursiveFields(model)
 		lib := &config.Library{
 			SpecificationFormat: specFormat,
 			Swift: swiftConfig(t, []config.SwiftDependency{
@@ -231,6 +281,103 @@ func TestResolveRoutingFieldPath(t *testing.T) {
 			},
 		},
 		{
+			name:       "oneof string leaf",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"bucket"},
+			want: &routingParamVariant{
+				FieldSteps: []*routingFieldStep{
+					{
+						PropertyName:   "source",
+						IsOneOf:        true,
+						OneOfCaseName:  "bucket",
+						OneOfValueType: "Swift.String",
+					},
+				},
+				IsOptional: true,
+			},
+		},
+		{
+			name:       "oneof int64 leaf",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"project_num"},
+			want: &routingParamVariant{
+				FieldSteps: []*routingFieldStep{
+					{
+						PropertyName:   "source",
+						IsOneOf:        true,
+						OneOfCaseName:  "projectNum",
+						OneOfValueType: "Swift.Int64",
+					},
+				},
+				ConvertToString: true,
+				IsOptional:      true,
+			},
+		},
+		{
+			name:       "oneof enum leaf",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"oneof_status"},
+			want: &routingParamVariant{
+				FieldSteps: []*routingFieldStep{
+					{
+						PropertyName:   "source",
+						IsOneOf:        true,
+						OneOfCaseName:  "oneofStatus",
+						OneOfValueType: "Status",
+					},
+				},
+				IsEnum:     true,
+				IsOptional: true,
+			},
+		},
+		{
+			name:       "oneof message intermediate to nested scalar",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"nested_inner", "count"},
+			want: &routingParamVariant{
+				FieldSteps: []*routingFieldStep{
+					{
+						PropertyName:   "source",
+						IsOneOf:        true,
+						OneOfCaseName:  "nestedInner",
+						OneOfValueType: "Inner",
+					},
+					{
+						PropertyName:  "count",
+						ChainOptional: true,
+					},
+				},
+				ConvertToString: true,
+				IsOptional:      true,
+				NeedsParens:     true,
+			},
+		},
+		{
+			name:       "oneof message intermediate to nested oneof int64",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"nested_inner", "target_id"},
+			want: &routingParamVariant{
+				FieldSteps: []*routingFieldStep{
+					{
+						PropertyName:   "source",
+						IsOneOf:        true,
+						OneOfCaseName:  "nestedInner",
+						OneOfValueType: "Inner",
+					},
+					{
+						PropertyName:   "target",
+						ChainOptional:  true,
+						IsOneOf:        true,
+						OneOfCaseName:  "targetId",
+						OneOfValueType: "Swift.Int64",
+					},
+				},
+				ConvertToString: true,
+				IsOptional:      true,
+				NeedsParens:     true,
+			},
+		},
+		{
 			name:       "non-optional message to optional scalar does not need parens",
 			specFormat: config.SpecProtobuf,
 			fieldPath:  []string{"req_inner", "opt_count"},
@@ -272,6 +419,128 @@ func TestResolveRoutingFieldPath(t *testing.T) {
 				NeedsParens: true,
 			},
 		},
+		{
+			name:       "recursive message chain through WKTRecursive",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"node", "child", "rank"},
+			want: &routingParamVariant{
+				FieldSteps: []*routingFieldStep{
+					{PropertyName: "node"},
+					{PropertyName: "child", ChainOptional: true, UnwrapRecursive: true},
+					{PropertyName: "rank"},
+				},
+				ConvertToString:  true,
+				IsOptional:       true,
+				NeedsParens:      true,
+				RequiredPackages: []string{"google.protobuf"},
+			},
+		},
+		{
+			name:       "recursive WKTRecursive to oneof leaf",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"node", "child", "node_id"},
+			want: &routingParamVariant{
+				FieldSteps: []*routingFieldStep{
+					{PropertyName: "node"},
+					{PropertyName: "child", ChainOptional: true, UnwrapRecursive: true},
+					{
+						PropertyName:   "nodeTarget",
+						IsOneOf:        true,
+						OneOfCaseName:  "nodeId",
+						OneOfValueType: "Swift.Int64",
+					},
+				},
+				ConvertToString:  true,
+				IsOptional:       true,
+				NeedsParens:      true,
+				RequiredPackages: []string{"google.protobuf"},
+			},
+		},
+		{
+			name:       "indirect recursion labeled via api.LabelRecursiveFields",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"chain", "to_b", "to_a", "code"},
+			want: &routingParamVariant{
+				FieldSteps: []*routingFieldStep{
+					{PropertyName: "chain"},
+					{PropertyName: "toB", ChainOptional: true, UnwrapRecursive: true},
+					{PropertyName: "toA", UnwrapRecursive: true},
+					{PropertyName: "code"},
+				},
+				ConvertToString:  true,
+				IsOptional:       true,
+				NeedsParens:      true,
+				RequiredPackages: []string{"google.protobuf"},
+			},
+		},
+		{
+			name:       "WKT StringValue wrapper direct",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"str_wrapper"},
+			want: &routingParamVariant{
+				FieldSteps:       []*routingFieldStep{{PropertyName: "strWrapper"}},
+				IsOptional:       true,
+				RequiredPackages: []string{"google.protobuf"},
+			},
+		},
+		{
+			name:       "WKT Int64Value wrapper direct",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"int64_wrapper"},
+			want: &routingParamVariant{
+				FieldSteps:       []*routingFieldStep{{PropertyName: "int64Wrapper"}},
+				ConvertToString:  true,
+				IsOptional:       true,
+				RequiredPackages: []string{"google.protobuf"},
+			},
+		},
+		{
+			name:       "WKT BoolValue wrapper via .value",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"bool_wrapper", "value"},
+			want: &routingParamVariant{
+				FieldSteps:       []*routingFieldStep{{PropertyName: "boolWrapper"}},
+				ConvertToString:  true,
+				IsOptional:       true,
+				RequiredPackages: []string{"google.protobuf"},
+			},
+		},
+		{
+			name:       "WKT Int64Value inside oneof",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"oneof_wrapper"},
+			want: &routingParamVariant{
+				FieldSteps: []*routingFieldStep{
+					{
+						PropertyName:   "source",
+						IsOneOf:        true,
+						OneOfCaseName:  "oneofWrapper",
+						OneOfValueType: "GoogleWKT.WKTInt64Value",
+					},
+				},
+				ConvertToString:  true,
+				IsOptional:       true,
+				RequiredPackages: []string{"google.protobuf"},
+			},
+		},
+		{
+			name:       "WKT Int64Value inside oneof via .value",
+			specFormat: config.SpecProtobuf,
+			fieldPath:  []string{"oneof_wrapper", "value"},
+			want: &routingParamVariant{
+				FieldSteps: []*routingFieldStep{
+					{
+						PropertyName:   "source",
+						IsOneOf:        true,
+						OneOfCaseName:  "oneofWrapper",
+						OneOfValueType: "GoogleWKT.WKTInt64Value",
+					},
+				},
+				ConvertToString:  true,
+				IsOptional:       true,
+				RequiredPackages: []string{"google.protobuf"},
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c, requestMsg := makeFixture(test.specFormat)
@@ -292,14 +561,6 @@ func TestResolveRoutingFieldPath_Error(t *testing.T) {
 		WithFields(
 			api.NewTestField("name").WithType(api.TypezString),
 		)
-	nodeMsg := api.NewTestMessage("Node").
-		WithPackage("google.cloud.test.v1").
-		WithFields(
-			api.NewTestField("rank").WithType(api.TypezInt32),
-		)
-	nodeMsg.WithFields(
-		api.NewTestField("child").WithMessageType(nodeMsg).WithOptional(),
-	)
 	stringMap := api.NewTestMap("LabelsEntry", api.TypezString, api.TypezString)
 	requestMsg := api.NewTestMessage("Request").
 		WithPackage("google.cloud.test.v1").
@@ -311,15 +572,9 @@ func TestResolveRoutingFieldPath_Error(t *testing.T) {
 			api.NewTestField("bytes_wrapper").WithType(api.TypezMessage).WithTypezID(api.WktBytesValueID).WithOptional(),
 			api.NewTestField("int64_wrapper").WithType(api.TypezMessage).WithTypezID(api.WktInt64ValueID).WithOptional(),
 			api.NewTestField("null_value").WithType(api.TypezEnum).WithTypezID(api.WktNullValueID).WithOptional(),
-			api.NewTestField("node").WithMessageType(nodeMsg).WithOptional().WithRecursive(),
 			api.NewTestField("inner").WithMessageType(innerMsg).WithOptional(),
-		).
-		WithOneOfs(
-			api.NewTestOneOf("source").WithFields(
-				api.NewTestField("bucket").WithType(api.TypezString),
-			),
 		)
-	model := api.NewTestAPI([]*api.Message{innerMsg, nodeMsg, requestMsg}, nil, nil).
+	model := api.NewTestAPI([]*api.Message{innerMsg, requestMsg}, nil, nil).
 		WithPackageName("google.cloud.test.v1").
 		WithMaps(stringMap)
 	if err := api.CrossReference(model); err != nil {
@@ -373,28 +628,16 @@ func TestResolveRoutingFieldPath_Error(t *testing.T) {
 			wantErr:   api.WktBytesValueID,
 		},
 		{
-			name:      "WKT Int64Value wrapper field",
-			message:   requestMsg,
-			fieldPath: []string{"int64_wrapper"},
-			wantErr:   api.WktInt64ValueID,
-		},
-		{
 			name:      "WKT NullValue field",
 			message:   requestMsg,
 			fieldPath: []string{"null_value"},
 			wantErr:   api.WktNullValueID,
 		},
 		{
-			name:      "oneof field",
+			name:      "non-value child after WKT wrapper",
 			message:   requestMsg,
-			fieldPath: []string{"bucket"},
-			wantErr:   "bucket",
-		},
-		{
-			name:      "recursive field",
-			message:   requestMsg,
-			fieldPath: []string{"node", "rank"},
-			wantErr:   "node",
+			fieldPath: []string{"int64_wrapper", "other"},
+			wantErr:   "other",
 		},
 		{
 			name:      "non-message intermediate field",
