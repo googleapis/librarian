@@ -174,15 +174,19 @@ func httpPathFmt(pathInfo *api.PathInfo) string {
 			builder.WriteString("/")
 			builder.WriteString(segment.Literal())
 		case segment.Variable() != nil:
-			// Form '${request.foo!.bar!.baz}'.
-			builder.WriteString("/${request")
+			// Form '${encodePathVariable(request.foo!.bar!.baz, multiSegment: false)}'.
+			//
+			// `Uri.replace(path:)` expects an encoded path, so the value must
+			// be percent-encoded: otherwise `%2F` or `..` in a value would
+			// address another resource.
+			builder.WriteString("/${encodePathVariable(request")
 			deref := "."
 			for _, f := range segment.Variable().FieldPath() {
 				builder.WriteString(deref)
 				builder.WriteString(strcase.ToLowerCamel(f))
 				deref = "!."
 			}
-			builder.WriteString("}")
+			fmt.Fprintf(&builder, ", multiSegment: %t)}", isMultiSegment(segment.Variable()))
 		}
 	}
 	if t.Verb() != "" {
@@ -191,6 +195,16 @@ func httpPathFmt(pathInfo *api.PathInfo) string {
 	}
 
 	return builder.String()
+}
+
+// isMultiSegment returns whether a path variable can span several URL path
+// segments, such as `{name=projects/*/secrets/*}` or `{name=**}`, rather than
+// exactly one, such as `{name}` or `{name=*}`.
+//
+// See the rules for path variables in `google/api/http.proto`.
+func isMultiSegment(v *api.PathVariable) bool {
+	segments := v.Segments()
+	return len(segments) != 1 || segments[0] == api.MultiSegmentWildcard
 }
 
 // commentRefsRegex matches Google API documentation reference links; it supports
