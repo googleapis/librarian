@@ -44,6 +44,7 @@ var (
 	errAbsSymlinks         = errors.New("absolute symlinks are not allowed")
 	errChecksumMismatch    = errors.New("checksum mismatch")
 	errEmptyVersion        = errors.New("must provide version")
+	errInvalidAssetPattern = errors.New("invalid release asset pattern")
 	errInvalidVersion      = errors.New("invalid version")
 	errMissingSHA256       = errors.New("must provide expected SHA256")
 	errPathEscape          = errors.New("archive entry escapes destination directory")
@@ -190,8 +191,10 @@ func ReleaseArchive(ctx context.Context, repo, version, expectedSHA256 string, r
 		return "", errMissingSHA256
 	}
 
-	assetName := fmt.Sprintf(rel.AssetPattern, ver)
-	cacheKey := strings.TrimSuffix(assetName, ".tar.gz")
+	assetName, cacheKey, err := releaseAssetName(rel.AssetPattern, ver)
+	if err != nil {
+		return "", err
+	}
 	cacheDir, err := cache.Directory()
 	if err != nil {
 		return "", err
@@ -240,6 +243,21 @@ func normalizeReleaseVersion(version string) (ver, tag string, err error) {
 		return "", "", fmt.Errorf("%w: %q", errInvalidVersion, version)
 	}
 	return ver, "v" + ver, nil
+}
+
+func releaseAssetName(pattern, version string) (assetName, cacheKey string, err error) {
+	if strings.TrimSpace(pattern) == "" || strings.ContainsAny(pattern, "/\\") || strings.Contains(pattern, "..") {
+		return "", "", fmt.Errorf("%w: %q", errInvalidAssetPattern, pattern)
+	}
+	assetName = fmt.Sprintf(pattern, version)
+	if assetName == "" || assetName == "." || strings.ContainsAny(assetName, "/\\") || strings.Contains(assetName, "..") {
+		return "", "", fmt.Errorf("%w: %q", errInvalidAssetPattern, pattern)
+	}
+	cacheKey = strings.TrimSuffix(assetName, ".tar.gz")
+	if cacheKey == "" || cacheKey == "." {
+		return "", "", fmt.Errorf("%w: %q", errInvalidAssetPattern, pattern)
+	}
+	return assetName, cacheKey, nil
 }
 
 func extractReleaseToCache(tgz, outDir string, rel Release) error {
