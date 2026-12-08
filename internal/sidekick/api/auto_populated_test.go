@@ -50,6 +50,10 @@ func TestResolveAutoPopulatedFields(t *testing.T) {
 	if diff := cmp.Diff(want, method.AutoPopulated(), allowUnexported()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
+	wantNames := []string{"request_id", "other", "missing"}
+	if diff := cmp.Diff(wantNames, method.ConfiguredAutoPopulatedFieldNames()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
 }
 
 func TestAPIBuilder_WithAutoPopulatedFields(t *testing.T) {

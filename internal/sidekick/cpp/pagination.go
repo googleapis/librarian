@@ -1,0 +1,165 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     https://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package cpp
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/sidekick/api"
+)
+
+var errInvalidPaginationOrder = errors.New("repeated field in paginated response must be first appearing and lowest field number")
+
+type paginationInfo struct {
+	FieldName     string
+	ItemMessage   *api.Message
+	IsString      bool
+	ItemCppType   string
+	MapKeyCppType string
+}
+
+func isPaginated(method *api.Method, overrides []*config.CppPaginationOverride) bool {
+	info, err := determinePagination(method, overrides)
+	return err == nil && info != nil
+}
+
+func determinePagination(method *api.Method, overrides []*config.CppPaginationOverride) (*paginationInfo, error) {
+	if method == nil || method.InputType() == nil || method.OutputType() == nil || isStreaming(method) {
+		return nil, nil
+	}
+	info, err := determineAIP4233Pagination(method)
+	if err != nil || info != nil {
+		return info, err
+	}
+	if info := determineAlternatePagination(method); info != nil {
+		return info, nil
+	}
+	return determineConfiguredPagination(method, overrides), nil
+}
+
+func determineAIP4233Pagination(method *api.Method) (*paginationInfo, error) {
+	req := method.InputType()
+	resp := method.OutputType()
+	if !hasFieldOfType(req, "page_size", api.TypezInt32) ||
+		!hasFieldOfType(req, "page_token", api.TypezString) ||
+		!hasFieldOfType(resp, "next_page_token", api.TypezString) {
+		return nil, nil
+	}
+	var repeatedMessages []*api.Field
+	var repeatedStrings []*api.Field
+	for _, f := range resp.Fields() {
+		if f.Repeated() && f.Typez() == api.TypezMessage && f.MessageType() != nil {
+			repeatedMessages = append(repeatedMessages, f)
+		}
+		if f.Repeated() && f.Typez() == api.TypezString {
+			repeatedStrings = append(repeatedStrings, f)
+		}
+	}
+	if len(repeatedMessages) == 0 {
+		if len(repeatedStrings) != 1 {
+			return nil, nil
+		}
+		return &paginationInfo{
+			FieldName:   fieldAccessorName(repeatedStrings[0].Name()),
+			IsString:    true,
+			ItemCppType: "std::string",
+		}, nil
+	}
+	first := repeatedMessages[0]
+	for _, f := range repeatedMessages[1:] {
+		if f.Number() < first.Number() {
+			return nil, fmt.Errorf("%w: %s", errInvalidPaginationOrder, protoFullName(method.ID()))
+		}
+	}
+	return buildMessagePaginationInfo(first.Name(), first.MessageType(), nil), nil
+}
+
+func determineAlternatePagination(method *api.Method) *paginationInfo {
+	req := method.InputType()
+	resp := method.OutputType()
+	if !hasFieldOfType(req, "max_results", api.TypezUint32) ||
+		!hasFieldOfType(req, "page_token", api.TypezString) ||
+		!hasFieldOfType(resp, "next_page_token", api.TypezString) {
+		return nil
+	}
+	items := findFieldByName(resp, "items")
+	if items == nil {
+		return nil
+	}
+	if items.Map() && items.MapType() != nil && items.MapType().Value() != nil && items.MapType().Value().MessageType() != nil {
+		return buildMessagePaginationInfo(
+			items.Name(),
+			items.MapType().Value().MessageType(),
+			items.MapType().Key(),
+		)
+	}
+	if items.Repeated() && items.Typez() == api.TypezMessage && items.MessageType() != nil {
+		return buildMessagePaginationInfo(items.Name(), items.MessageType(), nil)
+	}
+	return nil
+}
+
+func determineConfiguredPagination(method *api.Method, overrides []*config.CppPaginationOverride) *paginationInfo {
+	if len(overrides) == 0 {
+		return nil
+	}
+	req := method.InputType()
+	resp := method.OutputType()
+	hasMaxResults := hasFieldOfType(req, "max_results", api.TypezUint32) ||
+		hasFieldOfMessage(req, "max_results", "google.protobuf.UInt32Value", "google.protobuf.Int32Value")
+	if !hasMaxResults ||
+		!hasFieldOfType(req, "page_token", api.TypezString) ||
+		!hasFieldOfType(resp, "next_page_token", api.TypezString) {
+		return nil
+	}
+	for _, target := range overrides {
+		if target == nil || target.FieldName == "" || target.MessageType == "" {
+			continue
+		}
+		if !hasFieldOfMessage(resp, target.FieldName, protoFullName(target.MessageType)) {
+			continue
+		}
+		items := findFieldByName(resp, target.FieldName)
+		if items == nil || !items.Repeated() {
+			return nil
+		}
+		return buildMessagePaginationInfo(items.Name(), items.MessageType(), nil)
+	}
+	return nil
+}
+
+func hasFieldOfMessage(msg *api.Message, fieldName string, messageNames ...string) bool {
+	f := findFieldByName(msg, fieldName)
+	if f == nil || f.Typez() != api.TypezMessage || f.MessageType() == nil {
+		return false
+	}
+	return slices.Contains(messageNames, protoFullName(f.MessageType().ID()))
+}
+
+func buildMessagePaginationInfo(fieldName string, itemMsg *api.Message, mapKey *api.Field) *paginationInfo {
+	var mapKeyCpp string
+	if mapKey != nil {
+		mapKeyCpp = cppTypeToString(mapKey)
+	}
+	return &paginationInfo{
+		FieldName:     fieldAccessorName(fieldName),
+		ItemMessage:   itemMsg,
+		ItemCppType:   protoNameToCppName(itemMsg.ID()),
+		MapKeyCppType: mapKeyCpp,
+	}
+}

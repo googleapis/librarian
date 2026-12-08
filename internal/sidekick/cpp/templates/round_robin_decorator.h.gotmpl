@@ -1,0 +1,50 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_ROUND_ROBIN_DECORATOR_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_ROUND_ROBIN_DECORATOR_H
+{{- "\n" }}
+#include "{{ .Codec.InternalHeaderPrefix }}_stub.h"
+#include "google/cloud/version.h"
+#include <memory>
+#include <mutex>
+#include <vector>
+{{- "\n" }}
+{{- include "templates/partials/ports_def" . }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+class {{ .Codec.RoundRobinClassName }} : public {{ .Codec.StubClassName }} {
+ public:
+  explicit {{ .Codec.RoundRobinClassName }}(
+      std::vector<std::shared_ptr<{{ .Codec.StubClassName }}>> children);
+  ~{{ .Codec.RoundRobinClassName }}() override = default;
+  {{- include "templates/partials/stub_public_methods" .Codec }}
+
+ private:
+  std::shared_ptr<{{ .Codec.StubClassName }}> Child();
+
+  std::vector<std::shared_ptr<{{ .Codec.StubClassName }}>> const children_;
+  std::mutex mu_;
+  std::size_t current_ = 0;
+};
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+{{- include "templates/partials/ports_undef" . }}
+{{- "\n" }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_ROUND_ROBIN_DECORATOR_H

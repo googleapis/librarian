@@ -160,6 +160,24 @@ func (b *MessageBuilder) WithAnnotations(codec any) *MessageBuilder {
 	return b
 }
 
+// WithSourceFile sets the proto file where the message is declared.
+func (b *MessageBuilder) WithSourceFile(file string) *MessageBuilder {
+	b.message.sourceFile = file
+	return b
+}
+
+// WithSourceLine sets the 1-based line number where the message is declared.
+func (b *MessageBuilder) WithSourceLine(line int) *MessageBuilder {
+	b.message.sourceLine = line
+	return b
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the message.
+func (b *MessageBuilder) WithRawDocumentation(doc string) *MessageBuilder {
+	b.message.rawDocumentation = doc
+	return b
+}
+
 // Build returns the constructed [Message].
 func (b *MessageBuilder) Build() *Message {
 	return &b.message

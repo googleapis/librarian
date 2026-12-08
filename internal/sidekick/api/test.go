@@ -139,6 +139,19 @@ func (a *API) WithGoPackage(name string) *API {
 	return a
 }
 
+// WithSourceLocation registers a symbol's defining proto file and 1-based line
+// number on an API instance.
+func (a *API) WithSourceLocation(fullName, file string, line int) *API {
+	if a.sourceLocations == nil {
+		a.sourceLocations = make(map[string]SourceLocation)
+	}
+	a.sourceLocations[strings.TrimPrefix(fullName, ".")] = SourceLocation{
+		File: file,
+		Line: line,
+	}
+	return a
+}
+
 // WithResourceDefinitions sets the resource definitions on an API instance.
 func (a *API) WithResourceDefinitions(resources ...*Resource) *API {
 	a.resourceDefinitions = resources
@@ -370,6 +383,24 @@ func (m *Message) WithDocumentation(doc string) *Message {
 	return m
 }
 
+// WithSourceFile sets the proto file where the message is declared.
+func (m *Message) WithSourceFile(file string) *Message {
+	m.sourceFile = file
+	return m
+}
+
+// WithSourceLine sets the 1-based line number where the message is declared.
+func (m *Message) WithSourceLine(line int) *Message {
+	m.sourceLine = line
+	return m
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the message.
+func (m *Message) WithRawDocumentation(doc string) *Message {
+	m.rawDocumentation = doc
+	return m
+}
+
 // WithParent sets the parent message directly without rewriting IDs.
 func (m *Message) WithParent(parent *Message) *Message {
 	m.parent = parent
@@ -496,6 +527,30 @@ func (s *Service) WithQuickstartMethod(method *Method) *Service {
 // WithModel sets the API model for the service.
 func (s *Service) WithModel(model *API) *Service {
 	s.model = model
+	return s
+}
+
+// WithAPIVersion sets the google.api.api_version option for the service.
+func (s *Service) WithAPIVersion(version string) *Service {
+	s.apiVersion = version
+	return s
+}
+
+// WithSourceFile sets the proto file where the service is declared.
+func (s *Service) WithSourceFile(file string) *Service {
+	s.sourceFile = file
+	return s
+}
+
+// WithSourceLine sets the 1-based line number where the service is declared.
+func (s *Service) WithSourceLine(line int) *Service {
+	s.sourceLine = line
+	return s
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the service.
+func (s *Service) WithRawDocumentation(doc string) *Service {
+	s.rawDocumentation = doc
 	return s
 }
 
@@ -832,6 +887,72 @@ func (m *Method) ReturnEmpty() *Method {
 	return m
 }
 
+// WithSourceFile sets the proto file where the method is declared.
+func (m *Method) WithSourceFile(file string) *Method {
+	m.sourceFile = file
+	return m
+}
+
+// WithSourceLine sets the 1-based line number where the method is declared.
+func (m *Method) WithSourceLine(line int) *Method {
+	m.sourceLine = line
+	return m
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the method.
+func (m *Method) WithRawDocumentation(doc string) *Method {
+	m.rawDocumentation = doc
+	return m
+}
+
+// WithOperationService sets the google.cloud.operation_service option value.
+func (m *Method) WithOperationService(service string) *Method {
+	m.operationService = service
+	return m
+}
+
+// WithRawMethodSignatures sets the exact google.api.method_signature strings.
+func (m *Method) WithRawMethodSignatures(signatures ...string) *Method {
+	m.rawMethodSignatures = slices.Clone(signatures)
+	return m
+}
+
+// WithRawHTTP sets the unmodified google.api.http rule for the method.
+func (m *Method) WithRawHTTP(rule *RawHTTPRule) *Method {
+	m.rawHTTP = rule.Clone()
+	return m
+}
+
+// WithProtoRawHTTP sets the proto-declared google.api.http rule before YAML overrides.
+func (m *Method) WithProtoRawHTTP(rule *RawHTTPRule) *Method {
+	m.protoRawHTTP = rule.Clone()
+	return m
+}
+
+// WithRawRoutingParameters sets the unmodified google.api.routing parameters.
+func (m *Method) WithRawRoutingParameters(params ...*RawRoutingParameter) *Method {
+	m.rawRoutingParameters = cloneRawRoutingParameters(params)
+	return m
+}
+
+// WithMixinFromHTTPRules sets whether this mixin method matched serviceConfig.Http.Rules.
+func (m *Method) WithMixinFromHTTPRules(fromRules bool) *Method {
+	m.mixinFromHTTPRules = fromRules
+	return m
+}
+
+// WithMixinInServiceConfigAPIs sets whether this mixin method's source service was declared in serviceConfig.Apis.
+func (m *Method) WithMixinInServiceConfigAPIs(inAPIs bool) *Method {
+	m.mixinInServiceConfigAPIs = inAPIs
+	return m
+}
+
+// WithConfiguredAutoPopulatedFieldNames sets the configured auto_populated_fields names.
+func (m *Method) WithConfiguredAutoPopulatedFieldNames(names ...string) *Method {
+	m.configuredAutoPopulatedFieldNames = slices.Clone(names)
+	return m
+}
+
 // NewTestOneOf creates a OneOf with defaults for testing.
 func NewTestOneOf(name string) *OneOf {
 	return NewOneOfBuilder().
@@ -861,6 +982,24 @@ func (o *OneOf) WithDocumentation(doc string) *OneOf {
 // WithID overrides the oneof's ID.
 func (o *OneOf) WithID(id string) *OneOf {
 	o.id = id
+	return o
+}
+
+// WithSourceFile sets the proto file where the oneof is declared.
+func (o *OneOf) WithSourceFile(file string) *OneOf {
+	o.sourceFile = file
+	return o
+}
+
+// WithSourceLine sets the 1-based line number where the oneof is declared.
+func (o *OneOf) WithSourceLine(line int) *OneOf {
+	o.sourceLine = line
+	return o
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the oneof.
+func (o *OneOf) WithRawDocumentation(doc string) *OneOf {
+	o.rawDocumentation = doc
 	return o
 }
 
@@ -1037,6 +1176,36 @@ func (f *Field) WithGroup(group *OneOf) *Field {
 	return f
 }
 
+// WithNumber sets the protobuf field tag number.
+func (f *Field) WithNumber(number int32) *Field {
+	f.number = number
+	return f
+}
+
+// WithFormatUUID4 sets whether (google.api.field_info).format is UUID4.
+func (f *Field) WithFormatUUID4(formatUUID4 bool) *Field {
+	f.formatUUID4 = formatUUID4
+	return f
+}
+
+// WithSourceFile sets the proto file where the field is declared.
+func (f *Field) WithSourceFile(file string) *Field {
+	f.sourceFile = file
+	return f
+}
+
+// WithSourceLine sets the 1-based line number where the field is declared.
+func (f *Field) WithSourceLine(line int) *Field {
+	f.sourceLine = line
+	return f
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the field.
+func (f *Field) WithRawDocumentation(doc string) *Field {
+	f.rawDocumentation = doc
+	return f
+}
+
 // NewTestResource creates a resource with defaults.
 func NewTestResource(typez string) *Resource {
 	return NewResourceBuilder().WithType(typez).Build()
@@ -1143,6 +1312,24 @@ func (e *Enum) WithUniqueNumberValues(values ...*EnumValue) *Enum {
 	return e
 }
 
+// WithSourceFile sets the proto file where the enum is declared.
+func (e *Enum) WithSourceFile(file string) *Enum {
+	e.sourceFile = file
+	return e
+}
+
+// WithSourceLine sets the 1-based line number where the enum is declared.
+func (e *Enum) WithSourceLine(line int) *Enum {
+	e.sourceLine = line
+	return e
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the enum.
+func (e *Enum) WithRawDocumentation(doc string) *Enum {
+	e.rawDocumentation = doc
+	return e
+}
+
 // NewTestEnumValue creates an EnumValue with defaults for testing.
 func NewTestEnumValue(name string, number int32) *EnumValue {
 	return NewEnumValueBuilder().
@@ -1167,6 +1354,24 @@ func (ev *EnumValue) WithDocumentation(doc string) *EnumValue {
 // WithDeprecated sets whether the enum value is deprecated.
 func (ev *EnumValue) WithDeprecated(deprecated bool) *EnumValue {
 	ev.deprecated = deprecated
+	return ev
+}
+
+// WithSourceFile sets the proto file where the enum value is declared.
+func (ev *EnumValue) WithSourceFile(file string) *EnumValue {
+	ev.sourceFile = file
+	return ev
+}
+
+// WithSourceLine sets the 1-based line number where the enum value is declared.
+func (ev *EnumValue) WithSourceLine(line int) *EnumValue {
+	ev.sourceLine = line
+	return ev
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the enum value.
+func (ev *EnumValue) WithRawDocumentation(doc string) *EnumValue {
+	ev.rawDocumentation = doc
 	return ev
 }
 

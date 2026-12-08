@@ -19,10 +19,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/testhelper"
 	"github.com/googleapis/librarian/internal/yaml"
 )
 
@@ -53,6 +55,34 @@ func TestInstallCommand_FromConfig(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestInstallCommand_Cpp(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("skipping on windows, POSIX shell stub does not work")
+	}
+	bin := t.TempDir()
+	testhelper.WriteExecutable(t, filepath.Join(bin, "clang-format"), "#!/bin/sh\necho 'clang-format version 19.1.0'\n")
+	t.Setenv("PATH", bin)
+
+	t.Run("with language argument", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		if err := Run(t.Context(), "librarian", "install", config.LanguageCpp); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("from config", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		t.Chdir(tmpDir)
+		cfg := &config.Config{Language: config.LanguageCpp}
+		if err := yaml.Write(filepath.Join(tmpDir, config.LibrarianYAML), cfg); err != nil {
+			t.Fatal(err)
+		}
+		if err := Run(t.Context(), "librarian", "install"); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestGenerate(t *testing.T) {

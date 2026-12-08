@@ -34,6 +34,14 @@ type Service struct {
 	defaultHost string
 	// The Protobuf package this service belongs to.
 	packagez string
+	// apiVersion holds the google.api.api_version service option, if set.
+	apiVersion string
+	// sourceFile is the proto file where the service is declared.
+	sourceFile string
+	// sourceLine is the 1-based line number where the service is declared.
+	sourceLine int
+	// rawDocumentation is the unmodified leading comments from protobuf SourceCodeInfo.
+	rawDocumentation string
 
 	// The model this service belongs to, Go templates use this field to
 	// navigate the data structure.
@@ -65,6 +73,18 @@ func (s *Service) DefaultHost() string { return s.defaultHost }
 
 // Package returns the Protobuf package this service belongs to.
 func (s *Service) Package() string { return s.packagez }
+
+// APIVersion returns the google.api.api_version option on the service.
+func (s *Service) APIVersion() string { return s.apiVersion }
+
+// SourceFile returns the proto file where the service is declared.
+func (s *Service) SourceFile() string { return s.sourceFile }
+
+// SourceLine returns the 1-based line number where the service is declared.
+func (s *Service) SourceLine() int { return s.sourceLine }
+
+// RawDocumentation returns the unmodified leading comments from protobuf SourceCodeInfo.
+func (s *Service) RawDocumentation() string { return s.rawDocumentation }
 
 // Model returns the model this service belongs to.
 func (s *Service) Model() *API { return s.model }
@@ -98,6 +118,10 @@ func (s *Service) Clone() *Service {
 		deprecated:       s.deprecated,
 		defaultHost:      s.defaultHost,
 		packagez:         s.packagez,
+		apiVersion:       s.apiVersion,
+		sourceFile:       s.sourceFile,
+		sourceLine:       s.sourceLine,
+		rawDocumentation: s.rawDocumentation,
 		model:            s.model,
 		quickstartMethod: s.quickstartMethod,
 	}

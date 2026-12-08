@@ -1017,3 +1017,86 @@ Line 3: third line with UTF-8 characters: café, résumé, åäö, 中文.`,
 		})
 	}
 }
+
+func TestTidy_Cpp(t *testing.T) {
+	tempDir := t.TempDir()
+	cfg := &config.Config{
+		Language: config.LanguageCpp,
+		Sources: &config.Sources{
+			Googleapis: &config.Source{
+				Commit: "94ccedca05acb0bb60780789e93371c9e4100ddc",
+				SHA256: "fff40946e897d96bbdccd566cb993048a87029b7e08eacee3fe99eac792721ba",
+			},
+		},
+		Libraries: []*config.Library{
+			{
+				Name:   "emptycpp",
+				Output: "google/cloud/emptycpp",
+				Cpp:    &config.CppLibrary{},
+			},
+			{
+				Name:   "modelarmor",
+				Output: "google/cloud/modelarmor",
+				APIs:   []*config.API{{Path: "google/cloud/modelarmor/v1"}},
+				Cpp: &config.CppLibrary{
+					GenerateScaffold: new(true),
+					Services: []*config.CppService{
+						{
+							ServiceProtoPath:     "google/cloud/modelarmor/v1/service.proto",
+							ProductPath:          "google/cloud/modelarmor/v1",
+							CopyrightYear:        "2026",
+							RetryableStatusCodes: []string{"kUnavailable"},
+						},
+					},
+				},
+			},
+		},
+	}
+	if err := RunTidyOnConfig(t.Context(), tempDir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got, err := yaml.Read[config.Config](filepath.Join(tempDir, config.LibrarianYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &config.Config{
+		Language: config.LanguageCpp,
+		Sources:  cfg.Sources,
+		Libraries: []*config.Library{
+			{
+				Name:   "emptycpp",
+				Output: "google/cloud/emptycpp",
+			},
+			cfg.Libraries[1],
+		},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+
+	t.Run("rejects invalid cpp config", func(t *testing.T) {
+		badCfg := &config.Config{
+			Language: config.LanguageCpp,
+			Sources:  cfg.Sources,
+			Libraries: []*config.Library{
+				{
+					Name:   "bad-name",
+					Output: "google/cloud/bad",
+					Cpp: &config.CppLibrary{
+						Services: []*config.CppService{
+							{
+								ServiceProtoPath:     "google/cloud/bad/v1/bad.proto",
+								ProductPath:          "google/cloud/bad/v1",
+								CopyrightYear:        "2026",
+								RetryableStatusCodes: []string{"kUnavailable"},
+							},
+						},
+					},
+				},
+			},
+		}
+		if err := RunTidyOnConfig(t.Context(), t.TempDir(), badCfg); err == nil {
+			t.Fatal("RunTidyOnConfig() = nil, want validation error")
+		}
+	})
+}

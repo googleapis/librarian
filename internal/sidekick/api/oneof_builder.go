@@ -18,12 +18,15 @@ import "slices"
 
 // OneOfBuilder constructs a [OneOf].
 type OneOfBuilder struct {
-	name          string
-	id            string
-	documentation string
-	fields        []*Field
-	exampleField  *Field
-	codec         any
+	name             string
+	id               string
+	documentation    string
+	fields           []*Field
+	exampleField     *Field
+	sourceFile       string
+	sourceLine       int
+	rawDocumentation string
+	codec            any
 }
 
 // NewOneOfBuilder creates a new [OneOfBuilder].
@@ -73,15 +76,36 @@ func (b *OneOfBuilder) WithAnnotations(codec any) *OneOfBuilder {
 	return b
 }
 
+// WithSourceFile sets the proto file where the one-of is declared.
+func (b *OneOfBuilder) WithSourceFile(file string) *OneOfBuilder {
+	b.sourceFile = file
+	return b
+}
+
+// WithSourceLine sets the 1-based line number where the one-of is declared.
+func (b *OneOfBuilder) WithSourceLine(line int) *OneOfBuilder {
+	b.sourceLine = line
+	return b
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the one-of.
+func (b *OneOfBuilder) WithRawDocumentation(doc string) *OneOfBuilder {
+	b.rawDocumentation = doc
+	return b
+}
+
 // Build returns the constructed [OneOf] and links its non-nil fields to it.
 func (b *OneOfBuilder) Build() *OneOf {
 	o := &OneOf{
-		name:          b.name,
-		id:            b.id,
-		documentation: b.documentation,
-		fields:        slices.Clone(b.fields),
-		exampleField:  b.exampleField,
-		codec:         b.codec,
+		name:             b.name,
+		id:               b.id,
+		documentation:    b.documentation,
+		fields:           slices.Clone(b.fields),
+		exampleField:     b.exampleField,
+		sourceFile:       b.sourceFile,
+		sourceLine:       b.sourceLine,
+		rawDocumentation: b.rawDocumentation,
+		codec:            b.codec,
 	}
 	for _, f := range o.fields {
 		if f != nil {

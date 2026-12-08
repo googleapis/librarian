@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/librarian/cpp"
 	"github.com/googleapis/librarian/internal/librarian/dart"
 	"github.com/googleapis/librarian/internal/librarian/golang"
 	"github.com/googleapis/librarian/internal/librarian/java"
@@ -139,10 +140,28 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 		return fmt.Errorf("%w: %q", ErrLibraryNotFound, libraryName)
 	}
 
+	if cfg.Language == config.LanguageCpp {
+		for _, library := range libraries {
+			if err := cpp.Preflight(cfg, library, sources); err != nil {
+				return fmt.Errorf("preflight library %q (%s): %w", library.Name, cfg.Language, err)
+			}
+		}
+	}
 	if err := cleanLibraries(cfg.Language, libraries); err != nil {
 		return err
 	}
-	return generateLibraries(ctx, cfg, libraries, sources)
+	if err := generateLibraries(ctx, cfg, libraries, sources); err != nil {
+		return err
+	}
+	if cfg.Language == config.LanguageCpp {
+		if err := cpp.UpdateFeatureLists(ctx, ".", cfg); err != nil {
+			return err
+		}
+		if cfg.Default != nil && cfg.Default.Cpp != nil && cfg.Default.Cpp.UpdateInstallDirectories {
+			return cpp.PostGenerate(ctx, ".", cfg)
+		}
+	}
+	return nil
 }
 
 // cleanLibraries iterates over all the given libraries sequentially,
@@ -151,6 +170,8 @@ func cleanLibraries(language string, libraries []*config.Library) error {
 	var err error
 	for _, library := range libraries {
 		switch language {
+		case config.LanguageCpp:
+			err = cpp.Clean(library)
 		case config.LanguageDart:
 			keep, keepErr := dart.Keep(library)
 			if keepErr != nil {
@@ -194,6 +215,21 @@ func cleanLibraries(language string, libraries []*config.Library) error {
 // concurrency strategy for these two steps.
 func generateLibraries(ctx context.Context, cfg *config.Config, libraries []*config.Library, src *sources.Sources) error {
 	switch cfg.Language {
+	case config.LanguageCpp:
+		g, gctx := errgroup.WithContext(ctx)
+		g.SetLimit(runtime.GOMAXPROCS(0))
+		for _, library := range libraries {
+			g.Go(func() error {
+				if err := cpp.Generate(gctx, cfg, library, src); err != nil {
+					return fmt.Errorf("generate library %q (%s): %w", library.Name, cfg.Language, err)
+				}
+				if err := cpp.Format(gctx, library); err != nil {
+					return fmt.Errorf("format library %q (%s): %w", library.Name, cfg.Language, err)
+				}
+				return nil
+			})
+		}
+		return g.Wait()
 	case config.LanguageDart:
 		g, gctx := errgroup.WithContext(ctx)
 		g.SetLimit(runtime.GOMAXPROCS(0))
@@ -368,6 +404,8 @@ func generateLibraries(ctx context.Context, cfg *config.Config, libraries []*con
 
 func defaultOutput(language string, name, api, defaultOut string) string {
 	switch language {
+	case config.LanguageCpp:
+		return cpp.DefaultOutput(name, defaultOut)
 	case config.LanguageDart:
 		return dart.DefaultOutput(name, defaultOut)
 	case config.LanguageGo:

@@ -1,0 +1,284 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_stub.h"
+#include "google/cloud/common_options.h"
+#include "google/cloud/internal/rest_stub_helpers.h"
+#include "google/cloud/status_or.h"
+#include "{{ .Codec.ProtoHeaderPath }}"
+{{- if .Codec.HasLongrunningMethod }}
+#include "{{ .Codec.LROIncludeHeader }}"
+{{- end }}
+#include <memory>
+#include <utility>
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- if .Codec.HasLongrunningMethod }}
+
+Default{{ .Codec.RestStubClassName }}::Default{{ .Codec.RestStubClassName }}(Options options)
+    : service_(rest_internal::MakePooledRestClient(
+          options.get<EndpointOption>(), options)),
+      operations_(rest_internal::MakePooledRestClient(
+          {{- if .Codec.HasGRPCLongrunningMethod }}
+          options.get<rest_internal::LongrunningEndpointOption>(), options)),
+          {{- else }}
+          options.get<EndpointOption>(), options)),
+          {{- end }}
+      options_(std::move(options)) {}
+
+Default{{ .Codec.RestStubClassName }}::Default{{ .Codec.RestStubClassName }}(
+    std::shared_ptr<rest_internal::RestClient> service,
+    std::shared_ptr<rest_internal::RestClient> operations,
+    Options options)
+    : service_(std::move(service)),
+      operations_(std::move(operations)),
+      options_(std::move(options)) {}
+{{- else }}
+
+Default{{ .Codec.RestStubClassName }}::Default{{ .Codec.RestStubClassName }}(Options options)
+    : service_(rest_internal::MakePooledRestClient(
+          options.get<EndpointOption>(), options)),
+      options_(std::move(options)) {}
+
+Default{{ .Codec.RestStubClassName }}::Default{{ .Codec.RestStubClassName }}(
+    std::shared_ptr<rest_internal::RestClient> service,
+    Options options)
+    : service_(std::move(service)),
+      options_(std::move(options)) {}
+{{- end }}
+{{- range .Codec.Methods }}
+{{- if .Codec.IsRestMethod }}
+{{- if .Codec.IsLongrunning }}
+
+future<StatusOr<{{ .Codec.ResponseCppType }}>>
+Default{{ .Codec.Service.RestStubClassName }}::Async{{ .Codec.Name }}(
+      CompletionQueue& cq,
+      std::unique_ptr<rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request) {
+  promise<StatusOr<{{ .Codec.ResponseCppType }}>> p;
+  future<StatusOr<{{ .Codec.ResponseCppType }}>> f = p.get_future();
+  std::thread t{[](
+          auto p, auto service, auto request, auto rest_context, auto options) {
+      StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.RestPathAsync }};
+      if (!path) {
+        p.set_value(std::move(path).status());
+        return;
+      }
+      std::vector<std::pair<std::string, std::string>> query_params;
+      {{- if .Codec.HasRestQueryParams }}
+      {{- include "templates/partials/rest_query_params" .Codec }}
+      {{- end }}
+      p.set_value(rest_internal::{{ .Codec.RestHTTPVerb }}<{{ .Codec.ResponseCppType }}>(
+          *service, *rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }},
+          {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
+          *std::move(path), std::move(query_params)));
+    },
+    std::move(p), service_, request, std::move(rest_context),
+    std::move(options)};
+  return f.then([t = std::move(t), cq](auto f) mutable {
+    cq.RunAsync([t = std::move(t)]() mutable {
+      t.join();
+    });
+    return f.get();
+  });
+}
+
+StatusOr<{{ .Codec.ResponseCppType }}>
+Default{{ .Codec.Service.RestStubClassName }}::{{ .Codec.Name }}(
+      google::cloud::rest_internal::RestContext& rest_context,
+      Options const& options,
+      {{ .Codec.RequestCppType }} const& request) {
+  StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.RestPathSync }};
+  if (!path) return std::move(path).status();
+  std::vector<std::pair<std::string, std::string>> query_params;
+  {{- if .Codec.HasRestQueryParams }}
+  {{- include "templates/partials/rest_query_params" .Codec }}
+  {{- end }}
+  return rest_internal::{{ .Codec.RestHTTPVerb }}<{{ .Codec.ResponseCppType }}>(
+      *service_, rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }}, {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
+      *std::move(path), std::move(query_params));
+}
+{{- else if .Codec.IsResponseEmpty }}
+
+Status Default{{ .Codec.Service.RestStubClassName }}::{{ .Codec.Name }}(
+      google::cloud::rest_internal::RestContext& rest_context,
+      Options const& options,
+      {{ .Codec.RequestCppType }} const& request) {
+  StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.RestPathSync }};
+  if (!path) return std::move(path).status();
+  std::vector<std::pair<std::string, std::string>> query_params;
+  {{- if .Codec.HasRestQueryParams }}
+  {{- include "templates/partials/rest_query_params" .Codec }}
+  {{- end }}
+  return rest_internal::{{ .Codec.RestHTTPVerb }}<google::cloud::rest_internal::EmptyResponseType>(
+      *service_, rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }}, {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
+      *std::move(path), std::move(query_params));
+}
+{{- else }}
+
+StatusOr<{{ .Codec.ResponseCppType }}>
+Default{{ .Codec.Service.RestStubClassName }}::{{ .Codec.Name }}(
+      google::cloud::rest_internal::RestContext& rest_context,
+      Options const& options,
+      {{ .Codec.RequestCppType }} const& request) {
+  StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.RestPathSync }};
+  if (!path) return std::move(path).status();
+  std::vector<std::pair<std::string, std::string>> query_params;
+  {{- if .Codec.HasRestQueryParams }}
+  {{- include "templates/partials/rest_query_params" .Codec }}
+  {{- end }}
+  return rest_internal::{{ .Codec.RestHTTPVerb }}<{{ .Codec.ResponseCppType }}>(
+      *service_, rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }}, {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
+      *std::move(path), std::move(query_params));
+}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range .Codec.AsyncMethods }}
+{{- if .Codec.IsRestAsyncMethod }}
+{{- if .Codec.IsResponseEmpty }}
+
+future<Status>
+Default{{ .Codec.Service.RestStubClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue& cq,
+    std::unique_ptr<rest_internal::RestContext> rest_context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.RequestCppType }} const& request) {
+  promise<StatusOr<google::protobuf::Empty>> p;
+  future<StatusOr<google::protobuf::Empty>> f = p.get_future();
+  std::thread t{[](
+          auto p, auto service, auto request, auto rest_context, auto options) {
+      StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.RestPathAsync }};
+      if (!path) {
+        p.set_value(std::move(path).status());
+        return;
+      }
+      std::vector<std::pair<std::string, std::string>> query_params;
+      {{- if .Codec.HasRestQueryParams }}
+      {{- include "templates/partials/rest_query_params" .Codec }}
+      {{- end }}
+      p.set_value(rest_internal::{{ .Codec.RestHTTPVerb }}<google::protobuf::Empty>(
+          *service, *rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }}, {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
+          *std::move(path), std::move(query_params)));
+    },
+    std::move(p), service_, request, std::move(rest_context),
+    std::move(options)};
+  return f.then([t = std::move(t), cq](auto f) mutable {
+    cq.RunAsync([t = std::move(t)]() mutable {
+      t.join();
+    });
+    return f.get().status();
+  });
+}
+{{- else }}
+
+future<StatusOr<{{ .Codec.ResponseCppType }}>>
+Default{{ .Codec.Service.RestStubClassName }}::Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue& cq,
+    std::unique_ptr<rest_internal::RestContext> rest_context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.RequestCppType }} const& request) {
+  promise<StatusOr<{{ .Codec.ResponseCppType }}>> p;
+  future<StatusOr<{{ .Codec.ResponseCppType }}>> f = p.get_future();
+  std::thread t{[](
+          auto p, auto service, auto request, auto rest_context, auto options) {
+      StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.RestPathAsync }};
+      if (!path) {
+        p.set_value(std::move(path).status());
+        return;
+      }
+      std::vector<std::pair<std::string, std::string>> query_params;
+      {{- if .Codec.HasRestQueryParams }}
+      {{- include "templates/partials/rest_query_params" .Codec }}
+      {{- end }}
+      p.set_value(rest_internal::{{ .Codec.RestHTTPVerb }}<{{ .Codec.ResponseCppType }}>(
+          *service, *rest_context, {{ if .Codec.RequestResourceField }}request.{{ .Codec.RequestResourceField }}(){{ else }}request{{ end }}, {{ if .Codec.Service.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
+          *std::move(path), std::move(query_params)));
+    },
+    std::move(p), service_, request, std::move(rest_context),
+    std::move(options)};
+  return f.then([t = std::move(t), cq](auto f) mutable {
+    cq.RunAsync([t = std::move(t)]() mutable {
+      t.join();
+    });
+    return f.get();
+  });
+}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if .Codec.HasLongrunningMethod }}
+
+future<StatusOr<{{ .Codec.LongrunningService.ResponseCppType }}>>
+Default{{ .Codec.RestStubClassName }}::AsyncGetOperation(
+    google::cloud::CompletionQueue& cq,
+    std::unique_ptr<rest_internal::RestContext> rest_context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.LongrunningService.GetOperationRequestType }} const& request) {
+  promise<StatusOr<{{ .Codec.LongrunningService.ResponseCppType }}>> p;
+  future<StatusOr<{{ .Codec.LongrunningService.ResponseCppType }}>> f = p.get_future();
+  std::thread t{[](auto p, auto operations, auto request, auto rest_context, auto options) {
+      StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.LongrunningService.GetOperationPath }};
+      if (!path) {
+        p.set_value(std::move(path).status());
+        return;
+      }
+      p.set_value(rest_internal::Get<{{ .Codec.LongrunningService.ResponseCppType }}>(
+          *operations, *rest_context, request, {{ if .Codec.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
+          *std::move(path)));
+    },
+    std::move(p), operations_, request, std::move(rest_context),
+    std::move(options)};
+  return f.then([t = std::move(t), cq](auto f) mutable {
+    cq.RunAsync([t = std::move(t)]() mutable {
+      t.join();
+    });
+    return f.get();
+  });
+}
+
+future<Status>
+Default{{ .Codec.RestStubClassName }}::AsyncCancelOperation(
+    google::cloud::CompletionQueue& cq,
+    std::unique_ptr<rest_internal::RestContext> rest_context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.LongrunningService.CancelOperationRequestType }} const& request) {
+  promise<StatusOr<google::protobuf::Empty>> p;
+  future<StatusOr<google::protobuf::Empty>> f = p.get_future();
+  std::thread t{[](auto p, auto operations, auto request, auto rest_context, auto options) {
+      StatusOr<std::string> path = {{ template "templates/partials/rest_encode_path" .Codec.LongrunningService.CancelOperationPath }};
+      if (!path) {
+        p.set_value(std::move(path).status());
+        return;
+      }
+      p.set_value(rest_internal::Post<google::protobuf::Empty>(
+          *operations, *rest_context, request, {{ if .Codec.PreserveProtoFieldNamesInJSON }}true{{ else }}false{{ end }},
+          *std::move(path)));
+    },
+    std::move(p), operations_, request, std::move(rest_context),
+    std::move(options)};
+  return f.then([t = std::move(t), cq](auto f) mutable {
+    cq.RunAsync([t = std::move(t)]() mutable {
+      t.join();
+    });
+    return f.get().status();
+  });
+}
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}

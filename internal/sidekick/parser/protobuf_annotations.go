@@ -60,6 +60,72 @@ func parseOperationInfo(packagez string, m *descriptorpb.MethodDescriptorProto) 
 		Build()
 }
 
+func parseOperationService(m *descriptorpb.MethodDescriptorProto) string {
+	if !proto.HasExtension(m.GetOptions(), eOperationService) {
+		return ""
+	}
+	if svc, ok := proto.GetExtension(m.GetOptions(), eOperationService).(string); ok {
+		return svc
+	}
+	return ""
+}
+
+func parseMethodRawHTTP(m *descriptorpb.MethodDescriptorProto) *api.RawHTTPRule {
+	if !proto.HasExtension(m.GetOptions(), eHttp) {
+		return nil
+	}
+	r, ok := proto.GetExtension(m.GetOptions(), eHttp).(*httpRule)
+	if !ok || r == nil {
+		return nil
+	}
+	return parseRawHTTPRule(r)
+}
+
+func parseRawHTTPRule(r *httpRule) *api.RawHTTPRule {
+	if r == nil {
+		return nil
+	}
+	var verb, path string
+	switch r.GetPattern().(type) {
+	case *httpRuleGet:
+		verb = "GET"
+		path = r.GetGet()
+	case *httpRulePost:
+		verb = "POST"
+		path = r.GetPost()
+	case *httpRulePut:
+		verb = "PUT"
+		path = r.GetPut()
+	case *httpRuleDelete:
+		verb = "DELETE"
+		path = r.GetDelete()
+	case *httpRulePatch:
+		verb = "PATCH"
+		path = r.GetPatch()
+	default:
+		if custom := r.GetCustom(); custom != nil {
+			verb = custom.GetKind()
+			path = custom.GetPath()
+		}
+	}
+	var additional []*api.RawHTTPRule
+	for _, ab := range r.GetAdditionalBindings() {
+		if parsed := parseRawHTTPRule(ab); parsed != nil {
+			additional = append(additional, parsed)
+		}
+	}
+	if verb == "" && path == "" && r.GetBody() == "" && r.GetResponseBody() == "" && len(additional) == 0 {
+		return nil
+	}
+	return &api.RawHTTPRule{
+		Verb:               verb,
+		Path:               path,
+		Body:               r.GetBody(),
+		ResponseBody:       r.GetResponseBody(),
+		AdditionalBindings: additional,
+	}
+}
+
 func parsePathInfo(m *descriptorpb.MethodDescriptorProto, model *api.APIBuilder) (*api.PathInfo, error) {
 	eHTTP := proto.GetExtension(m.GetOptions(), eHttp)
 	httpRule := eHTTP.(*httpRule)
@@ -212,6 +278,14 @@ func parseAPIVersion(serviceID string, m proto.Message) string {
 		return version
 	}
 	panic(fmt.Sprintf("bad api_version type, this is unexpected as protoc validates the `google.api.api_version` type. serviceID=%s, apiVersion=%q", serviceID, apiVersion))
+}
+
+func protobufFieldFormatUUID4(field *descriptorpb.FieldDescriptorProto) bool {
+	if !proto.HasExtension(field.GetOptions(), eFieldInfo) {
+		return false
+	}
+	info, ok := proto.GetExtension(field.GetOptions(), eFieldInfo).(*fieldInfo)
+	return ok && info.GetFormat() == fieldInfoUUID4
 }
 
 func protobufIsAutoPopulated(field *descriptorpb.FieldDescriptorProto) bool {

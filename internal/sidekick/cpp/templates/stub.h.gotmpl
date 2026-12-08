@@ -1,0 +1,210 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_STUB_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_STUB_H
+{{- "\n" }}
+{{- if .Codec.HasBidirStreamingMethod }}
+#include "google/cloud/async_streaming_read_write_rpc.h"
+{{- end }}
+{{- if .Codec.HasAsyncOrBidirMethod }}
+#include "google/cloud/completion_queue.h"
+{{- end }}
+{{- if .Codec.HasAsyncMethod }}
+#include "google/cloud/future.h"
+{{- end }}
+{{- if .Codec.HasAsyncStreamingReadMethod }}
+#include "google/cloud/internal/async_streaming_read_rpc.h"
+{{- end }}
+{{- if .Codec.HasAsyncStreamingWriteMethod }}
+#include "google/cloud/internal/async_streaming_write_rpc.h"
+{{- end }}
+{{- if .Codec.HasStreamingReadMethod }}
+#include "google/cloud/internal/streaming_read_rpc.h"
+{{- end }}
+{{- if .Codec.HasStreamingWriteMethod }}
+#include "google/cloud/internal/streaming_write_rpc.h"
+{{- end }}
+#include "google/cloud/options.h"
+#include "google/cloud/status_or.h"
+#include "google/cloud/version.h"
+{{- range .Codec.AdditionalProtoHeaders }}
+#include "{{ . }}"
+{{- end }}
+{{- range .Codec.MixinGrpcHeaders }}
+#include "{{ . }}"
+{{- end }}
+#include "{{ .Codec.ProtoGrpcHeaderPath }}"
+{{- if .Codec.StubNeedsOperationsGrpcHeader }}
+#include "google/longrunning/operations.grpc.pb.h"
+{{- end }}
+{{- if .Codec.HasExperimentalOperationContext }}
+#include "{{ .Codec.OperationContextHeaderPath }}"
+{{- end }}
+#include <memory>
+#include <utility>
+{{- "\n" }}
+{{- include "templates/partials/ports_def" . }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+class {{ .Codec.StubClassName }} {
+ public:
+  virtual ~{{ .Codec.StubClassName }}() = 0;
+  {{- range .Codec.Methods }}
+  {{- "\n" }}
+  {{- if .Codec.IsStreamingWrite }}
+  virtual std::unique_ptr<::google::cloud::internal::StreamingWriteRpc<
+      {{ .Codec.RequestCppType }},
+      {{ .Codec.ResponseCppType }}>>
+  {{ .Codec.Name }}(
+      std::shared_ptr<grpc::ClientContext> context,
+      Options const& options{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) = 0;
+  {{- else if .Codec.IsBidirStreaming }}
+  virtual std::unique_ptr<::google::cloud::AsyncStreamingReadWriteRpc<
+      {{ .Codec.RequestCppType }},
+      {{ .Codec.ResponseCppType }}>>
+  Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue const& cq,
+      std::shared_ptr<grpc::ClientContext> context,
+      google::cloud::internal::ImmutableOptions options{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) = 0;
+  {{- else if .Codec.IsLongrunning }}
+  virtual future<StatusOr<google::longrunning::Operation>> Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue& cq,
+      std::shared_ptr<grpc::ClientContext> context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) = 0;
+
+  virtual StatusOr<google::longrunning::Operation> {{ .Codec.Name }}(
+      grpc::ClientContext& context,
+      Options options,
+      {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      {{ .Codec.Service.Namespaces.Internal }}::OperationContext& operation_context{{- end }}) = 0;
+  {{- else if .Codec.IsStreamingRead }}
+  virtual std::unique_ptr<google::cloud::internal::StreamingReadRpc<{{ .Codec.ResponseCppType }}>>
+  {{ .Codec.Name }}(
+    std::shared_ptr<grpc::ClientContext> context,
+    Options const& options,
+    {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) = 0;
+  {{- else }}
+  {{- if .Codec.IsResponseEmpty }}
+  virtual Status {{ .Codec.Name }}(
+  {{- else }}
+  virtual StatusOr<{{ .Codec.ResponseCppType }}> {{ .Codec.Name }}(
+  {{- end }}
+      grpc::ClientContext& context,
+      Options const& options,
+      {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      {{ .Codec.Service.Namespaces.Internal }}::OperationContext& operation_context{{- end }}) = 0;
+  {{- end }}
+  {{- end }}
+  {{- range .Codec.AsyncMethods }}
+  {{- if not .Codec.IsAlwaysAsync }}
+  {{- "\n" }}
+  {{- if .Codec.IsStreamingRead }}
+  virtual std::unique_ptr<::google::cloud::internal::AsyncStreamingReadRpc<
+      {{ .Codec.ResponseCppType }}>>
+  Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue const& cq,
+      std::shared_ptr<grpc::ClientContext> context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) = 0;
+  {{- else if .Codec.IsStreamingWrite }}
+  virtual std::unique_ptr<::google::cloud::internal::AsyncStreamingWriteRpc<
+      {{ .Codec.RequestCppType }}, {{ .Codec.ResponseCppType }}>>
+  Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue const& cq,
+      std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) = 0;
+  {{- else }}
+  {{- if .Codec.IsResponseEmpty }}
+  virtual future<Status>
+  {{- else }}
+  virtual future<StatusOr<{{ .Codec.ResponseCppType }}>>
+  {{- end }}
+  Async{{ .Codec.Name }}(
+    google::cloud::CompletionQueue& cq,
+    std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options,
+    {{ .Codec.RequestCppType }} const& request{{- if .Codec.Service.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Service.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) = 0;
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- if .Codec.HasLongrunningMethod }}
+  {{- "\n" }}
+  virtual future<StatusOr<google::longrunning::Operation>> AsyncGetOperation(
+      google::cloud::CompletionQueue& cq,
+      std::shared_ptr<grpc::ClientContext> context,
+    google::cloud::internal::ImmutableOptions options,
+      google::longrunning::GetOperationRequest const& request{{- if .Codec.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) = 0;
+
+  virtual future<Status> AsyncCancelOperation(
+      google::cloud::CompletionQueue& cq,
+      std::shared_ptr<grpc::ClientContext> context,
+      google::cloud::internal::ImmutableOptions options,
+      google::longrunning::CancelOperationRequest const& request{{- if .Codec.HasExperimentalOperationContext }},
+      std::shared_ptr<{{ .Codec.Namespaces.Internal }}::OperationContext> operation_context{{- end }}) = 0;
+  {{- end }}
+};
+
+class Default{{ .Codec.StubClassName }} : public {{ .Codec.StubClassName }} {
+ public:
+  {{- if .Codec.HasLongrunningMethod }}
+  Default{{ .Codec.StubClassName }}(
+      std::unique_ptr<{{ .Codec.GrpcStubFQN }}::StubInterface> grpc_stub,
+      {{- range .Codec.NonLROMixinStubs }}
+      std::unique_ptr<{{ .StubFQN }}::StubInterface> {{ .StubName }},
+      {{- end }}
+      std::unique_ptr<google::longrunning::Operations::StubInterface> operations_stub)
+      : grpc_stub_(std::move(grpc_stub)),
+        {{- range .Codec.NonLROMixinStubs }}
+        {{ .StubName }}_(std::move({{ .StubName }})),
+        {{- end }}
+        operations_stub_(std::move(operations_stub)) {}
+  {{- else }}
+  explicit Default{{ .Codec.StubClassName }}(
+      std::unique_ptr<{{ .Codec.GrpcStubFQN }}::StubInterface> grpc_stub{{- range .Codec.NonLROMixinStubs }},
+      std::unique_ptr<{{ .StubFQN }}::StubInterface> {{ .StubName }}{{ "\n" }}
+      {{- end }})
+      : grpc_stub_(std::move(grpc_stub)){{- range .Codec.NonLROMixinStubs }},
+        {{ .StubName }}_(std::move({{ .StubName }})){{- end }} {}
+  {{- end }}
+  {{- include "templates/partials/stub_public_methods" .Codec }}
+
+ private:
+  std::unique_ptr<{{ .Codec.GrpcStubFQN }}::StubInterface> grpc_stub_;
+  {{- range .Codec.NonLROMixinStubs }}
+  std::unique_ptr<{{ .StubFQN }}::StubInterface> {{ .StubName }}_;
+  {{- end }}
+  {{- if .Codec.HasLongrunningMethod }}
+  std::unique_ptr<google::longrunning::Operations::StubInterface> operations_stub_;
+  {{- end }}
+};
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+{{- include "templates/partials/ports_undef" . }}
+{{- "\n" }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_STUB_H

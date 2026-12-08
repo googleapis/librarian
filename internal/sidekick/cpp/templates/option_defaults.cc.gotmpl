@@ -1,0 +1,86 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+#include "{{ .Codec.InternalHeaderPrefix }}_option_defaults.h"
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+#include "google/cloud/internal/populate_common_options.h"
+#include "google/cloud/internal/populate_grpc_options.h"
+{{- if .Codec.HasLocationEndpointParam }}
+#include "absl/strings/str_cat.h"
+{{- end }}
+{{- if .Codec.DisableOpenTelemetryTracing }}
+#include "google/cloud/opentelemetry_options.h"
+{{- end }}
+#include <memory>
+#include <utility>
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+namespace {
+auto constexpr kBackoffScaling = 2.0;
+}  // namespace
+
+Options {{ .Codec.Name }}DefaultOptions({{- if .Codec.HasLocationEndpointParam }}std::string const& location, {{ end }}Options options) {
+  options = internal::PopulateCommonOptions(
+      std::move(options), "{{ .Codec.ServiceEndpointEnvVar }}",
+      "{{ .Codec.EmulatorEndpointEnvVar }}", "{{ .Codec.ServiceAuthorityEnvVar }}",
+  {{- if .Codec.IsLocationDependent }}
+      absl::StrCat(location, "-", "{{ .Codec.ServiceEndpoint }}"));
+  {{- else if .Codec.IsLocationDependentCompat }}
+      absl::StrCat(location, location.empty() ? "" : "-", "{{ .Codec.ServiceEndpoint }}"));
+  {{- else if .Codec.IsLocationOptionallyDependent }}
+      // optional location tag for generating docs
+      absl::StrCat(location, location.empty() ? "" : "-", "{{ .Codec.ServiceEndpoint }}"));
+  {{- else }}
+      "{{ .Codec.ServiceEndpoint }}");
+  {{- end }}
+  options = internal::PopulateGrpcOptions(std::move(options));
+  if (!options.has<{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option>()) {
+    options.set<{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option>(
+        {{ .Codec.Namespaces.Public }}::{{ .Codec.LimitedTimeRetryPolicyName }}(
+            std::chrono::minutes(10)).clone());
+  }
+  if (!options.has<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}BackoffPolicyOption>()) {
+    options.set<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}BackoffPolicyOption>(
+        ExponentialBackoffPolicy(std::chrono::seconds(0), std::chrono::seconds(1),
+            std::chrono::minutes(5), kBackoffScaling, kBackoffScaling).clone());
+  }
+  {{- if .Codec.HasLongrunningMethod }}
+  if (!options.has<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}PollingPolicyOption>()) {
+    options.set<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}PollingPolicyOption>(
+        GenericPollingPolicy<
+            {{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option::Type,
+            {{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}BackoffPolicyOption::Type>(
+            options.get<{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option>()->clone(),
+            ExponentialBackoffPolicy(std::chrono::seconds(1),
+            std::chrono::minutes(5), kBackoffScaling).clone()).clone());
+  }
+  {{- end }}
+  if (!options.has<{{ .Codec.Namespaces.Public }}::{{ .Codec.IdempotencyClassName }}Option>()) {
+    options.set<{{ .Codec.Namespaces.Public }}::{{ .Codec.IdempotencyClassName }}Option>(
+        {{ .Codec.Namespaces.Public }}::MakeDefault{{ .Codec.IdempotencyClassName }}());
+  }
+  {{- if .Codec.DisableOpenTelemetryTracing }}
+  // Explicitly disable tracing when configured to avoid recursive span exports.
+  options.set<OpenTelemetryTracingOption>(false);
+  {{- end }}
+  {{- "\n" }}
+  return options;
+}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}

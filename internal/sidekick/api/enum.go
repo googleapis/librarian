@@ -38,6 +38,12 @@ type Enum struct {
 	parent *Message
 	// The Protobuf package this enum belongs to.
 	packagez string
+	// sourceFile is the proto file where the enum is declared.
+	sourceFile string
+	// sourceLine is the 1-based line number where the enum is declared.
+	sourceLine int
+	// rawDocumentation is the unmodified leading comments from protobuf SourceCodeInfo.
+	rawDocumentation string
 	// Language specific annotations.
 	codec any
 }
@@ -69,6 +75,15 @@ func (e *Enum) Parent() *Message { return e.parent }
 // Package returns the package this enum belongs to.
 func (e *Enum) Package() string { return e.packagez }
 
+// SourceFile returns the proto file where the enum is declared.
+func (e *Enum) SourceFile() string { return e.sourceFile }
+
+// SourceLine returns the 1-based line number where the enum is declared.
+func (e *Enum) SourceLine() int { return e.sourceLine }
+
+// RawDocumentation returns the unmodified leading comments from protobuf SourceCodeInfo.
+func (e *Enum) RawDocumentation() string { return e.rawDocumentation }
+
 // Codec returns the language-specific annotations.
 func (e *Enum) Codec() any { return e.codec }
 
@@ -96,6 +111,12 @@ type EnumValue struct {
 	number int32
 	// parent returns the ancestor of this node, if any.
 	parent *Enum
+	// sourceFile is the proto file where the enum value is declared.
+	sourceFile string
+	// sourceLine is the 1-based line number where the enum value is declared.
+	sourceLine int
+	// rawDocumentation is the unmodified leading comments from protobuf SourceCodeInfo.
+	rawDocumentation string
 	// Language specific annotations.
 	codec any
 }
@@ -117,6 +138,15 @@ func (v *EnumValue) Number() int32 { return v.number }
 
 // Parent returns the parent [Enum] of this value.
 func (v *EnumValue) Parent() *Enum { return v.parent }
+
+// SourceFile returns the proto file where the enum value is declared.
+func (v *EnumValue) SourceFile() string { return v.sourceFile }
+
+// SourceLine returns the 1-based line number where the enum value is declared.
+func (v *EnumValue) SourceLine() int { return v.sourceLine }
+
+// RawDocumentation returns the unmodified leading comments from protobuf SourceCodeInfo.
+func (v *EnumValue) RawDocumentation() string { return v.rawDocumentation }
 
 // Codec returns the language-specific annotations.
 func (v *EnumValue) Codec() any { return v.codec }

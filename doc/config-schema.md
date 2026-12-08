@@ -130,6 +130,7 @@ This document describes the schema for the librarian.yaml.
 | `keep` | list of string | Lists files and directories to preserve during regeneration. These represent critical custom handwritten files (e.g., package.json, custom configs, and handwritten tests) and semi-handmade documentation files (README.md, CHANGELOG.md, .readme-partials.yaml) that are not natively generated from proto schemas but are strictly required by the post-processor's markdown generation and release tracking passes. |
 | `output` | string | Is the directory where code is written. For example, for Rust this is src/generated. |
 | `tag_format` | string | Is the template for git tags, such as "{name}/v{version}". |
+| `cpp` | [CppDefault](#cppdefault-configuration) (optional) | Contains C++-specific default configuration. |
 | `dart` | [DartPackage](#dartpackage-configuration) (optional) | Contains Dart-specific default configuration. |
 | `dotnet` | [DotnetPackage](#dotnetpackage-configuration) (optional) | Contains .NET-specific default configuration. |
 | `go` | [GoDefault](#godefault-configuration) (optional) | Contains Go-specific default configuration. |
@@ -158,6 +159,7 @@ This document describes the schema for the librarian.yaml.
 | `skip_generate` | bool | Disables code generation for this library. |
 | `skip_release` | bool | Disables release for this library. |
 | `specification_format` | string | Specifies the API specification format. Valid values are "protobuf" (default) or "discovery". |
+| `cpp` | [CppLibrary](#cpplibrary-configuration) (optional) | Contains C++-specific library configuration. |
 | `dart` | [DartPackage](#dartpackage-configuration) (optional) | Contains Dart-specific library configuration. |
 | `dotnet` | [DotnetPackage](#dotnetpackage-configuration) (optional) | Contains .NET-specific library configuration. |
 | `go` | [GoModule](#gomodule-configuration) (optional) | Contains Go-specific library configuration. |
@@ -250,6 +252,124 @@ This document describes the schema for the librarian.yaml.
 | :--- | :--- | :--- |
 | `prefix` | string | Is an acceptable prefix for the URL path (e.g., "compute/v1/projects/{project}/zones/{zone}"). |
 | `method_id` | string | Is the corresponding method ID (e.g., ".google.cloud.compute.v1.zoneOperations.get"). |
+
+## CppBespokeMethod Configuration
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `name` | string | Is the C++ method name. |
+| `return_type` | string | Is the C++ return type of the method. |
+| `parameters` | string | Is the C++ parameter list, including surrounding parentheses. |
+| `comment` | string | Is the optional Doxygen comment text emitted above the method. |
+
+## CppCommentSubstitution Configuration
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `target` | string | Is the exact substring to replace. |
+| `replacement` | string | Is the text substituted for Target. |
+
+## CppDefault Configuration
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `discovery_proto_path` | string | Is the path to the root directory of protos generated from Discovery documents (e.g., "protos"). |
+| `update_install_directories` | bool | Indicates whether to update ci/etc/expected_install_directories during full repository generation. |
+| `generate_scaffold` | bool (optional) | Indicates whether to generate full library scaffold files (README.md, BUILD.bazel, CMakeLists.txt, doc/main.dox) without quickstart samples. |
+| `clang_format_config` | string | Is an optional path to a clang-format configuration file. |
+| `class_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines literal text replacements applied to generated class comments. |
+| `method_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines literal text replacements applied to generated method comments. |
+| `parameter_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines literal text replacements applied to generated method parameter comments. |
+
+## CppHTTPOperationService Configuration
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `service` | string | Is the proto service name referenced by google.cloud.operation_service. |
+| `include_header` | string | Is the protobuf header path defining the operation request messages. |
+| `get_operation_request_type` | string | Is the fully qualified C++ type of the get-operation request message. |
+| `cancel_operation_request_type` | string | Is the fully qualified C++ type of the cancel-operation request message. |
+| `operation_path_template` | string | Is the REST URL path template used to poll and cancel operations. |
+| `documentation_url` | string | Is the URL emitted for Long Running Operation links in generated Doxygen comments. Defaults to https://google.aip.dev/151. |
+
+## CppIdempotencyOverride Configuration
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `rpc_name` | string | Is the service-qualified RPC name (e.g., "Service.Method"). |
+| `idempotency` | string | Is either "IDEMPOTENT" or "NON_IDEMPOTENT". |
+
+## CppLibrary Configuration
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `clang_format_config` | string | Overrides the default clang-format configuration file path for this library. |
+| `local_proto_path` | string | Is the root directory for local proto files (for example, "." for golden integration tests or "googleapis/gapic-showcase/schema" for showcase). |
+| `namespace_root` | string | Specifies an optional root path prefix relative to which C++ namespaces are derived from service product paths (for example, "generator/integration_tests"). When omitted, namespaces are derived relative to "google/cloud/". |
+| `omit_doc_dir` | bool | Skips generating the library doc/*.dox files. |
+| `omit_install_directories` | bool | Excludes this library's services from ci/etc/expected_install_directories. |
+| `omit_mocks_install_directory` | bool | Excludes this library's ./lib64/cmake/google_cloud_cpp_<library>_mocks entry from ci/etc/expected_install_directories while keeping any include mock paths. |
+| `generate_scaffold` | bool (optional) | Overrides CppDefault.GenerateScaffold to control whether library scaffold files (README.md, BUILD.bazel, CMakeLists.txt, doc/main.dox) are generated without quickstart samples. |
+| `bazel_deps` | list of string | Overrides the auto-discovered googleapis_deps list in generated BUILD.bazel files. |
+| `additional_bazel_deps` | list of string | Specifies additional_deps passed to cc_gapic_library in generated BUILD.bazel files. |
+| `cross_lib_deps` | list of string | Specifies CROSS_LIB_DEPS passed to google_cloud_cpp_add_gapic_library in generated CMakeLists.txt files. |
+| `class_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated class comments. |
+| `method_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated method comments. |
+| `parameter_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines library-level literal text replacements applied to generated method parameter comments. |
+| `acronyms` | list of string | Lists CamelCase tokens treated as single words when converting service names to snake_case file prefixes and environment variables (e.g., "BigQuery"). |
+| `http_operation_services` | list of [CppHTTPOperationService](#cpphttpoperationservice-configuration) (optional) | Configures polling and cancellation for custom HTTP long-running operation services referenced by google.cloud.operation_service. |
+| `pagination_overrides` | list of [CppPaginationOverride](#cpppaginationoverride-configuration) (optional) | Configures non-AIP-4233 pagination targets for RPCs using max_results and page_token / next_page_token. |
+| `services` | list of [CppService](#cppservice-configuration) (optional) | Lists the protobuf service targets generated for this library. |
+
+## CppPaginationOverride Configuration
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `field_name` | string | Is the repeated response field containing paginated items. |
+| `message_type` | string | Is the fully qualified protobuf message type of items in FieldName. |
+
+## CppService Configuration
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `service_proto_path` | string | Is the path to the service proto file relative to its proto source root (e.g., "google/cloud/secretmanager/v1/service.proto"). |
+| `product_path` | string | Is the output directory relative to the repository root (e.g., "google/cloud/secretmanager/v1"). |
+| `copyright_year` | string | Is the initial copyright year emitted in generated file license headers. |
+| `additional_proto_files` | list of string | Lists additional .proto files whose services are also generated alongside ServiceProtoPath. |
+| `omitted_services` | list of string | Lists service names (short or fully qualified) in the proto file to skip during generation. |
+| `omitted_rpcs` | list of string | Lists RPC names (bare, service-qualified, or signature-qualified) omitted from synchronous generation. |
+| `gen_async_rpcs` | list of string | Lists RPC names for which asynchronous client methods are generated. |
+| `retryable_status_codes` | list of string | Lists gRPC status codes (optionally service-qualified) treated as retryable transient errors. |
+| `omit_retry_traits` | bool | Omits generating the *_retry_traits.h header when retry traits are provided by handwritten code. |
+| `omit_client` | bool | Skips generating the *Client class, samples, and sources files. |
+| `omit_connection` | bool | Skips generating the *Connection class and its supporting policies, mocks, options, and decorators. |
+| `omit_stub_factory` | bool | Skips generating the default gRPC stub factory files. |
+| `omit_streaming_updater` | bool | Omits the default streaming updater loop so a handwritten streaming implementation can be supplied. |
+| `omit_repo_metadata` | bool | Skips generating .repo-metadata.json for this service. |
+| `generate_round_robin_decorator` | bool | Generates the round-robin stub decorator pair. |
+| `generate_rest_transport` | bool | Generates REST transport connection and stub files. |
+| `generate_grpc_transport` | bool (optional) | Controls whether gRPC transport files are generated. Defaults to true when omitted. |
+| `experimental` | bool | Adds an ExperimentalTag parameter to generated client and connection constructors. |
+| `experimental_operation_context` | bool | Threads an OperationContext parameter through generated stub and long-running operation methods. |
+| `preserve_proto_field_names_in_json` | bool | Preserves snake_case proto field names in REST JSON serialization instead of converting to camelCase. |
+| `proto_file_source` | string | Identifies the root containing ServiceProtoPath: "googleapis" (default), "discovery_document", "local", or "showcase". |
+| `endpoint_location_style` | string | Controls Make*Connection overloads: "LOCATION_INDEPENDENT" (default), "LOCATION_DEPENDENT", "LOCATION_DEPENDENT_COMPAT", or "LOCATION_OPTIONALLY_DEPENDENT". |
+| `service_endpoint_env_var` | string | Overrides the environment variable name used to override the default service endpoint. |
+| `emulator_endpoint_env_var` | string | Specifies the environment variable name used to configure an emulator endpoint. |
+| `service_config_yaml` | string | Overrides the path to the service config YAML file. |
+| `service_name_mapping` | map[string]string | Maps proto service names to generated C++ service names. |
+| `service_name_to_comment` | map[string]string | Maps effective C++ service names to replacement class documentation comments. |
+| `idempotency_overrides` | list of [CppIdempotencyOverride](#cppidempotencyoverride-configuration) (optional) | Overrides the default idempotency classification for specific RPCs. |
+| `bespoke_methods` | list of [CppBespokeMethod](#cppbespokemethod-configuration) (optional) | Declares additional handwritten methods surfaced on generated client and connection classes. |
+| `disable_opentelemetry_tracing` | bool | Sets OpenTelemetryTracingOption to false in generated option defaults. |
+| `merge_options_fn` | string | Overrides the MergeOptions helper function called by generated client constructors (e.g., "bigtable_internal::MergeOptions"). |
+| `merge_options_header` | string | Specifies an additional header included when MergeOptionsFn is customized (e.g., "google/cloud/bigtable/options.h"). |
+| `class_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines service-level literal text replacements applied to generated class comments. |
+| `method_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines service-level literal text replacements applied to generated method comments. |
+| `parameter_comment_substitutions` | list of [CppCommentSubstitution](#cppcommentsubstitution-configuration) (optional) | Defines service-level literal text replacements applied to generated method parameter comments. |
+| `acronyms` | list of string | Lists service-level CamelCase tokens treated as single words when converting service names to snake_case. |
+| `http_operation_services` | list of [CppHTTPOperationService](#cpphttpoperationservice-configuration) (optional) | Lists service-level custom HTTP long-running operation service configurations. |
+| `pagination_overrides` | list of [CppPaginationOverride](#cpppaginationoverride-configuration) (optional) | Lists service-level non-AIP-4233 pagination targets. |
 
 ## DartPackage Configuration
 

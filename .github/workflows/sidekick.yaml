@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-name: Sidekick (Rust, Swift)
+name: Sidekick (C++, Rust, Swift)
 on: [push, pull_request, merge_group]
 permissions:
   contents: read
@@ -41,7 +41,7 @@ jobs:
           git --version
           tar --version
       - name: Run tests and check coverage
-        run: go run ./tool/cmd/coverage ./internal/sidekick/... ./internal/librarian/rust ./internal/librarian/swift
+        run: go run ./tool/cmd/coverage ./internal/sidekick/... ./internal/librarian/cpp ./internal/librarian/rust ./internal/librarian/swift
   integration:
     runs-on: ubuntu-26.04
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

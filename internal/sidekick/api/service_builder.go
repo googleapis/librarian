@@ -120,3 +120,27 @@ func (b *ServiceBuilder) WithQuickstartMethod(method *Method) *ServiceBuilder {
 	b.s.quickstartMethod = method
 	return b
 }
+
+// WithAPIVersion sets the google.api.api_version option for the service.
+func (b *ServiceBuilder) WithAPIVersion(version string) *ServiceBuilder {
+	b.s.apiVersion = version
+	return b
+}
+
+// WithSourceFile sets the proto file where the service is declared.
+func (b *ServiceBuilder) WithSourceFile(file string) *ServiceBuilder {
+	b.s.sourceFile = file
+	return b
+}
+
+// WithSourceLine sets the 1-based line number where the service is declared.
+func (b *ServiceBuilder) WithSourceLine(line int) *ServiceBuilder {
+	b.s.sourceLine = line
+	return b
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the service.
+func (b *ServiceBuilder) WithRawDocumentation(doc string) *ServiceBuilder {
+	b.s.rawDocumentation = doc
+	return b
+}

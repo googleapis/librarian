@@ -19,6 +19,7 @@ import (
 	"fmt"
 
 	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/librarian/cpp"
 	"github.com/googleapis/librarian/internal/librarian/dart"
 	"github.com/googleapis/librarian/internal/librarian/golang"
 	"github.com/googleapis/librarian/internal/librarian/java"
@@ -70,6 +71,8 @@ Examples:
 				}
 			}
 			switch lang {
+			case config.LanguageCpp:
+				return cpp.Install(ctx, tools)
 			case config.LanguageDart:
 				return dart.Install(ctx, tools)
 			case config.LanguageFake:

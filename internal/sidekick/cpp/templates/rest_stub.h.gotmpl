@@ -1,0 +1,113 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_REST_STUB_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_REST_STUB_H
+{{- "\n" }}
+#include "google/cloud/completion_queue.h"
+#include "google/cloud/internal/rest_client.h"
+#include "google/cloud/internal/rest_context.h"
+#include "google/cloud/status_or.h"
+#include "google/cloud/version.h"
+{{- range .Codec.AdditionalProtoHeaders }}
+#include "{{ . }}"
+{{- end }}
+{{- range .Codec.MixinProtoHeaders }}
+#include "{{ . }}"
+{{- end }}
+#include "{{ .Codec.ProtoHeaderPath }}"
+{{- if .Codec.RestStubLROHeader }}
+#include "{{ .Codec.RestStubLROHeader }}"
+{{- end }}
+#include <memory>
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+
+class {{ .Codec.RestStubClassName }} {
+ public:
+  virtual ~{{ .Codec.RestStubClassName }}() = default;
+  {{- range .Codec.Methods }}
+  {{- if .Codec.IsRestMethod }}
+  {{- if .Codec.IsLongrunning }}
+
+  virtual future<StatusOr<{{ .Codec.ResponseCppType }}>> Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue& cq,
+      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request) = 0;
+
+  virtual StatusOr<{{ .Codec.ResponseCppType }}> {{ .Codec.Name }}(
+      google::cloud::rest_internal::RestContext& rest_context,
+      Options const& options, {{ .Codec.RequestCppType }} const& request) = 0;
+  {{- else }}
+
+  virtual {{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }} {{ .Codec.Name }}(
+      google::cloud::rest_internal::RestContext& rest_context,
+      Options const& options, {{ .Codec.RequestCppType }} const& request) = 0;
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- range .Codec.AsyncMethods }}
+  {{- if .Codec.IsRestAsyncMethod }}
+
+  virtual future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}> Async{{ .Codec.Name }}(
+      google::cloud::CompletionQueue& cq,
+      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.RequestCppType }} const& request) = 0;
+  {{- end }}
+  {{- end }}
+  {{- if .Codec.HasLongrunningMethod }}
+
+  virtual future<StatusOr<{{ .Codec.LongrunningService.ResponseCppType }}>> AsyncGetOperation(
+      google::cloud::CompletionQueue& cq,
+      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.LongrunningService.GetOperationRequestType }} const& request) = 0;
+
+  virtual future<Status> AsyncCancelOperation(
+      google::cloud::CompletionQueue& cq,
+      std::unique_ptr<google::cloud::rest_internal::RestContext> rest_context,
+      google::cloud::internal::ImmutableOptions options,
+      {{ .Codec.LongrunningService.CancelOperationRequestType }} const& request) = 0;
+  {{- end }}
+};
+
+class Default{{ .Codec.RestStubClassName }} : public {{ .Codec.RestStubClassName }} {
+ public:
+  ~Default{{ .Codec.RestStubClassName }}() override = default;
+
+  explicit Default{{ .Codec.RestStubClassName }}(Options options);
+  Default{{ .Codec.RestStubClassName }}(
+      std::shared_ptr<rest_internal::RestClient> service,
+      {{- if .Codec.HasLongrunningMethod }}
+      std::shared_ptr<rest_internal::RestClient> operations,
+      {{- end }}
+      Options options);
+  {{- include "templates/partials/rest_stub_public_methods" .Codec }}
+
+ private:
+  std::shared_ptr<rest_internal::RestClient> service_;
+  {{- if .Codec.HasLongrunningMethod }}
+  std::shared_ptr<rest_internal::RestClient> operations_;
+  {{- end }}
+  Options options_;
+};
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_REST_STUB_H

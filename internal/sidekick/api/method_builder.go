@@ -14,6 +14,8 @@
 
 package api
 
+import "slices"
+
 // MethodBuilder builds a [Method] instance.
 type MethodBuilder struct {
 	m Method
@@ -240,8 +242,79 @@ func (b *MethodBuilder) WithIsAIPStandardList(isList bool) *MethodBuilder {
 	return b
 }
 
+// WithSourceFile sets the proto file where the method is declared.
+func (b *MethodBuilder) WithSourceFile(file string) *MethodBuilder {
+	b.m.sourceFile = file
+	return b
+}
+
+// WithSourceLine sets the 1-based line number where the method is declared.
+func (b *MethodBuilder) WithSourceLine(line int) *MethodBuilder {
+	b.m.sourceLine = line
+	return b
+}
+
+// WithRawDocumentation sets the unmodified leading comments for the method.
+func (b *MethodBuilder) WithRawDocumentation(doc string) *MethodBuilder {
+	b.m.rawDocumentation = doc
+	return b
+}
+
+// WithOperationService sets the google.cloud.operation_service option value.
+func (b *MethodBuilder) WithOperationService(service string) *MethodBuilder {
+	b.m.operationService = service
+	return b
+}
+
+// WithRawMethodSignatures sets the exact google.api.method_signature strings.
+func (b *MethodBuilder) WithRawMethodSignatures(signatures ...string) *MethodBuilder {
+	b.m.rawMethodSignatures = slices.Clone(signatures)
+	return b
+}
+
+// WithRawHTTP sets the unmodified google.api.http rule for the method.
+func (b *MethodBuilder) WithRawHTTP(rule *RawHTTPRule) *MethodBuilder {
+	b.m.rawHTTP = rule.Clone()
+	return b
+}
+
+// WithProtoRawHTTP sets the proto-declared google.api.http rule before YAML overrides.
+func (b *MethodBuilder) WithProtoRawHTTP(rule *RawHTTPRule) *MethodBuilder {
+	b.m.protoRawHTTP = rule.Clone()
+	return b
+}
+
+// WithRawRoutingParameters sets the unmodified google.api.routing parameters.
+func (b *MethodBuilder) WithRawRoutingParameters(params ...*RawRoutingParameter) *MethodBuilder {
+	b.m.rawRoutingParameters = cloneRawRoutingParameters(params)
+	return b
+}
+
+// WithMixinFromHTTPRules sets whether this mixin method matched serviceConfig.Http.Rules.
+func (b *MethodBuilder) WithMixinFromHTTPRules(fromRules bool) *MethodBuilder {
+	b.m.mixinFromHTTPRules = fromRules
+	return b
+}
+
+// WithMixinInServiceConfigAPIs sets whether this mixin method's source service was declared in serviceConfig.Apis.
+func (b *MethodBuilder) WithMixinInServiceConfigAPIs(inAPIs bool) *MethodBuilder {
+	b.m.mixinInServiceConfigAPIs = inAPIs
+	return b
+}
+
+// WithConfiguredAutoPopulatedFieldNames sets the configured auto_populated_fields names.
+func (b *MethodBuilder) WithConfiguredAutoPopulatedFieldNames(names ...string) *MethodBuilder {
+	b.m.configuredAutoPopulatedFieldNames = slices.Clone(names)
+	return b
+}
+
 // Build returns the constructed [Method].
 func (b *MethodBuilder) Build() *Method {
 	m := b.m
+	m.rawMethodSignatures = slices.Clone(b.m.rawMethodSignatures)
+	m.rawHTTP = b.m.rawHTTP.Clone()
+	m.protoRawHTTP = b.m.protoRawHTTP.Clone()
+	m.rawRoutingParameters = cloneRawRoutingParameters(b.m.rawRoutingParameters)
+	m.configuredAutoPopulatedFieldNames = slices.Clone(b.m.configuredAutoPopulatedFieldNames)
 	return &m
 }

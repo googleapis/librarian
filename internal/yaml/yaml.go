@@ -55,8 +55,12 @@ func Unmarshal[T any](data []byte) (*T, error) {
 
 // Marshal converts a value to formatted YAML.
 func Marshal(v any) ([]byte, error) {
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
+	// Encode with 2-space indentation before parsing into a yaml.Node.
+	// (*yaml.Node).Encode uses yaml.v3's default 4-space indentation, which
+	// emits invalid `|4-` block scalars inside sequences of mappings when a
+	// string starts with a space or line break.
+	var raw bytes.Buffer
+	enc := yaml.NewEncoder(&raw)
 	enc.SetIndent(2)
 	if err := enc.Encode(v); err != nil {
 		return nil, err
@@ -64,7 +68,46 @@ func Marshal(v any) ([]byte, error) {
 	if err := enc.Close(); err != nil {
 		return nil, err
 	}
-	return format(buf.Bytes())
+
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw.Bytes(), &doc); err != nil {
+		return nil, err
+	}
+	if quoteLeadingNewlineScalars(&doc) {
+		raw.Reset()
+		enc = yaml.NewEncoder(&raw)
+		enc.SetIndent(2)
+		if err := enc.Encode(&doc); err != nil {
+			return nil, err
+		}
+		if err := enc.Close(); err != nil {
+			return nil, err
+		}
+	}
+
+	return format(raw.Bytes())
+}
+
+// quoteLeadingNewlineScalars forces double-quoted style on string scalars
+// starting with a line break because yamlfmt's forked YAML emitter drops a
+// leading newline on literal block scalars.
+func quoteLeadingNewlineScalars(node *yaml.Node) bool {
+	if node == nil {
+		return false
+	}
+	updated := false
+	if node.Kind == yaml.ScalarNode && node.Tag == "!!str" &&
+		(strings.HasPrefix(node.Value, "\n") || strings.HasPrefix(node.Value, "\r")) &&
+		node.Style != yaml.DoubleQuotedStyle {
+		node.Style = yaml.DoubleQuotedStyle
+		updated = true
+	}
+	for _, child := range node.Content {
+		if quoteLeadingNewlineScalars(child) {
+			updated = true
+		}
+	}
+	return updated
 }
 
 // Read reads a YAML file and unmarshals it into a value of type T.

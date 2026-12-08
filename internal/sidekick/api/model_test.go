@@ -39,6 +39,8 @@ func allowUnexported() cmp.Option {
 		PathSegment{},
 		PathTemplate{},
 		PathVariable{},
+		RawHTTPRule{},
+		RawRoutingParameter{},
 		Resource{},
 		ResourceNamePattern{},
 		ResourceNameSegment{},
@@ -51,6 +53,7 @@ func allowUnexported() cmp.Option {
 		SampleInfo{},
 		SampleValue{},
 		Service{},
+		SourceLocation{},
 		TargetResource{},
 	)
 }

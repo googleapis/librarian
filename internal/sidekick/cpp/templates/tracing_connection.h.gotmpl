@@ -1,0 +1,54 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_CONNECTION_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_CONNECTION_H
+{{- "\n" }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "google/cloud/version.h"
+#include <memory>
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+class {{ .Codec.TracingConnectionClassName }}
+    : public {{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }} {
+ public:
+  ~{{ .Codec.TracingConnectionClassName }}() override = default;
+
+  explicit {{ .Codec.TracingConnectionClassName }}(
+    std::shared_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }}> child);
+
+  Options options() override { return child_->options(); }
+  {{- include "templates/partials/connection_override_decls" .Codec }}
+
+ private:
+  std::shared_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }}> child_;
+};
+
+/**
+ * Conditionally applies the tracing decorator to the given connection.
+ *
+ * The connection is only decorated if tracing is enabled (as determined by the
+ * connection's options).
+ */
+std::shared_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }}>
+Make{{ .Codec.TracingConnectionClassName }}(
+    std::shared_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }}> conn);
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_TRACING_CONNECTION_H

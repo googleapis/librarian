@@ -1,0 +1,85 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+#ifndef {{ .Codec.PublicHeaderGuardPrefix }}_REST_CONNECTION_H
+#define {{ .Codec.PublicHeaderGuardPrefix }}_REST_CONNECTION_H
+{{- "\n" }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "google/cloud/options.h"
+#include "google/cloud/version.h"
+#include <memory>
+{{- if .Codec.HasLocationEndpointParam }}
+#include <string>
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
+
+/**
+ * A factory function to construct an object of type `{{ .Codec.ConnectionClassName }}`
+ * that uses REST over HTTP as transport in lieu of gRPC. REST transport should
+ * only be used for services that do not support gRPC or if the existing network
+ * configuration precludes using gRPC.
+ *
+ * The returned connection object should not be used directly; instead it
+ * should be passed as an argument to the constructor of {{ .Codec.ClientClassName }}.
+ *
+ * The optional @p options argument may be used to configure aspects of the
+ * returned `{{ .Codec.ConnectionClassName }}`. Expected options are any of the types in
+ * the following option lists:
+ *
+ * - `google::cloud::CommonOptionList`
+ * - `google::cloud::RestOptionList`
+ * - `google::cloud::UnifiedCredentialsOptionList`
+ * - `google::cloud::{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}PolicyOptionList`
+ *
+ * @note Unexpected options will be ignored. To log unexpected options instead,
+ *     set `GOOGLE_CLOUD_CPP_ENABLE_CLOG=yes` in the environment.
+ *
+ {{- if .Codec.HasLocationEndpointParam }}
+ * @param location Sets the prefix for the default `EndpointOption` value.
+ {{- end }}
+ * @param options (optional) Configure the `{{ .Codec.ConnectionClassName }}` created by
+ * this function.
+ */
+std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassName }}Rest(
+    {{ if .Codec.IsExperimental }}ExperimentalTag, {{ end }}{{ if .Codec.HasLocationEndpointParam }}std::string const& location, {{ end }}Options options = {});
+{{- if .Codec.IsLocationDependentCompat }}
+
+/**
+ * A backwards-compatible version of the previous factory function.  Unless
+ * the service also offers a global endpoint, the default value of the
+ * `EndpointOption` may be useless, in which case it must be overridden.
+ *
+ * @deprecated Please use the `location` overload instead.
+ */
+std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassName }}Rest(
+    {{ if .Codec.IsExperimental }}ExperimentalTag, {{ end }}Options options = {});
+{{- else if .Codec.IsLocationOptionallyDependent }}
+
+/**
+ * A factory function to construct an object of type `{{ .Codec.ConnectionClassName }}`.
+ *
+ * This overload of `Make{{ .Codec.ConnectionClassName }}Rest` does not require a location
+ * argument, creating a connection to the global service endpoint.
+ */
+std::shared_ptr<{{ .Codec.ConnectionClassName }}> Make{{ .Codec.ConnectionClassName }}Rest(
+    {{ if .Codec.IsExperimental }}ExperimentalTag, {{ end }}Options options = {});
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Public }}
+{{- "\n" }}
+#endif  // {{ .Codec.PublicHeaderGuardPrefix }}_REST_CONNECTION_H

@@ -1,0 +1,128 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_REST_CONNECTION_IMPL_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_REST_CONNECTION_IMPL_H
+{{- "\n" }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "{{ .Codec.HeaderPrefix }}_connection_idempotency_policy.h"
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_rest_stub.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_retry_traits.h"
+#include "google/cloud/background_threads.h"
+#include "google/cloud/backoff_policy.h"
+#include "google/cloud/options.h"
+#include "google/cloud/status_or.h"
+{{- if .Codec.HasPaginatedMethod }}
+#include "google/cloud/stream_range.h"
+{{- end }}
+#include "google/cloud/version.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "{{ .Codec.LROIncludeHeader }}"
+{{- end }}
+#include <memory>
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+
+class {{ .Codec.RestConnectionImplClassName }}
+    : public {{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }} {
+ public:
+  ~{{ .Codec.RestConnectionImplClassName }}() override = default;
+
+  {{ .Codec.RestConnectionImplClassName }}(
+    std::unique_ptr<google::cloud::BackgroundThreads> background,
+    std::shared_ptr<{{ .Codec.Namespaces.Internal }}::{{ .Codec.RestStubClassName }}> stub,
+    Options options);
+
+  Options options() override { return options_; }
+  {{- range .Codec.Methods }}
+  {{- if .Codec.IsRestMethod }}
+  {{- if .Codec.IsPaginated }}
+
+  StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>
+  {{ .Codec.Name }}({{ .Codec.RequestCppType }} request) override;
+  {{- else if .Codec.IsLongrunning }}
+  {{- if .Codec.IsResponseEmpty }}
+
+  future<Status>
+  {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) override;
+
+  StatusOr<{{ .Codec.Longrunning.OperationCppType }}>
+  {{ .Codec.Name }}(NoAwaitTag,
+      {{ .Codec.RequestCppType }} const& request) override;
+
+  future<Status>
+  {{ .Codec.Name }}(
+      {{ .Codec.Longrunning.OperationCppType }} const& operation) override;
+  {{- "\n" }}
+  {{- else }}
+
+  future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
+  {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) override;
+
+  StatusOr<{{ .Codec.Longrunning.OperationCppType }}>
+  {{ .Codec.Name }}(NoAwaitTag,
+      {{ .Codec.RequestCppType }} const& request) override;
+
+  future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
+  {{ .Codec.Name }}(
+      {{ .Codec.Longrunning.OperationCppType }} const& operation) override;
+  {{- end }}
+  {{- else }}
+
+  {{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}
+  {{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) override;
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- range .Codec.AsyncMethods }}
+  {{- if .Codec.IsRestAsyncMethod }}
+
+  future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}>
+  Async{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request) override;
+  {{- end }}
+  {{- end }}
+
+ private:
+  static std::unique_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}>
+  retry_policy(Options const& options) {
+    return options.get<{{ .Codec.Namespaces.Public }}::{{ .Codec.RetryPolicyName }}Option>()->clone();
+  }
+
+  static std::unique_ptr<BackoffPolicy> backoff_policy(Options const& options) {
+    return options.get<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}BackoffPolicyOption>()->clone();
+  }
+
+  static std::unique_ptr<{{ .Codec.Namespaces.Public }}::{{ .Codec.IdempotencyClassName }}>
+  idempotency_policy(Options const& options) {
+    return options.get<{{ .Codec.Namespaces.Public }}::{{ .Codec.IdempotencyClassName }}Option>()->clone();
+  }
+  {{- if .Codec.HasLongrunningMethod }}
+
+  static std::unique_ptr<PollingPolicy> polling_policy(Options const& options) {
+    return options.get<{{ .Codec.Namespaces.Public }}::{{ .Codec.Name }}PollingPolicyOption>()->clone();
+  }
+  {{- end }}
+
+  std::unique_ptr<google::cloud::BackgroundThreads> background_;
+  std::shared_ptr<{{ .Codec.Namespaces.Internal }}::{{ .Codec.RestStubClassName }}> stub_;
+  Options options_;
+};
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_REST_CONNECTION_IMPL_H

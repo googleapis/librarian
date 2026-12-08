@@ -1,0 +1,91 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+#ifndef {{ .Codec.InternalHeaderGuardPrefix }}_CONNECTION_IMPL_H
+#define {{ .Codec.InternalHeaderGuardPrefix }}_CONNECTION_IMPL_H
+{{- "\n" }}
+#include "{{ .Codec.HeaderPrefix }}_connection.h"
+#include "{{ .Codec.HeaderPrefix }}_connection_idempotency_policy.h"
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_retry_traits.h"
+#include "{{ .Codec.InternalHeaderPrefix }}_stub.h"
+{{- if .Codec.HasBidirStreamingMethod }}
+#include "google/cloud/async_streaming_read_write_rpc.h"
+{{- end }}
+#include "google/cloud/background_threads.h"
+#include "google/cloud/backoff_policy.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/cloud/future.h"
+{{- end }}
+{{- if .Codec.HasRequestID }}
+#include "google/cloud/internal/invocation_id_generator.h"
+{{- end }}
+#include "google/cloud/options.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/cloud/polling_policy.h"
+{{- end }}
+#include "google/cloud/status_or.h"
+{{- if .Codec.HasStreamingReadOrPaginatedMethod }}
+#include "google/cloud/stream_range.h"
+{{- end }}
+#include "google/cloud/version.h"
+{{- if .Codec.HasLongrunningMethod }}
+#include "google/longrunning/operations.grpc.pb.h"
+{{- end }}
+#include <memory>
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Internal }}
+{{- range .Codec.Methods }}
+{{- if .Codec.IsStreamingRead }}
+{{- "\n" }}
+void {{ .Codec.Service.Name }}{{ .Codec.Name }}StreamingUpdater(
+    {{ .Codec.ResponseCppType }} const& response,
+    {{ .Codec.RequestCppType }}& request);
+{{- end }}
+{{- end }}
+{{- "\n" }}
+class {{ .Codec.ConnectionClassName }}Impl
+    : public {{ .Codec.Namespaces.Public }}::{{ .Codec.ConnectionClassName }} {
+ public:
+  ~{{ .Codec.ConnectionClassName }}Impl() override = default;
+
+  {{ .Codec.ConnectionClassName }}Impl(
+    std::unique_ptr<google::cloud::BackgroundThreads> background,
+    std::shared_ptr<{{ .Codec.Namespaces.Internal }}::{{ .Codec.StubClassName }}> stub,
+    Options options);
+
+  Options options() override { return options_; }
+  {{- include "templates/partials/connection_override_decls" .Codec }}
+  {{- range .Codec.BespokeMethods }}
+  {{- "\n" }}
+  {{ .ReturnType }} {{ .Name }}{{ .HeaderParams }} override;
+  {{- end }}
+
+ private:
+  std::unique_ptr<google::cloud::BackgroundThreads> background_;
+  std::shared_ptr<{{ .Codec.Namespaces.Internal }}::{{ .Codec.StubClassName }}> stub_;
+  Options options_;
+  {{- if .Codec.HasRequestID }}
+  std::shared_ptr<google::cloud::internal::InvocationIdGenerator>
+      invocation_id_generator_ =
+          std::make_shared<google::cloud::internal::InvocationIdGenerator>();
+  {{- end }}
+};
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Internal }}
+{{- "\n" }}
+#endif  // {{ .Codec.InternalHeaderGuardPrefix }}_CONNECTION_IMPL_H

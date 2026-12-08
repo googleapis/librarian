@@ -58,6 +58,25 @@ func parseRoutingAnnotations(methodID string, m *descriptorpb.MethodDescriptorPr
 	return info, nil
 }
 
+func parseRawRoutingParameters(m *descriptorpb.MethodDescriptorProto) []*api.RawRoutingParameter {
+	if !proto.HasExtension(m.GetOptions(), eRouting) {
+		return nil
+	}
+	rule, ok := proto.GetExtension(m.GetOptions(), eRouting).(*routingRule)
+	if !ok || rule == nil {
+		return nil
+	}
+	rps := rule.GetRoutingParameters()
+	params := make([]*api.RawRoutingParameter, 0, len(rps))
+	for _, rp := range rps {
+		params = append(params, &api.RawRoutingParameter{
+			Field:        rp.GetField(),
+			PathTemplate: rp.GetPathTemplate(),
+		})
+	}
+	return params
+}
+
 func parseRoutingInfo(methodID string, routing *routingParameter) (*api.RoutingInfo, error) {
 	pathTemplate := routing.GetPathTemplate()
 	fieldName := routing.GetField()

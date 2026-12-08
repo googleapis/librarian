@@ -1,0 +1,218 @@
+{{/*
+Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+{{- include "templates/partials/license" .Codec.License }}
+{{- "\n" }}
+{{- if .Codec.UsesDeprecatedSignatureField }}
+#include "google/cloud/internal/disable_deprecation_warnings.inc"
+{{- end }}
+#include "{{ .Codec.HeaderPrefix }}_client.h"
+{{- if .Codec.HasMergeOptionsHeader }}
+#include "{{ .Codec.MergeOptionsHeader }}"
+{{- end }}
+#include <memory>
+{{- if .Codec.HasIAM }}
+#include "{{ .Codec.HeaderPrefix }}_options.h"
+#include <thread>
+{{- end }}
+#include <utility>
+{{- "\n" }}
+{{- include "templates/partials/namespace_open" .Codec.Namespaces.Public }}
+
+{{ .Codec.ClientClassName }}::{{ .Codec.ClientClassName }}({{ if .Codec.IsExperimental }}ExperimentalTag,{{ end }}
+    std::shared_ptr<{{ .Codec.ConnectionClassName }}> connection, Options opts)
+    : connection_(std::move(connection)),
+      options_({{ .Codec.MergeOptionsFn }}(std::move(opts),
+      connection_->options())) {}
+{{ .Codec.ClientClassName }}::~{{ .Codec.ClientClassName }}() = default;
+{{- range .Codec.Methods }}
+{{- if .Codec.IsBidirStreaming }}
+
+std::unique_ptr<::google::cloud::AsyncStreamingReadWriteRpc<
+    {{ .Codec.RequestCppType }},
+    {{ .Codec.ResponseCppType }}>>
+{{ .Codec.Service.ClientClassName }}::Async{{ .Codec.Name }}(Options opts) {
+  internal::OptionsSpan span(
+      {{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
+  return connection_->Async{{ .Codec.Name }}();
+}
+{{- else }}
+{{- range .Codec.Signatures }}
+{{- if .Method.IsPlainUnary }}
+
+{{ if .Method.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Method.ResponseCppType }}>{{ end }}
+{{ .Method.Service.ClientClassName }}::{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
+  internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
+  {{ .Method.RequestCppType }} request;
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
+  return connection_->{{ .Method.Name }}(request);
+}
+{{- else if .Method.IsLongrunning }}
+
+future<StatusOr<{{ .Method.Longrunning.DeducedResponseCppType }}>>
+{{ .Method.Service.ClientClassName }}::{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
+  internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
+  {{ .Method.RequestCppType }} request;
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
+  return connection_->{{ .Method.Name }}(request);
+}
+
+StatusOr<{{ .Method.Longrunning.OperationCppType }}>
+{{ .Method.Service.ClientClassName }}::{{ .Method.Name }}(NoAwaitTag, {{ template "templates/partials/client_sig_params" . }}Options opts) {
+  internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
+  {{ .Method.RequestCppType }} request;
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
+  return connection_->{{ .Method.Name }}(NoAwaitTag{}, request);
+}
+{{- else if .Method.IsPaginated }}
+
+StreamRange<{{ template "templates/partials/pagination_range_type" .Method.Pagination }}>
+{{ .Method.Service.ClientClassName }}::{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
+  internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
+  {{ .Method.RequestCppType }} request;
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
+  return connection_->{{ .Method.Name }}(request);
+}
+{{- else if .Method.IsStreamingRead }}
+
+StreamRange<{{ .Method.ResponseCppType }}>
+{{ .Method.Service.ClientClassName }}::{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
+  internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
+  {{ .Method.RequestCppType }} request;
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
+  return connection_->{{ .Method.Name }}(request);
+}
+{{- end }}
+{{- if .Method.IsIAMConcurrencySetMethod }}
+
+StatusOr<{{ .Method.Service.IAMConcurrency.ResponseCppType }}>
+{{ .Method.Service.ClientClassName }}::{{ .Method.Service.IAMConcurrency.SetMethodName }}(std::string const& resource, IamUpdater const& updater, Options opts) {
+  internal::CheckExpectedOptions<{{ .Method.Service.Name }}BackoffPolicyOption>(opts, __func__);
+  internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
+  {{ .Method.Service.IAMConcurrency.GetRequestCppType }} get_request;
+  get_request.set_resource(resource);
+  {{ .Method.Service.IAMConcurrency.SetRequestCppType }} set_request;
+  set_request.set_resource(resource);
+  auto backoff_policy = internal::CurrentOptions().get<{{ .Method.Service.Name }}BackoffPolicyOption>();
+  if (backoff_policy != nullptr) {
+    backoff_policy = backoff_policy->clone();
+  }
+  for (;;) {
+    auto recent = connection_->{{ .Method.Service.IAMConcurrency.GetMethodName }}(get_request);
+    if (!recent) {
+      return recent.status();
+    }
+    auto policy = updater(*std::move(recent));
+    if (!policy) {
+      return internal::CancelledError(
+          "updater did not yield a policy",
+          GCP_ERROR_INFO().WithMetadata("gl-cpp.error.origin", "client"));
+    }
+    *set_request.mutable_policy() = *std::move(policy);
+    auto result = connection_->{{ .Method.Service.IAMConcurrency.SetMethodName }}(set_request);
+    if (result ||
+        result.status().code() != StatusCode::kAborted ||
+        backoff_policy == nullptr) {
+      return result;
+    }
+    std::this_thread::sleep_for(backoff_policy->OnCompletion());
+  }
+}
+{{- end }}
+{{- end }}
+{{- if .Codec.IsPlainUnary }}
+
+{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}
+{{ .Codec.Service.ClientClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request, Options opts) {
+  internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
+  return connection_->{{ .Codec.Name }}(request);
+}
+{{- else if .Codec.IsLongrunning }}
+
+future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
+{{ .Codec.Service.ClientClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request, Options opts) {
+  internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
+  return connection_->{{ .Codec.Name }}(request);
+}
+
+StatusOr<{{ .Codec.Longrunning.OperationCppType }}>
+{{ .Codec.Service.ClientClassName }}::{{ .Codec.Name }}(NoAwaitTag, {{ .Codec.RequestCppType }} const& request, Options opts) {
+  internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
+  return connection_->{{ .Codec.Name }}(NoAwaitTag{}, request);
+}
+
+future<StatusOr<{{ .Codec.Longrunning.DeducedResponseCppType }}>>
+{{ .Codec.Service.ClientClassName }}::{{ .Codec.Name }}({{ .Codec.Longrunning.OperationCppType }} const& operation, Options opts) {
+  internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
+  return connection_->{{ .Codec.Name }}(operation);
+}
+{{- else if .Codec.IsPaginated }}
+
+StreamRange<{{ template "templates/partials/pagination_range_type" .Codec.Pagination }}>
+{{ .Codec.Service.ClientClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} request, Options opts) {
+  internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
+  return connection_->{{ .Codec.Name }}(std::move(request));
+}
+{{- else if .Codec.IsStreamingRead }}
+
+StreamRange<{{ .Codec.ResponseCppType }}>
+{{ .Codec.Service.ClientClassName }}::{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request, Options opts) {
+  internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
+  return connection_->{{ .Codec.Name }}(request);
+}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range .Codec.AsyncMethods }}
+{{- if .Codec.IsPlainUnary }}
+{{- range .Codec.Signatures }}
+
+future<{{ if .Method.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Method.ResponseCppType }}>{{ end }}>
+{{ .Method.Service.ClientClassName }}::Async{{ .Method.Name }}({{ template "templates/partials/client_sig_params" . }}Options opts) {
+  internal::OptionsSpan span({{ .Method.Service.MergeOptionsFn }}(std::move(opts), options_));
+  {{ .Method.RequestCppType }} request;
+  {{- if .HasParams }}
+  {{- include "templates/partials/client_sig_setters" . }}
+  {{- end }}
+  return connection_->Async{{ .Method.Name }}(request);
+}
+{{- end }}
+
+future<{{ if .Codec.IsResponseEmpty }}Status{{ else }}StatusOr<{{ .Codec.ResponseCppType }}>{{ end }}>
+{{ .Codec.Service.ClientClassName }}::Async{{ .Codec.Name }}({{ .Codec.RequestCppType }} const& request, Options opts) {
+  internal::OptionsSpan span({{ .Codec.Service.MergeOptionsFn }}(std::move(opts), options_));
+  return connection_->Async{{ .Codec.Name }}(request);
+}
+{{- end }}
+{{- end }}
+{{- range .Codec.BespokeMethods }}
+
+{{ .ReturnType }} {{ $.Codec.ClientClassName }}::{{ .Name }}{{ .ClientCcParams }} {
+  internal::OptionsSpan span({{ $.Codec.MergeOptionsFn }}(std::move(opts), options_));
+  return connection_->{{ .Name }}(request);
+}
+{{- end }}
+{{- "\n" }}
+{{- include "templates/partials/namespace_close" .Codec.Namespaces.Public }}

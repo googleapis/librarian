@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/librarian/cpp"
 	"github.com/googleapis/librarian/internal/librarian/dart"
 	"github.com/googleapis/librarian/internal/librarian/golang"
 	"github.com/googleapis/librarian/internal/librarian/java"
@@ -119,7 +120,11 @@ func tidyLibrary(cfg *config.Config, lib *config.Library) (*config.Library, erro
 }
 
 func isDerivableOutput(cfg *config.Config, lib *config.Library) bool {
-	derivedOutput := defaultOutput(cfg.Language, lib.Name, lib.APIs[0].Path, cfg.Default.Output)
+	var defaultOut string
+	if cfg.Default != nil {
+		defaultOut = cfg.Default.Output
+	}
+	derivedOutput := defaultOutput(cfg.Language, lib.Name, lib.APIs[0].Path, defaultOut)
 	return lib.Output == derivedOutput
 }
 
@@ -177,6 +182,7 @@ func validateLibraries(cfg *config.Config) error {
 // languageValidators maps a language to a function that validates the language-specific
 // configuration.
 var languageValidators = map[string]func(*config.Config) error{
+	config.LanguageCpp:  cpp.Validate,
 	config.LanguageDart: dart.Validate,
 	config.LanguageJava: java.Validate,
 	config.LanguagePhp:  php.Validate,
@@ -193,6 +199,7 @@ func validateLanguageConfig(cfg *config.Config) error {
 // languageTidiers maps a language to a function that tidies the language-specific
 // configuration.
 var languageTidiers = map[string]func(*config.Library) (*config.Library, error){
+	config.LanguageCpp:    cpp.Tidy,
 	config.LanguageJava:   java.Tidy,
 	config.LanguageNodejs: nodejs.Tidy,
 	config.LanguagePhp:    php.Tidy,

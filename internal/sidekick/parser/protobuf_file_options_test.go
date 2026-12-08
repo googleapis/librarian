@@ -22,6 +22,7 @@ import (
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/api/apitest"
 	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/known/apipb"
 	"google.golang.org/protobuf/types/pluginpb"
 )
 
@@ -43,7 +44,7 @@ func TestProtobuf_FileOptions(t *testing.T) {
 		WithGoPackage("cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb").
 		WithPhpNamespace("Google\\Cloud\\TestData\\V1").
 		WithRubyPackage("Google::Cloud::TestData::V1")
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreProtoMetadata()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -122,7 +123,7 @@ func TestProtobuf_FileOptionsFromRequest(t *testing.T) {
 				WithGoPackage("cloud.google.com/go/testdata/apiv1/testdatapb;testdatapb").
 				WithPhpNamespace("Google\\Cloud\\TestData\\V1").
 				WithRubyPackage("Google::Cloud::TestData::V1")
-			if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+			if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreProtoMetadata()); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
@@ -406,5 +407,96 @@ func TestProtobuf_UpdateFileOptionError(t *testing.T) {
 				t.Errorf("protobufUpdateFileOption(%q, %q) = %q, want error", test.current, test.update, got)
 			}
 		})
+	}
+}
+
+func TestProtobuf_PreferSourcePackageForExplicitProtoFiles(t *testing.T) {
+	serviceConfig := &serviceconfig.Service{
+		Name:  "containeranalysis.googleapis.com",
+		Title: "Container Analysis API",
+		Apis: []*apipb.Api{
+			{Name: "google.devtools.containeranalysis.v1.ContainerAnalysis"},
+		},
+	}
+	grafeasFile := &descriptorpb.FileDescriptorProto{
+		Name:    new("grafeas/v1/grafeas.proto"),
+		Package: new("grafeas.v1"),
+		Syntax:  new("proto3"),
+		Service: []*descriptorpb.ServiceDescriptorProto{
+			{Name: new("Grafeas")},
+		},
+	}
+	emptyFile := &descriptorpb.FileDescriptorProto{
+		Name:    new("grafeas/v1/empty.proto"),
+		Package: new("grafeas.v1"),
+		Syntax:  new("proto3"),
+	}
+
+	for _, test := range []struct {
+		name            string
+		file            *descriptorpb.FileDescriptorProto
+		wantPackageName string
+	}{
+		{
+			name:            "explicit proto uses source package and passes validation",
+			file:            grafeasFile,
+			wantPackageName: "grafeas.v1",
+		},
+		{
+			name:            "empty explicit proto falls back to service config package",
+			file:            emptyFile,
+			wantPackageName: "google.devtools.containeranalysis.v1",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			req := &pluginpb.CodeGeneratorRequest{
+				FileToGenerate:        []string{test.file.GetName()},
+				SourceFileDescriptors: []*descriptorpb.FileDescriptorProto{test.file},
+				ProtoFile:             []*descriptorpb.FileDescriptorProto{test.file},
+			}
+			got, err := makeAPIForProtobufWithOptions(serviceConfig, req, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.wantPackageName, got.PackageName()); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+			if err := api.Validate(got); err != nil {
+				t.Errorf("api.Validate() = %v, want nil", err)
+			}
+		})
+	}
+}
+
+func TestProtobuf_PreferSourcePackageForExplicitProtoFiles_Error(t *testing.T) {
+	serviceConfig := &serviceconfig.Service{
+		Name:  "containeranalysis.googleapis.com",
+		Title: "Container Analysis API",
+		Apis: []*apipb.Api{
+			{Name: "google.devtools.containeranalysis.v1.ContainerAnalysis"},
+		},
+	}
+	grafeasFile := &descriptorpb.FileDescriptorProto{
+		Name:    new("grafeas/v1/grafeas.proto"),
+		Package: new("grafeas.v1"),
+		Syntax:  new("proto3"),
+		Service: []*descriptorpb.ServiceDescriptorProto{
+			{Name: new("Grafeas")},
+		},
+	}
+	req := &pluginpb.CodeGeneratorRequest{
+		FileToGenerate:        []string{grafeasFile.GetName()},
+		SourceFileDescriptors: []*descriptorpb.FileDescriptorProto{grafeasFile},
+		ProtoFile:             []*descriptorpb.FileDescriptorProto{grafeasFile},
+	}
+	got, err := makeAPIForProtobufWithOptions(serviceConfig, req, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff("google.devtools.containeranalysis.v1", got.PackageName()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if gotErr := api.Validate(got); gotErr == nil {
+		t.Errorf("api.Validate() = nil, want error")
 	}
 }

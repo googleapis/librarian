@@ -16,6 +16,7 @@ package parser
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/sidekick/api"
@@ -50,4 +51,16 @@ func protobufMethodSignatures(m *descriptorpb.MethodDescriptorProto) ([]*api.Met
 		signatures = append(signatures, api.NewMethodSignatureBuilder().WithNames(names...).Build())
 	}
 	return signatures, nil
+}
+
+func protobufRawMethodSignatures(m *descriptorpb.MethodDescriptorProto) ([]string, error) {
+	extensionID := ann.E_MethodSignature
+	if !proto.HasExtension(m.GetOptions(), extensionID) {
+		return nil, nil
+	}
+	ext, ok := proto.GetExtension(m.GetOptions(), extensionID).([]string)
+	if !ok {
+		return nil, fmt.Errorf("invalid signature type for %q", m.GetName())
+	}
+	return slices.Clone(ext), nil
 }
