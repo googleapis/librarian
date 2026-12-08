@@ -1131,6 +1131,172 @@ func TestExtractTarball_Symlink(t *testing.T) {
 	}
 }
 
+func TestReleaseArchive_Download(t *testing.T) {
+	cachedir := t.TempDir()
+	t.Setenv(cache.EnvLibrarianCache, cachedir)
+
+	tarballData := createTestTarball(t, "", map[string]string{
+		"README.txt":                         "showcase protos",
+		"./dot-prefixed.txt":                 "normalized",
+		"google/showcase/v1beta1/echo.proto": "syntax = \"proto3\";",
+		"google/api/annotations.proto":       "syntax = \"proto3\";",
+	})
+	expectedSHA := fmt.Sprintf("%x", sha256.Sum256(tarballData))
+
+	var requests int
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if r.URL.Path != "/releases/download/v0.45.0/gapic-showcase-0.45.0-protos.tar.gz" {
+			http.NotFound(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		w.Write(tarballData)
+	}))
+	defer server.Close()
+
+	defer func(tr http.RoundTripper) { http.DefaultTransport = tr }(http.DefaultTransport)
+	http.DefaultTransport = server.Client().Transport
+
+	repo := strings.TrimPrefix(server.URL, "https://")
+	rel := Release{
+		AssetPattern: "gapic-showcase-%s-protos.tar.gz",
+		DestSubdir:   "schema",
+		StripTopDir:  false,
+	}
+
+	got, err := ReleaseArchive(t.Context(), repo, "0.45.0", expectedSHA, rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if requests != 1 {
+		t.Fatalf("requests = %d, want 1", requests)
+	}
+
+	for _, relPath := range []string{
+		"schema/README.txt",
+		"schema/dot-prefixed.txt",
+		"schema/google/showcase/v1beta1/echo.proto",
+		"schema/google/api/annotations.proto",
+	} {
+		if _, err := os.Stat(filepath.Join(got, relPath)); err != nil {
+			t.Errorf("expected %s to exist: %v", relPath, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(got, "google/api/annotations.proto")); err == nil {
+		t.Error("expected google/api/annotations.proto not to exist at cache root")
+	}
+
+	cachedTgz := tarballPath(cachedir, repo, "gapic-showcase-0.45.0-protos")
+	if _, err := os.Stat(cachedTgz); err != nil {
+		t.Errorf("expected tarball to be cached at %q: %v", cachedTgz, err)
+	}
+
+	// Verify v-prefixed version hits the same extracted cache without re-downloading.
+	gotCached, err := ReleaseArchive(t.Context(), repo, "v0.45.0", expectedSHA, rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(got, gotCached); diff != "" {
+		t.Errorf("cached path mismatch (-want +got):\n%s", diff)
+	}
+	if requests != 1 {
+		t.Errorf("requests after cache hit = %d, want 1", requests)
+	}
+}
+
+func TestReleaseArchive_TarballExists(t *testing.T) {
+	cachedir := t.TempDir()
+	t.Setenv(cache.EnvLibrarianCache, cachedir)
+
+	repo := "github.com/googleapis/gapic-showcase"
+	tgz := tarballPath(cachedir, repo, "gapic-showcase-0.44.0-protos")
+	if err := os.MkdirAll(filepath.Dir(tgz), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tarballData := createTestTarball(t, "", map[string]string{
+		"google/showcase/v1beta1/echo.proto": "syntax = \"proto3\";",
+	})
+	if err := os.WriteFile(tgz, tarballData, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sha := fmt.Sprintf("%x", sha256.Sum256(tarballData))
+	rel := Release{
+		AssetPattern: "gapic-showcase-%s-protos.tar.gz",
+		DestSubdir:   "schema",
+		StripTopDir:  false,
+	}
+
+	got, err := ReleaseArchive(t.Context(), repo, "0.44.0", sha, rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(got, "schema/google/showcase/v1beta1/echo.proto")); err != nil {
+		t.Errorf("expected extracted showcase proto: %v", err)
+	}
+}
+
+func TestReleaseArchive_Errors(t *testing.T) {
+	tarballData := createTestTarball(t, "", map[string]string{"a.txt": "ok"})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write(tarballData)
+	}))
+	defer server.Close()
+
+	defer func(tr http.RoundTripper) { http.DefaultTransport = tr }(http.DefaultTransport)
+	http.DefaultTransport = server.Client().Transport
+
+	repo := strings.TrimPrefix(server.URL, "https://")
+	rel := Release{AssetPattern: "gapic-showcase-%s-protos.tar.gz", DestSubdir: "schema"}
+
+	for _, test := range []struct {
+		name    string
+		version string
+		sha256  string
+		wantErr error
+	}{
+		{
+			name:    "empty version",
+			version: "   ",
+			sha256:  "abc",
+			wantErr: errEmptyVersion,
+		},
+		{
+			name:    "path traversal version",
+			version: "../0.45.0",
+			sha256:  "abc",
+			wantErr: errInvalidVersion,
+		},
+		{
+			name:    "slash in version",
+			version: "0.45.0/bad",
+			sha256:  "abc",
+			wantErr: errInvalidVersion,
+		},
+		{
+			name:    "missing sha256",
+			version: "0.45.0",
+			sha256:  "",
+			wantErr: errMissingSHA256,
+		},
+		{
+			name:    "checksum mismatch",
+			version: "0.45.0",
+			sha256:  "deadbeef",
+			wantErr: errChecksumMismatch,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(cache.EnvLibrarianCache, t.TempDir())
+			_, err := ReleaseArchive(t.Context(), repo, test.version, test.sha256, rel)
+			if !errors.Is(err, test.wantErr) {
+				t.Errorf("ReleaseArchive() error = %v, want %v", err, test.wantErr)
+			}
+		})
+	}
+}
+
 func TestExtractTarballWithOptions_FlatAndSecurity(t *testing.T) {
 	t.Run("flat tarball skips dot dir and keeps root files", func(t *testing.T) {
 		var buf bytes.Buffer
