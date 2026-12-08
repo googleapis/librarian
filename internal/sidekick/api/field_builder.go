@@ -41,6 +41,7 @@ type FieldBuilder struct {
 	mapType             *Map
 	resourceReference   *ResourceReference
 	resourceNamePattern *ResourceNamePattern
+	model               *API
 }
 
 // NewFieldBuilder creates a new [FieldBuilder].
@@ -75,6 +76,7 @@ func NewFieldBuilderFrom(f *Field) *FieldBuilder {
 		mapType:             f.mapType,
 		resourceReference:   f.resourceReference,
 		resourceNamePattern: f.resourceNamePattern,
+		model:               f.model,
 	}
 }
 
@@ -242,5 +244,6 @@ func (b *FieldBuilder) Build() *Field {
 		mapType:             b.mapType,
 		resourceReference:   b.resourceReference,
 		resourceNamePattern: b.resourceNamePattern,
+		model:               b.model,
 	}
 }

@@ -33,7 +33,9 @@ type Message struct {
 	packagez           string
 	pagination         *PaginationInfo
 	resource           *Resource
-	codec              any
+	// model is the API model this message belongs to.
+	model *API
+	codec any
 }
 
 // Documentation returns the documentation for the message.

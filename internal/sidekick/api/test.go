@@ -76,6 +76,7 @@ func NewTestAPI(messages []*Message, enums []*Enum, services []*Service) *API {
 		}
 	}
 
+	model.bindModel()
 	return model
 }
 
@@ -188,6 +189,7 @@ func (a *API) WithRegisteredMessages(messages ...*Message) *API {
 	for _, m := range messages {
 		a.indexMessage(m)
 	}
+	a.bindModel()
 	return a
 }
 
@@ -200,6 +202,7 @@ func (a *API) WithRegisteredEnums(enums ...*Enum) *API {
 			ev.parent = e
 		}
 	}
+	a.bindModel()
 	return a
 }
 
@@ -212,6 +215,7 @@ func (a *API) WithRegisteredServices(services ...*Service) *API {
 			a.methodByID[m.ID()] = m
 		}
 	}
+	a.bindModel()
 	return a
 }
 
@@ -220,6 +224,7 @@ func (a *API) WithRegisteredMethods(methods ...*Method) *API {
 	for _, m := range methods {
 		a.methodByID[m.ID()] = m
 	}
+	a.bindModel()
 	return a
 }
 
@@ -236,6 +241,7 @@ func (a *API) WithMaps(maps ...*Map) *API {
 	for _, m := range maps {
 		a.addMap(m)
 	}
+	a.bindModel()
 	return a
 }
 
@@ -745,6 +751,9 @@ func (m *Method) WithSampleInfo(sampleInfo *SampleInfo) *Method {
 // WithService sets the service for the method.
 func (m *Method) WithService(service *Service) *Method {
 	m.service = service
+	if m.model == nil && service != nil {
+		m.model = service.model
+	}
 	return m
 }
 

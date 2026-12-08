@@ -95,6 +95,8 @@ type Field struct {
 	// ResourceNamePattern is a parsed representation of the resource pattern associated
 	// with this field.
 	resourceNamePattern *ResourceNamePattern
+	// model is the API model this field belongs to.
+	model *API
 	// Codec is a placeholder to put language specific annotations.
 	codec any
 }

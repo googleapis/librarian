@@ -145,7 +145,7 @@ func TestAnnotateMethod(t *testing.T) {
 			}
 			got := method.Codec().(*methodAnnotations)
 			want := test.wantFunc(keyField)
-			if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreFieldNames("parent", "codec"), cmpopts.IgnoreFields(methodAnnotations{}, "PathBindings", "HasMultipleBindings")); diff != "" {
+			if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreFieldNames("parent", "codec"), cmpopts.IgnoreFields(methodAnnotations{}, "PathBindings", "HasMultipleBindings")); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 			if !got.PlainRPC() {

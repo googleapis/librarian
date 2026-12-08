@@ -312,21 +312,21 @@ func TestPathBindingAnnotations(t *testing.T) {
 	codec := newTestCodec(t, libconfig.SpecProtobuf, "", map[string]string{})
 	annotateModel(model, codec)
 
-	if diff := cmp.Diff(wantB0, b0.Codec(), apitest.AllowUnexported(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
+	if diff := cmp.Diff(wantB0, b0.Codec(), apitest.AllowUnexported(), apitest.IgnoreModels(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff(wantB1, b1.Codec(), apitest.AllowUnexported(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
+	if diff := cmp.Diff(wantB1, b1.Codec(), apitest.AllowUnexported(), apitest.IgnoreModels(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff(wantB2, b2.Codec(), apitest.AllowUnexported(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-
-	if diff := cmp.Diff(wantB3, b3.Codec(), apitest.AllowUnexported(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
+	if diff := cmp.Diff(wantB2, b2.Codec(), apitest.AllowUnexported(), apitest.IgnoreModels(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	if diff := cmp.Diff(wantB4, b4.Codec(), apitest.AllowUnexported(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
+	if diff := cmp.Diff(wantB3, b3.Codec(), apitest.AllowUnexported(), apitest.IgnoreModels(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+
+	if diff := cmp.Diff(wantB4, b4.Codec(), apitest.AllowUnexported(), apitest.IgnoreModels(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -385,7 +385,7 @@ func TestPathBindingAnnotationsStyle(t *testing.T) {
 		api.CrossReference(model)
 		codec := newTestCodec(t, libconfig.SpecProtobuf, "", map[string]string{})
 		annotateModel(model, codec)
-		if diff := cmp.Diff(wantBinding, binding.Codec(), apitest.AllowUnexported(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
+		if diff := cmp.Diff(wantBinding, binding.Codec(), apitest.AllowUnexported(), apitest.IgnoreModels(), cmpopts.IgnoreUnexported(pathBindingAnnotation{})); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
 

@@ -83,7 +83,7 @@ func TestEnrichSamplesEnumValues(t *testing.T) {
 
 			got := enum.ValuesForExamples()
 			ignoreParent := cmp.FilterPath(func(p cmp.Path) bool { return p.Last().String() == ".parent" }, cmp.Ignore())
-			if diff := cmp.Diff(test.wantExamples, got, allowUnexported(), ignoreParent); diff != "" {
+			if diff := cmp.Diff(test.wantExamples, got, allowUnexported(), ignoreModels(), ignoreParent); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
