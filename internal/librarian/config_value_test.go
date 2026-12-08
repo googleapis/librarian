@@ -44,6 +44,17 @@ func setupCfgUtilityTestServer(t *testing.T) {
 			w.Write([]byte("protobuf123"))
 		case "/protocolbuffers/protobuf/archive/protobuf123.tar.gz":
 			w.Write([]byte("protobuf-archive"))
+		case "/repos/googleapis/gapic-showcase/commits/main":
+			w.Write([]byte("showcase123"))
+		case "/googleapis/gapic-showcase/archive/showcase123.tar.gz":
+			w.Write([]byte("showcase-commit-archive"))
+		case "/repos/googleapis/gapic-showcase/releases/latest":
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"tag_name":"v0.45.0"}`))
+		case "/googleapis/gapic-showcase/releases/download/v0.44.0/gapic-showcase-0.44.0-protos.tar.gz":
+			w.Write([]byte("showcase-0.44.0-archive"))
+		case "/googleapis/gapic-showcase/releases/download/v0.45.0/gapic-showcase-0.45.0-protos.tar.gz":
+			w.Write([]byte("showcase-0.45.0-archive"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -60,6 +71,10 @@ func TestGetConfigValue(t *testing.T) {
 				Commit: "googleapis123",
 				SHA256: "googleapis-sha",
 				Dir:    "googleapis-dir",
+			},
+			Showcase: &config.Source{
+				Version: "0.45.0",
+				SHA256:  "showcase-sha",
 			},
 		},
 	}
@@ -87,6 +102,10 @@ func TestGetConfigValue(t *testing.T) {
 		{
 			path: "sources.googleapis.subpath",
 			want: "",
+		},
+		{
+			path: "sources.showcase.version",
+			want: "0.45.0",
 		},
 	} {
 		t.Run(test.path, func(t *testing.T) {
@@ -129,9 +148,13 @@ func TestSetConfigValue(t *testing.T) {
 	setupCfgUtilityTestServer(t)
 	expectedGoogleapisSHA := fmt.Sprintf("%x", sha256.Sum256([]byte("googleapis-archive")))
 	expectedProtobufSHA := fmt.Sprintf("%x", sha256.Sum256([]byte("protobuf-archive")))
+	expectedShowcase044SHA := fmt.Sprintf("%x", sha256.Sum256([]byte("showcase-0.44.0-archive")))
+	expectedShowcase045SHA := fmt.Sprintf("%x", sha256.Sum256([]byte("showcase-0.45.0-archive")))
+	expectedShowcaseCommitSHA := fmt.Sprintf("%x", sha256.Sum256([]byte("showcase-commit-archive")))
 	for _, test := range []struct {
 		path  string
 		value string
+		setup func(*config.Config)
 		want  *config.Config
 	}{
 		{
@@ -191,10 +214,75 @@ func TestSetConfigValue(t *testing.T) {
 				},
 			},
 		},
+		{
+			path:  "sources.showcase.version",
+			value: "0.44.0",
+			setup: func(cfg *config.Config) {
+				cfg.Sources = &config.Sources{
+					Showcase: &config.Source{Commit: "old-commit", SHA256: "old-sha"},
+				}
+			},
+			want: &config.Config{
+				Version: "v1.0.0",
+				Sources: &config.Sources{
+					Showcase: &config.Source{
+						Version: "0.44.0",
+						SHA256:  expectedShowcase044SHA,
+					},
+				},
+			},
+		},
+		{
+			path:  "sources.showcase.version",
+			value: "v0.44.0",
+			want: &config.Config{
+				Version: "v1.0.0",
+				Sources: &config.Sources{
+					Showcase: &config.Source{
+						Version: "0.44.0",
+						SHA256:  expectedShowcase044SHA,
+					},
+				},
+			},
+		},
+		{
+			path:  "sources.showcase.version",
+			value: "latest",
+			want: &config.Config{
+				Version: "v1.0.0",
+				Sources: &config.Sources{
+					Showcase: &config.Source{
+						Version: "0.45.0",
+						SHA256:  expectedShowcase045SHA,
+					},
+				},
+			},
+		},
+		{
+			path:  "sources.showcase.commit",
+			value: "main",
+			setup: func(cfg *config.Config) {
+				cfg.Sources = &config.Sources{
+					Showcase: &config.Source{Version: "0.44.0", SHA256: "old-sha"},
+				}
+			},
+			want: &config.Config{
+				Version: "v1.0.0",
+				Sources: &config.Sources{
+					Showcase: &config.Source{
+						Commit: "showcase123",
+						SHA256: expectedShowcaseCommitSHA,
+					},
+				},
+			},
+		},
 	} {
-		t.Run(test.path, func(t *testing.T) {
+		t.Run(test.path+"_"+test.value, func(t *testing.T) {
 			cfg := &config.Config{
 				Version: "v1.0.0",
+			}
+			if test.setup != nil {
+				test.setup(cfg)
 			}
 			got, err := setConfigValue(cfg, test.path, test.value)
 			if err != nil {
@@ -226,6 +314,17 @@ func TestSetConfigValue_Error(t *testing.T) {
 			name:  "failed fetch commit",
 			path:  "sources.googleapis.commit",
 			value: "non-existent-branch",
+		},
+		{
+			name:    "version unsupported on googleapis",
+			path:    "sources.googleapis.version",
+			value:   "1.0.0",
+			wantErr: errUnsupportedSourceVersion,
+		},
+		{
+			name:  "non-existent showcase version",
+			path:  "sources.showcase.version",
+			value: "9.9.9",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
