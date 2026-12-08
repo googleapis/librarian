@@ -26,6 +26,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -43,6 +44,7 @@ var (
 	errAbsSymlinks         = errors.New("absolute symlinks are not allowed")
 	errChecksumMismatch    = errors.New("checksum mismatch")
 	errMissingSHA256       = errors.New("must provide expected SHA256")
+	errPathEscape          = errors.New("archive entry escapes destination directory")
 	errSymlinkEscape       = errors.New("symlinks are not allowed to escape destination")
 	errUnsupportedFileType = errors.New("unsupported file type")
 	defaultBackoff         = 10 * time.Second
@@ -395,6 +397,29 @@ func fileExists(name string) bool {
 // extractTarball extracts a gzipped tarball to the specified directory,
 // stripping the top-level directory prefix that GitHub adds to tarballs.
 func extractTarball(tarballPath, destDir string) error {
+	return extractTarballWithOptions(tarballPath, destDir, "", true)
+}
+
+func extractTarballWithOptions(tarballPath, rootDir, destSubdir string, stripTopDir bool) error {
+	extractDir := rootDir
+	if destSubdir != "" {
+		if strings.HasPrefix(destSubdir, "/") || filepath.IsAbs(destSubdir) {
+			return fmt.Errorf("%w: %s", errPathEscape, destSubdir)
+		}
+		cleanSubdir := path.Clean(destSubdir)
+		if cleanSubdir == ".." || strings.HasPrefix(cleanSubdir, "../") {
+			return fmt.Errorf("%w: %s", errPathEscape, destSubdir)
+		}
+		extractDir = filepath.Join(rootDir, filepath.FromSlash(cleanSubdir))
+		rel, err := filepath.Rel(rootDir, extractDir)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("%w: %s", errPathEscape, destSubdir)
+		}
+	}
+	if err := os.MkdirAll(extractDir, 0o755); err != nil {
+		return err
+	}
+
 	f, err := os.Open(tarballPath)
 	if err != nil {
 		return err
@@ -416,19 +441,34 @@ func extractTarball(tarballPath, destDir string) error {
 		if err != nil {
 			return err
 		}
-		// When GitHub creates a tarball archive of a repository, it wraps all
-		// the files in a top-level directory named in the format
-		// "{repo}-{commit}/". Remove the GitHub top-level "repo-<commit>/"
-		// prefix.
 		name := hdr.Name
-		parts := strings.SplitN(name, "/", 2)
-		if len(parts) == 2 {
+		if strings.HasPrefix(name, "/") || filepath.IsAbs(name) {
+			return fmt.Errorf("%w: %s", errPathEscape, hdr.Name)
+		}
+		if stripTopDir {
+			// When GitHub creates a tarball archive of a repository, it wraps all
+			// the files in a top-level directory named in the format
+			// "{repo}-{commit}/". Remove the GitHub top-level "repo-<commit>/"
+			// prefix.
+			parts := strings.SplitN(name, "/", 2)
+			if len(parts) < 2 || parts[1] == "" {
+				continue
+			}
 			name = parts[1]
-		} else {
+		}
+		clean := path.Clean(name)
+		if clean == "." || clean == "" {
 			continue
 		}
+		if clean == ".." || strings.HasPrefix(clean, "../") {
+			return fmt.Errorf("%w: %s", errPathEscape, hdr.Name)
+		}
 
-		target := filepath.Join(destDir, name)
+		target := filepath.Join(extractDir, filepath.FromSlash(clean))
+		rel, err := filepath.Rel(extractDir, target)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("%w: %s", errPathEscape, hdr.Name)
+		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o755); err != nil {
@@ -447,18 +487,19 @@ func extractTarball(tarballPath, destDir string) error {
 				out.Close()
 				return err
 			}
-			out.Close()
+			if err := out.Close(); err != nil {
+				return err
+			}
 		case tar.TypeSymlink:
-			// Ensure the symlink target does not escape the destination directory.
+			// Ensure the symlink target does not escape the cache root directory.
 			linkTarget := hdr.Linkname
 			if filepath.IsAbs(linkTarget) {
 				return fmt.Errorf("%w: %s", errAbsSymlinks, linkTarget)
 			}
-			var resolvedTarget string
-			resolvedTarget = filepath.Join(filepath.Dir(target), linkTarget)
-			relLink, err := filepath.Rel(destDir, resolvedTarget)
-			if err != nil || strings.Contains(relLink, "..") {
-				return fmt.Errorf("%w: symlink target %q escapes destination directory %q", errSymlinkEscape, linkTarget, destDir)
+			resolvedTarget := filepath.Join(filepath.Dir(target), linkTarget)
+			relLink, err := filepath.Rel(rootDir, resolvedTarget)
+			if err != nil || relLink == ".." || strings.HasPrefix(relLink, ".."+string(filepath.Separator)) {
+				return fmt.Errorf("%w: symlink target %q escapes destination directory %q", errSymlinkEscape, linkTarget, rootDir)
 			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err

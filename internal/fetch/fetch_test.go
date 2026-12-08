@@ -595,7 +595,10 @@ func createTestTarball(t *testing.T, topLevelDir string, files map[string]string
 	tw := tar.NewWriter(gw)
 
 	for filePath, content := range files {
-		fullPath := topLevelDir + "/" + filePath
+		fullPath := filePath
+		if topLevelDir != "" {
+			fullPath = topLevelDir + "/" + filePath
+		}
 		hdr := &tar.Header{
 			Name: fullPath,
 			Mode: 0o644,
@@ -1125,5 +1128,176 @@ func TestExtractTarball_Symlink(t *testing.T) {
 	}
 	if gotTarget != "file.txt" {
 		t.Errorf("symlink target = %q, want %q", gotTarget, "file.txt")
+	}
+}
+
+func TestExtractTarballWithOptions_FlatAndSecurity(t *testing.T) {
+	t.Run("flat tarball skips dot dir and keeps root files", func(t *testing.T) {
+		var buf bytes.Buffer
+		gw := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gw)
+		if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "./", Mode: 0o755}); err != nil {
+			t.Fatal(err)
+		}
+		if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "root.txt", Mode: 0o644, Size: 4}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte("root")); err != nil {
+			t.Fatal(err)
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := gw.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		tgz := filepath.Join(t.TempDir(), "flat.tar.gz")
+		if err := os.WriteFile(tgz, buf.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		dest := t.TempDir()
+		if err := extractTarballWithOptions(tgz, dest, "", false); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(dest, "root.txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != "root" {
+			t.Errorf("root.txt = %q, want %q", got, "root")
+		}
+	})
+
+	t.Run("showcase relative symlink within cache root succeeds under schema subdir", func(t *testing.T) {
+		var buf bytes.Buffer
+		gw := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gw)
+		if err := tw.WriteHeader(&tar.Header{
+			Typeflag: tar.TypeSymlink,
+			Name:     "google/showcase/v1beta1/compliance_suite.json",
+			Linkname: "../../../../server/services/compliance_suite.json",
+			Mode:     0o777,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := gw.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		tgz := filepath.Join(t.TempDir(), "showcase-symlink.tar.gz")
+		if err := os.WriteFile(tgz, buf.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rootDir := t.TempDir()
+		if err := extractTarballWithOptions(tgz, rootDir, "schema", false); err != nil {
+			t.Fatalf("extractTarballWithOptions() error = %v, want nil", err)
+		}
+		gotLink, err := os.Readlink(filepath.Join(rootDir, "schema/google/showcase/v1beta1/compliance_suite.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gotLink != "../../../../server/services/compliance_suite.json" {
+			t.Errorf("symlink target = %q, want ../../../../server/services/compliance_suite.json", gotLink)
+		}
+	})
+
+	t.Run("deeper symlink escaping cache root fails", func(t *testing.T) {
+		var buf bytes.Buffer
+		gw := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gw)
+		if err := tw.WriteHeader(&tar.Header{
+			Typeflag: tar.TypeSymlink,
+			Name:     "google/showcase/v1beta1/bad.json",
+			Linkname: "../../../../../escape.json",
+			Mode:     0o777,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := gw.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		tgz := filepath.Join(t.TempDir(), "escape-symlink.tar.gz")
+		if err := os.WriteFile(tgz, buf.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		err := extractTarballWithOptions(tgz, t.TempDir(), "schema", false)
+		if !errors.Is(err, errSymlinkEscape) {
+			t.Errorf("extractTarballWithOptions() error = %v, want %v", err, errSymlinkEscape)
+		}
+	})
+
+	t.Run("escaping destSubdir rejected", func(t *testing.T) {
+		tgz := filepath.Join(t.TempDir(), "unused.tar.gz")
+		err := extractTarballWithOptions(tgz, t.TempDir(), "../escape", false)
+		if !errors.Is(err, errPathEscape) {
+			t.Errorf("extractTarballWithOptions() error = %v, want %v", err, errPathEscape)
+		}
+	})
+
+	for _, test := range []struct {
+		name        string
+		entryName   string
+		stripTopDir bool
+	}{
+		{
+			name:        "parent traversal in flat archive",
+			entryName:   "../escape.txt",
+			stripTopDir: false,
+		},
+		{
+			name:        "nested parent traversal in flat archive",
+			entryName:   "a/../../escape.txt",
+			stripTopDir: false,
+		},
+		{
+			name:        "absolute path in flat archive",
+			entryName:   "/etc/passwd",
+			stripTopDir: false,
+		},
+		{
+			name:        "parent traversal after top-dir strip",
+			entryName:   "repo-abc/../escape.txt",
+			stripTopDir: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			gw := gzip.NewWriter(&buf)
+			tw := tar.NewWriter(gw)
+			if err := tw.WriteHeader(&tar.Header{
+				Typeflag: tar.TypeReg,
+				Name:     test.entryName,
+				Mode:     0o644,
+				Size:     4,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tw.Write([]byte("bad!")); err != nil {
+				t.Fatal(err)
+			}
+			if err := tw.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := gw.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			tgz := filepath.Join(t.TempDir(), "bad.tar.gz")
+			if err := os.WriteFile(tgz, buf.Bytes(), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			err := extractTarballWithOptions(tgz, t.TempDir(), "", test.stripTopDir)
+			if !errors.Is(err, errPathEscape) {
+				t.Errorf("extractTarballWithOptions() error = %v, want %v", err, errPathEscape)
+			}
+		})
 	}
 }
