@@ -41,6 +41,7 @@ const (
 	conformanceTestCommit  = "protobuf1234"
 	protobufTestCommit     = "protobuf1234"
 	showcaseTestCommit     = "showcase1234"
+	showcaseTestVersion    = "0.45.0"
 	librarianTestCommit    = "librarian123"
 	googleapisTestTarball  = "googleapis-tarball-content"
 	discoveryTestTarball   = "discovery-tarball-content"
@@ -79,6 +80,9 @@ func setupUpdateTest(t *testing.T, conf *config.Config) *updateTestSetup {
 			w.Write([]byte(protobufTestCommit))
 		case "/repos/googleapis/gapic-showcase/commits/" + showcaseBranch:
 			w.Write([]byte(showcaseTestCommit))
+		case "/repos/googleapis/gapic-showcase/releases/latest":
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"tag_name":"v` + showcaseTestVersion + `"}`))
 		case "/repos/googleapis/librarian/commits/" + config.BranchMain:
 			w.Write([]byte(librarianTestCommit))
 		case "/googleapis/googleapis/archive/" + googleapisTestCommit + ".tar.gz":
@@ -88,6 +92,8 @@ func setupUpdateTest(t *testing.T, conf *config.Config) *updateTestSetup {
 		case "/protocolbuffers/protobuf/archive/" + protobufTestCommit + ".tar.gz":
 			w.Write([]byte(protobufTestTarball))
 		case "/googleapis/gapic-showcase/archive/" + showcaseTestCommit + ".tar.gz":
+			w.Write([]byte(showcaseTestTarball))
+		case "/googleapis/gapic-showcase/releases/download/v" + showcaseTestVersion + "/gapic-showcase-" + showcaseTestVersion + "-protos.tar.gz":
 			w.Write([]byte(showcaseTestTarball))
 		case "/googleapis/librarian/archive/" + librarianTestCommit + ".tar.gz":
 			w.Write([]byte(librarianTestTarball))
@@ -191,7 +197,22 @@ func TestUpdateCommand(t *testing.T) {
 				cfg.Sources.Showcase.SHA256 = "this-should-change"
 			},
 			wantConfig: func(cfg *config.Config) {
-				cfg.Sources.Showcase.Commit = showcaseTestCommit
+				cfg.Sources.Showcase.Commit = ""
+				cfg.Sources.Showcase.Version = showcaseTestVersion
+				cfg.Sources.Showcase.SHA256 = showcaseTestSHA
+			},
+		},
+		{
+			name: "showcase existing version",
+			args: []string{"librarian", "update", "sources.showcase"},
+			setup: func(cfg *config.Config) {
+				cfg.Sources.Showcase.Commit = ""
+				cfg.Sources.Showcase.Version = "0.44.0"
+				cfg.Sources.Showcase.SHA256 = "old-sha"
+			},
+			wantConfig: func(cfg *config.Config) {
+				cfg.Sources.Showcase.Commit = ""
+				cfg.Sources.Showcase.Version = showcaseTestVersion
 				cfg.Sources.Showcase.SHA256 = showcaseTestSHA
 			},
 		},

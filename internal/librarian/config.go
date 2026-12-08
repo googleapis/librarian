@@ -53,7 +53,7 @@ Supported cases:
   - Library name for a given API path:
     librarian config get libraries [api-path]
 
-  - Source repository field (e.g., commit, sha256, dir, subpath):
+  - Source repository field (e.g., commit, version, sha256, dir, subpath):
     librarian config get sources.[source-name].[field-name]`,
 				Action: func(ctx context.Context, cmd *cli.Command) error {
 					return runConfigGet(cmd.Root().Writer, cmd.Args().Get(0), cmd.Args().Get(1))
