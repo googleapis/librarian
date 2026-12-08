@@ -297,7 +297,7 @@ message Subnetwork {
 }
 `
 	if diff := cmp.Diff(wantSubCommon, string(gotSubCommon)); diff != "" {
-		t.Errorf("common_002.proto mismatch (-want +got):\n%s", diff)
+		t.Errorf("common_001.proto mismatch (-want +got):\n%s", diff)
 	}
 
 	// Now call GenerateExports immediately after Generate on the SAME *api.API!

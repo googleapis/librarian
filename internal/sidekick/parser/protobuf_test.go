@@ -1738,7 +1738,7 @@ func TestParseProtobufDescriptors_Error(t *testing.T) {
 		pc := availableTestProtocConfig(t)
 		tmpDir := t.TempDir()
 		broken := filepath.Join(tmpDir, "broken.proto")
-		if err := os.WriteFile(broken, []byte("syntax = \"proto3\";\nmessage Broken { invalid syntax\n"), 0644); err != nil {
+		if err := os.WriteFile(broken, []byte("syntax = \"proto3\";\nmessage Broken { invalid syntax\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := ParseProtobufDescriptors([]string{broken}, []string{tmpDir}, pc); err == nil {
@@ -1768,7 +1768,7 @@ func writeDescriptorFixture(t *testing.T) (files, protoPaths []string) {
 	rootB := t.TempDir()
 
 	depPath := filepath.Join(rootB, "dep", "common.proto")
-	if err := os.MkdirAll(filepath.Dir(depPath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(depPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	depProto := `syntax = "proto3";
@@ -1779,12 +1779,12 @@ message Shared {
   optional string id = 1;
 }
 `
-	if err := os.WriteFile(depPath, []byte(depProto), 0644); err != nil {
+	if err := os.WriteFile(depPath, []byte(depProto), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	svcPath := filepath.Join(rootA, "sample", "service.proto")
-	if err := os.MkdirAll(filepath.Dir(svcPath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(svcPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	svcProto := `syntax = "proto3";
@@ -1810,7 +1810,7 @@ message Outer {
   optional Inner inner = 7;
 }
 `
-	if err := os.WriteFile(svcPath, []byte(svcProto), 0644); err != nil {
+	if err := os.WriteFile(svcPath, []byte(svcProto), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return []string{svcPath}, []string{rootA, rootB}

@@ -971,7 +971,7 @@ func mergeProto(dst, src *config.ProtoPackage) *config.ProtoPackage {
 		res.ExportOutput = src.ExportOutput
 	}
 	if src.OperationServices != nil {
-		res.OperationServices = src.OperationServices
+		res.OperationServices = slices.Clone(src.OperationServices)
 	}
 	return &res
 }

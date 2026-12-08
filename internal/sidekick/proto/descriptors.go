@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/types/descriptorpb"
@@ -185,20 +184,6 @@ func (mn *messageNumbering) reservedNumbers() []int32 {
 	nums := slices.Collect(maps.Keys(all))
 	slices.Sort(nums)
 	return nums
-}
-
-// formatReserved returns the comma-separated reserved field number list (never
-// "to" ranges), or "" if the message has no reserved field numbers.
-func (mn *messageNumbering) formatReserved() string {
-	nums := mn.reservedNumbers()
-	if len(nums) == 0 {
-		return ""
-	}
-	parts := make([]string, len(nums))
-	for i, n := range nums {
-		parts[i] = strconv.FormatInt(int64(n), 10)
-	}
-	return strings.Join(parts, ", ")
 }
 
 func isAllowedTypeMigration(existingTypeSpec, wantTypeSpec string) bool {

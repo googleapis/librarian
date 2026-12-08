@@ -79,8 +79,8 @@ func TestDescriptorIndex_NilAndEmpty(t *testing.T) {
 	if diff := cmp.Diff([]int32{1, 2}, []int32{n1, n2}); diff != "" {
 		t.Errorf("field numbers mismatch (-want +got):\n%s", diff)
 	}
-	if got := mn.formatReserved(); got != "" {
-		t.Errorf("formatReserved() = %q, want empty", got)
+	if got := mn.reservedNumbers(); len(got) != 0 {
+		t.Errorf("reservedNumbers() = %v, want empty", got)
 	}
 }
 
@@ -158,9 +158,9 @@ func TestMessageNumbering_PreserveDeleteAndReserve(t *testing.T) {
 		t.Errorf("assigned numbers mismatch (-want +got):\n%s", diff)
 	}
 
-	// Reserved ranges [2,3), [5,7) + deleted field 3 -> comma-separated "2, 3, 5, 6" (never "to").
-	if diff := cmp.Diff("2, 3, 5, 6", mn.formatReserved()); diff != "" {
-		t.Errorf("formatReserved() mismatch (-want +got):\n%s", diff)
+	// Reserved ranges [2,3), [5,7) + deleted field 3 -> sorted individual numbers [2, 3, 5, 6].
+	if diff := cmp.Diff([]int32{2, 3, 5, 6}, mn.reservedNumbers()); diff != "" {
+		t.Errorf("reservedNumbers() mismatch (-want +got):\n%s", diff)
 	}
 
 	// Verify nested message numbers are preserved independently.

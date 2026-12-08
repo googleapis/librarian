@@ -45,9 +45,8 @@ type servicePartition struct {
 }
 
 type modelPartition struct {
-	commonFiles       []*commonPartition
-	serviceFiles      []*servicePartition
-	fileByMessageName map[string]*commonPartition
+	commonFiles  []*commonPartition
+	serviceFiles []*servicePartition
 }
 
 // partitionModel builds the schema dependency graph, assigns top-level schema
@@ -55,10 +54,8 @@ type modelPartition struct {
 // imports for all common protos, service protos, and C++ export headers.
 func partitionModel(model *api.API) *modelPartition {
 	topLevel := topLevelSchemaMessages(model)
-	topLevelByName := make(map[string]*api.Message, len(topLevel))
 	nodes := make(map[string]*schemaNode, len(topLevel))
 	for _, m := range topLevel {
-		topLevelByName[m.Name()] = m
 		nodes[m.Name()] = &schemaNode{
 			msg:               m,
 			needsType:         make(map[string]bool),
@@ -167,9 +164,8 @@ func partitionModel(model *api.API) *modelPartition {
 	}
 
 	return &modelPartition{
-		commonFiles:       commonFiles,
-		serviceFiles:      serviceFiles,
-		fileByMessageName: fileByMessageName,
+		commonFiles:  commonFiles,
+		serviceFiles: serviceFiles,
 	}
 }
 

@@ -410,6 +410,7 @@ message Widget {
 }
 
 func TestGenerate_CorruptedExistingProtoFailsFast(t *testing.T) {
+	pc := availableTestProtocConfig(t)
 	discoveryDir := writeTestDiscoverySource(t)
 	outDir := t.TempDir()
 
@@ -423,7 +424,10 @@ func TestGenerate_CorruptedExistingProtoFailsFast(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg := &config.Config{Language: config.LanguageProto}
+	cfg := &config.Config{
+		Language: config.LanguageProto,
+		Tools:    &config.Tools{Protoc: pc},
+	}
 	lib := &config.Library{
 		Name:                "widget",
 		Output:              outDir,
@@ -435,8 +439,15 @@ func TestGenerate_CorruptedExistingProtoFailsFast(t *testing.T) {
 	}
 	src := &sources.Sources{Discovery: discoveryDir}
 
-	if _, err := Generate(t.Context(), cfg, lib, src); err == nil {
+	_, err := Generate(t.Context(), cfg, lib, src)
+	if err == nil {
 		t.Fatal("Generate() with corrupted existing proto expected error, got nil")
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("Generate() failed due to missing protoc rather than corrupted proto: %v", err)
+	}
+	if !strings.Contains(err.Error(), "error calling protoc") {
+		t.Errorf("Generate() error = %v, want protoc compilation error", err)
 	}
 
 	// Confirm fail-fast: corrupted file must not have been overwritten.
