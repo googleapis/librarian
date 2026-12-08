@@ -21,7 +21,7 @@ limitations under the License.
 {{- end }}
 
 @_spi(GoogleCloudInternal) import GoogleGax
-{{- range .Codec.PackageImports }}
+{{- range .Codec.LROAnyImports }}
 import {{ . }}
 {{- end }}
 {{- if .Codec.ModulePath }}
