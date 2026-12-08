@@ -15,10 +15,33 @@
 package api
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 )
+
+func ignoreModels() cmp.Option {
+	var (
+		serviceType   = reflect.TypeFor[Service]()
+		methodType    = reflect.TypeFor[Method]()
+		messageType   = reflect.TypeFor[Message]()
+		fieldType     = reflect.TypeFor[Field]()
+		oneOfType     = reflect.TypeFor[OneOf]()
+		enumType      = reflect.TypeFor[Enum]()
+		enumValueType = reflect.TypeFor[EnumValue]()
+	)
+	return cmp.FilterPath(func(p cmp.Path) bool {
+		if len(p) < 2 || p.Last().String() != ".model" {
+			return false
+		}
+		switch p.Index(-2).Type() {
+		case serviceType, methodType, messageType, fieldType, oneOfType, enumType, enumValueType:
+			return true
+		}
+		return false
+	}, cmp.Ignore())
+}
 
 func allowUnexported() cmp.Option {
 	return cmp.AllowUnexported(

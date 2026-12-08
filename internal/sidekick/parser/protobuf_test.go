@@ -470,10 +470,10 @@ func TestProtobuf_UniqueEnumValues(t *testing.T) {
 
 	less := func(a, b *api.EnumValue) bool { return a.Name() < b.Name() }
 	ignoreParent := cmp.FilterPath(func(p cmp.Path) bool { return p.Last().String() == ".parent" }, cmp.Ignore())
-	if diff := cmp.Diff(fullList, withAlias.Values(), apitest.AllowUnexported(), cmpopts.SortSlices(less), ignoreParent); diff != "" {
+	if diff := cmp.Diff(fullList, withAlias.Values(), apitest.AllowUnexported(), apitest.IgnoreModels(), cmpopts.SortSlices(less), ignoreParent); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff(uniqueList, withAlias.UniqueNumberValues(), apitest.AllowUnexported(), cmpopts.SortSlices(less), ignoreParent); diff != "" {
+	if diff := cmp.Diff(uniqueList, withAlias.UniqueNumberValues(), apitest.AllowUnexported(), apitest.IgnoreModels(), cmpopts.SortSlices(less), ignoreParent); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -1224,7 +1224,7 @@ func TestProtobuf_AutoPopulated(t *testing.T) {
 		t.Fatalf("Cannot find method %s in API State", ".test.TestService.CreateFoo")
 	}
 	want := []*api.Field{requestID, requestIDOptional, requestIDWithFieldBehavior}
-	if diff := cmp.Diff(want, method.AutoPopulated(), apitest.AllowUnexported(), apitest.IgnoreFieldNames("parent")); diff != "" {
+	if diff := cmp.Diff(want, method.AutoPopulated(), apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreFieldNames("parent")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

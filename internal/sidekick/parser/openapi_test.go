@@ -478,7 +478,7 @@ func TestOpenAPI_MakeAPI(t *testing.T) {
 		WithPackage("").
 		WithName("Service").
 		WithID("..Service")
-	if diff := cmp.Diff(wantService, service, apitest.AllowUnexported(), apitest.IgnoreServiceFields("methods")); diff != "" {
+	if diff := cmp.Diff(wantService, service, apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreServiceFields("methods")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
@@ -828,7 +828,7 @@ func TestOpenAPI_AutoPopulated(t *testing.T) {
 		t.Fatalf("Cannot find method %s in API State", ".test.TestService.CreateFoo")
 	}
 	wantField := []*api.Field{requestID, requestIDExplicit}
-	if diff := cmp.Diff(wantField, method.AutoPopulated(), apitest.AllowUnexported(), apitest.IgnoreFieldNames("parent")); diff != "" {
+	if diff := cmp.Diff(wantField, method.AutoPopulated(), apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreFieldNames("parent")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

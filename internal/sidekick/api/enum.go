@@ -38,6 +38,8 @@ type Enum struct {
 	parent *Message
 	// The Protobuf package this enum belongs to.
 	packagez string
+	// model is the API model this enum belongs to.
+	model *API
 	// Language specific annotations.
 	codec any
 }
@@ -96,6 +98,8 @@ type EnumValue struct {
 	number int32
 	// parent returns the ancestor of this node, if any.
 	parent *Enum
+	// model is the API model this enum value belongs to.
+	model *API
 	// Language specific annotations.
 	codec any
 }
