@@ -1236,6 +1236,59 @@ func TestReleaseArchive_TarballExists(t *testing.T) {
 	}
 }
 
+func TestReleaseArchive_UnreadableCachedTarball(t *testing.T) {
+	cachedir := t.TempDir()
+	t.Setenv(cache.EnvLibrarianCache, cachedir)
+
+	tarballData := createTestTarball(t, "", map[string]string{
+		"google/showcase/v1beta1/echo.proto": "syntax = \"proto3\";",
+	})
+	expectedSHA := fmt.Sprintf("%x", sha256.Sum256(tarballData))
+
+	var requests int
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusOK)
+		w.Write(tarballData)
+	}))
+	defer server.Close()
+
+	defer func(tr http.RoundTripper) { http.DefaultTransport = tr }(http.DefaultTransport)
+	http.DefaultTransport = server.Client().Transport
+
+	repo := strings.TrimPrefix(server.URL, "https://")
+	tgz := tarballPath(cachedir, repo, "gapic-showcase-0.45.0-protos")
+	if err := os.MkdirAll(filepath.Dir(tgz), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tgz, []byte("unreadable"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		os.Chmod(tgz, 0o644)
+	})
+	if f, err := os.Open(tgz); err == nil {
+		f.Close()
+		t.Skip("file remains readable (running as root)")
+	}
+
+	rel := Release{
+		AssetPattern: "gapic-showcase-%s-protos.tar.gz",
+		DestSubdir:   "schema",
+		StripTopDir:  false,
+	}
+	got, err := ReleaseArchive(t.Context(), repo, "0.45.0", expectedSHA, rel)
+	if err != nil {
+		t.Fatalf("ReleaseArchive() error = %v, want nil", err)
+	}
+	if requests != 1 {
+		t.Errorf("requests = %d, want 1", requests)
+	}
+	if _, err := os.Stat(filepath.Join(got, "schema/google/showcase/v1beta1/echo.proto")); err != nil {
+		t.Errorf("expected extracted showcase proto: %v", err)
+	}
+}
+
 func TestReleaseArchive_Errors(t *testing.T) {
 	tarballData := createTestTarball(t, "", map[string]string{"a.txt": "ok"})
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

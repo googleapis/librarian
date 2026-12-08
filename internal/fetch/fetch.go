@@ -211,16 +211,16 @@ func ReleaseArchive(ctx context.Context, repo, version, expectedSHA256 string, r
 	// Step 2: Check if cached tarball exists and matches expectedSHA256.
 	if _, err := os.Stat(tgz); err == nil {
 		sha, err := computeSHA256(tgz)
-		if err == nil {
-			if sha == expectedSHA256 {
-				if err := extractReleaseToCache(tgz, outDir, rel); err == nil {
-					return outDir, nil
-				}
-			}
-			if err := os.Remove(tgz); err != nil {
-				return "", fmt.Errorf("failed to remove %q: %w", tgz, err)
+		if err == nil && sha == expectedSHA256 {
+			if err := extractReleaseToCache(tgz, outDir, rel); err == nil {
+				return outDir, nil
 			}
 		}
+		if err := os.Remove(tgz); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("failed to remove %q: %w", tgz, err)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("failed to stat %q: %w", tgz, err)
 	}
 
 	// Step 3: Download release asset, verify SHA256, and extract atomically.
