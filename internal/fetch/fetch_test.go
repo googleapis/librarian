@@ -1248,47 +1248,96 @@ func TestReleaseArchive_Errors(t *testing.T) {
 	http.DefaultTransport = server.Client().Transport
 
 	repo := strings.TrimPrefix(server.URL, "https://")
-	rel := Release{AssetPattern: "gapic-showcase-%s-protos.tar.gz", DestSubdir: "schema"}
+	const defaultPattern = "gapic-showcase-%s-protos.tar.gz"
 
 	for _, test := range []struct {
-		name    string
-		version string
-		sha256  string
-		wantErr error
+		name         string
+		version      string
+		sha256       string
+		assetPattern string
+		wantErr      error
 	}{
 		{
-			name:    "empty version",
-			version: "   ",
-			sha256:  "abc",
-			wantErr: errEmptyVersion,
+			name:         "empty version",
+			version:      "   ",
+			sha256:       "abc",
+			assetPattern: defaultPattern,
+			wantErr:      errEmptyVersion,
 		},
 		{
-			name:    "path traversal version",
-			version: "../0.45.0",
-			sha256:  "abc",
-			wantErr: errInvalidVersion,
+			name:         "path traversal version",
+			version:      "../0.45.0",
+			sha256:       "abc",
+			assetPattern: defaultPattern,
+			wantErr:      errInvalidVersion,
 		},
 		{
-			name:    "slash in version",
-			version: "0.45.0/bad",
-			sha256:  "abc",
-			wantErr: errInvalidVersion,
+			name:         "slash in version",
+			version:      "0.45.0/bad",
+			sha256:       "abc",
+			assetPattern: defaultPattern,
+			wantErr:      errInvalidVersion,
 		},
 		{
-			name:    "missing sha256",
-			version: "0.45.0",
-			sha256:  "",
-			wantErr: errMissingSHA256,
+			name:         "empty asset pattern",
+			version:      "0.45.0",
+			sha256:       "abc",
+			assetPattern: "",
+			wantErr:      errInvalidAssetPattern,
 		},
 		{
-			name:    "checksum mismatch",
-			version: "0.45.0",
-			sha256:  "deadbeef",
-			wantErr: errChecksumMismatch,
+			name:         "whitespace asset pattern",
+			version:      "0.45.0",
+			sha256:       "abc",
+			assetPattern: "   ",
+			wantErr:      errInvalidAssetPattern,
+		},
+		{
+			name:         "path traversal in asset pattern",
+			version:      "0.45.0",
+			sha256:       "abc",
+			assetPattern: "../escape-%s.tar.gz",
+			wantErr:      errInvalidAssetPattern,
+		},
+		{
+			name:         "slash in asset pattern",
+			version:      "0.45.0",
+			sha256:       "abc",
+			assetPattern: "dir/asset-%s.tar.gz",
+			wantErr:      errInvalidAssetPattern,
+		},
+		{
+			name:         "backslash in asset pattern",
+			version:      "0.45.0",
+			sha256:       "abc",
+			assetPattern: `dir\asset-%s.tar.gz`,
+			wantErr:      errInvalidAssetPattern,
+		},
+		{
+			name:         "dot asset name",
+			version:      ".",
+			sha256:       "abc",
+			assetPattern: "%s",
+			wantErr:      errInvalidAssetPattern,
+		},
+		{
+			name:         "missing sha256",
+			version:      "0.45.0",
+			sha256:       "",
+			assetPattern: defaultPattern,
+			wantErr:      errMissingSHA256,
+		},
+		{
+			name:         "checksum mismatch",
+			version:      "0.45.0",
+			sha256:       "deadbeef",
+			assetPattern: defaultPattern,
+			wantErr:      errChecksumMismatch,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv(cache.EnvLibrarianCache, t.TempDir())
+			rel := Release{AssetPattern: test.assetPattern, DestSubdir: "schema"}
 			_, err := ReleaseArchive(t.Context(), repo, test.version, test.sha256, rel)
 			if !errors.Is(err, test.wantErr) {
 				t.Errorf("ReleaseArchive() error = %v, want %v", err, test.wantErr)
