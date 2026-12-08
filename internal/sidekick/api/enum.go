@@ -71,6 +71,15 @@ func (e *Enum) Parent() *Message { return e.parent }
 // Package returns the package this enum belongs to.
 func (e *Enum) Package() string { return e.packagez }
 
+// SourceLocation returns the specification file and 1-based line number
+// where the enum is declared.
+func (e *Enum) SourceLocation() SourceLocation {
+	if e == nil || e.model == nil {
+		return SourceLocation{}
+	}
+	return e.model.SourceLocation(e.id)
+}
+
 // Codec returns the language-specific annotations.
 func (e *Enum) Codec() any { return e.codec }
 
@@ -121,6 +130,23 @@ func (v *EnumValue) Number() int32 { return v.number }
 
 // Parent returns the parent [Enum] of this value.
 func (v *EnumValue) Parent() *Enum { return v.parent }
+
+// SourceLocation returns the specification file and 1-based line number
+// where the enum value is declared.
+func (v *EnumValue) SourceLocation() SourceLocation {
+	if v == nil || v.model == nil {
+		return SourceLocation{}
+	}
+	if v.id != "" {
+		if loc := v.model.SourceLocation(v.id); loc.File != "" {
+			return loc
+		}
+	}
+	if v.parent != nil && v.parent.ID() != "" && v.name != "" {
+		return v.model.SourceLocation(v.parent.ID() + "." + v.name)
+	}
+	return SourceLocation{}
+}
 
 // Codec returns the language-specific annotations.
 func (v *EnumValue) Codec() any { return v.codec }

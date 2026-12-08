@@ -232,6 +232,22 @@ func (m *Method) SourceServiceID() string {
 	return m.sourceServiceID
 }
 
+// SourceLocation returns the specification file and 1-based line number where
+// the method is declared, falling back to its defining mixin service when the
+// method is inherited.
+func (m *Method) SourceLocation() SourceLocation {
+	if m == nil || m.model == nil {
+		return SourceLocation{}
+	}
+	if loc := m.model.SourceLocation(m.id); loc.File != "" {
+		return loc
+	}
+	if m.sourceServiceID != "" && m.name != "" {
+		return m.model.SourceLocation(m.sourceServiceID + "." + m.name)
+	}
+	return SourceLocation{}
+}
+
 // IsSimple returns true if the method is not a streaming, pagination or LRO method.
 func (m *Method) IsSimple() bool {
 	return m.isSimple
