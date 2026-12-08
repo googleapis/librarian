@@ -165,6 +165,30 @@ func CmpOptions() cmp.Option {
 	}
 }
 
+// IgnoreModels returns a [cmp.Option] that ignores unexported `model` back-pointer
+// fields across [api] AST types to prevent cyclic comparisons.
+func IgnoreModels() cmp.Option {
+	var (
+		serviceType   = reflect.TypeFor[api.Service]()
+		methodType    = reflect.TypeFor[api.Method]()
+		messageType   = reflect.TypeFor[api.Message]()
+		fieldType     = reflect.TypeFor[api.Field]()
+		oneOfType     = reflect.TypeFor[api.OneOf]()
+		enumType      = reflect.TypeFor[api.Enum]()
+		enumValueType = reflect.TypeFor[api.EnumValue]()
+	)
+	return cmp.FilterPath(func(p cmp.Path) bool {
+		if len(p) < 2 || p.Last().String() != ".model" {
+			return false
+		}
+		switch p.Index(-2).Type() {
+		case serviceType, methodType, messageType, fieldType, oneOfType, enumType, enumValueType:
+			return true
+		}
+		return false
+	}, cmp.Ignore())
+}
+
 // CheckMessage compares two `Message` instances ignoring the order of fields, and oneofs and ignoring child messages.
 func CheckMessage(t *testing.T, got *api.Message, want *api.Message) {
 	t.Helper()
@@ -174,7 +198,7 @@ func CheckMessage(t *testing.T, got *api.Message, want *api.Message) {
 			return false
 		}
 		switch p.Last().String() {
-		case ".fields", ".oneOfs", ".parent", ".messages", ".enums", ".resource":
+		case ".fields", ".oneOfs", ".parent", ".messages", ".enums", ".resource", ".model":
 			return true
 		}
 		return false
@@ -182,6 +206,7 @@ func CheckMessage(t *testing.T, got *api.Message, want *api.Message) {
 	if diff := cmp.Diff(want, got,
 		AllowUnexported(),
 		ignoreMessageFields,
+		IgnoreModels(),
 		IgnoreFieldNames("parent"),
 	); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -190,6 +215,7 @@ func CheckMessage(t *testing.T, got *api.Message, want *api.Message) {
 	if diff := cmp.Diff(want.Fields(), got.Fields(),
 		AllowUnexported(),
 		cmpopts.SortSlices(less),
+		IgnoreModels(),
 		IgnoreFieldNames("parent"),
 	); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -198,6 +224,7 @@ func CheckMessage(t *testing.T, got *api.Message, want *api.Message) {
 	if diff := cmp.Diff(want.OneOfs(), got.OneOfs(),
 		AllowUnexported(),
 		cmpopts.SortSlices(less),
+		IgnoreModels(),
 		IgnoreFieldNames("parent"),
 	); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -209,7 +236,7 @@ func CheckEnum(t *testing.T, got api.Enum, want api.Enum) {
 	t.Helper()
 	ignoreEnumFields := cmp.FilterPath(func(p cmp.Path) bool {
 		switch p.Last().String() {
-		case ".values", ".uniqueNumberValues", ".parent":
+		case ".values", ".uniqueNumberValues", ".parent", ".model":
 			return true
 		}
 		return false
@@ -217,6 +244,7 @@ func CheckEnum(t *testing.T, got api.Enum, want api.Enum) {
 	if diff := cmp.Diff(want, got,
 		AllowUnexported(),
 		ignoreEnumFields,
+		IgnoreModels(),
 	); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -224,6 +252,7 @@ func CheckEnum(t *testing.T, got api.Enum, want api.Enum) {
 	if diff := cmp.Diff(want.Values(), got.Values(),
 		AllowUnexported(),
 		cmpopts.SortSlices(less),
+		IgnoreModels(),
 		cmp.FilterPath(func(p cmp.Path) bool { return p.Last().String() == ".parent" }, cmp.Ignore()),
 	); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -236,6 +265,7 @@ func CheckService(t *testing.T, got *api.Service, want *api.Service) {
 	if diff := cmp.Diff(want, got,
 		AllowUnexported(),
 		IgnoreServiceFields("methods"),
+		IgnoreModels(),
 	); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -243,8 +273,9 @@ func CheckService(t *testing.T, got *api.Service, want *api.Service) {
 	if diff := cmp.Diff(want.Methods(), got.Methods(),
 		AllowUnexported(),
 		cmpopts.SortSlices(less),
+		IgnoreModels(),
 		IgnoreFieldNames("parent"),
-		IgnoreMethodFields("service", "model"),
+		IgnoreMethodFields("service"),
 	); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -267,8 +298,9 @@ func CheckMethod(t *testing.T, service *api.Service, name string, want *api.Meth
 	}
 	if diff := cmp.Diff(want, got,
 		AllowUnexported(),
+		IgnoreModels(),
 		IgnoreFieldNames("parent"),
-		IgnoreMethodFields("service", "model"),
+		IgnoreMethodFields("service"),
 	); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -277,7 +309,7 @@ func CheckMethod(t *testing.T, service *api.Service, name string, want *api.Meth
 // CheckMap compares two `Map` instances.
 func CheckMap(t *testing.T, got *api.Map, want *api.Map) {
 	t.Helper()
-	if diff := cmp.Diff(want, got, AllowUnexported(), IgnoreFieldNames("parent")); diff != "" {
+	if diff := cmp.Diff(want, got, AllowUnexported(), IgnoreModels(), IgnoreFieldNames("parent")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

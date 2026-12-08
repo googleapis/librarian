@@ -45,6 +45,8 @@ func NewAPIBuilder() *APIBuilder {
 }
 
 // NewAPIBuilderFrom creates a new [APIBuilder] initialized from an existing [API].
+// Building from the returned builder rebinds reachable elements' model back-pointers
+// to the newly constructed [API].
 func NewAPIBuilderFrom(a *API) *APIBuilder {
 	b := NewAPIBuilder()
 	if a == nil {
@@ -443,7 +445,9 @@ func (b *APIBuilder) WithCommentOverrides(overrides []DocumentationOverride) *AP
 // runs `Build`) or adding extra types to an already-built [API] without
 // re-running validation.
 func (b *APIBuilder) BuildWithoutValidations() *API {
-	return &NewAPIBuilderFrom(&b.a).a
+	model := &NewAPIBuilderFrom(&b.a).a
+	model.bindModel()
+	return model
 }
 
 // Build runs pagination detection, recursive field labeling, cross-referencing,

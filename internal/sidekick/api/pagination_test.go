@@ -55,7 +55,7 @@ func TestPageSimple(t *testing.T) {
 	respFields := response.Fields()
 	want := NewTestPaginationInfo(respFields[0], respFields[1])
 	ignoreParent := cmp.FilterPath(func(p cmp.Path) bool { return p.Last().String() == ".parent" }, cmp.Ignore())
-	if diff := cmp.Diff(want, response.Pagination(), allowUnexported(), ignoreParent); diff != "" {
+	if diff := cmp.Diff(want, response.Pagination(), allowUnexported(), ignoreModels(), ignoreParent); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -103,7 +103,7 @@ func TestPageWithOverride(t *testing.T) {
 	respFields := response.Fields()
 	want := NewTestPaginationInfo(respFields[0], respFields[2])
 	ignoreParent := cmp.FilterPath(func(p cmp.Path) bool { return p.Last().String() == ".parent" }, cmp.Ignore())
-	if diff := cmp.Diff(want, response.Pagination(), allowUnexported(), ignoreParent); diff != "" {
+	if diff := cmp.Diff(want, response.Pagination(), allowUnexported(), ignoreModels(), ignoreParent); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

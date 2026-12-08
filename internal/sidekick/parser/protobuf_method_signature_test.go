@@ -71,6 +71,7 @@ func TestProtobuf_Signatures(t *testing.T) {
 		wantSignatures,
 		gotMethod.Signatures(),
 		apitest.AllowUnexported(),
+		apitest.IgnoreModels(),
 		cmp.FilterPath(func(p cmp.Path) bool { return p.Last().String() == ".method" }, cmp.Ignore()),
 		apitest.IgnoreFieldNames("parent")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)

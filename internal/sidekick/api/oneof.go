@@ -24,7 +24,9 @@ type OneOf struct {
 	documentation string
 	fields        []*Field
 	exampleField  *Field
-	codec         any
+	// model is the API model this one-of belongs to.
+	model *API
+	codec any
 }
 
 // Name returns the name of the attribute.
