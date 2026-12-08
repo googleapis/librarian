@@ -825,6 +825,8 @@
   documentation_uri: https://cloud.google.com/ai-platform/notebooks/
   transports:
     java: grpc
+    nodejs: grpc
+    python: grpc
 - path: google/cloud/notebooks/v1beta1
   documentation_uri: https://cloud.google.com/ai-platform/notebooks/
   transports:
