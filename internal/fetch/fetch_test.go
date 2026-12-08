@@ -1301,3 +1301,168 @@ func TestExtractTarballWithOptions_FlatAndSecurity(t *testing.T) {
 		})
 	}
 }
+
+type tarTestEntry struct {
+	header tar.Header
+	body   string
+}
+
+func writeTarGzEntries(t *testing.T, entries ...tarTestEntry) string {
+	t.Helper()
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gw)
+	for _, entry := range entries {
+		hdr := entry.header
+		if hdr.Typeflag == tar.TypeReg {
+			hdr.Size = int64(len(entry.body))
+		}
+		if err := tw.WriteHeader(&hdr); err != nil {
+			t.Fatal(err)
+		}
+		if hdr.Typeflag == tar.TypeReg {
+			if _, err := tw.Write([]byte(entry.body)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	tgz := filepath.Join(t.TempDir(), "test.tar.gz")
+	if err := os.WriteFile(tgz, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return tgz
+}
+
+func TestExtractTarballWithOptions_SymlinkConfinement(t *testing.T) {
+	t.Run("file write through symlink pointing outside extractDir is blocked", func(t *testing.T) {
+		rootDir := t.TempDir()
+		tgz := writeTarGzEntries(t,
+			tarTestEntry{header: tar.Header{Typeflag: tar.TypeSymlink, Name: "link", Linkname: "../outside", Mode: 0o777}},
+			tarTestEntry{header: tar.Header{Typeflag: tar.TypeReg, Name: "link/pwned.txt", Mode: 0o644}, body: "bad"},
+		)
+		if err := extractTarballWithOptions(tgz, rootDir, "schema", false); err == nil {
+			t.Fatal("extractTarballWithOptions() error = nil, want error")
+		}
+		if _, err := os.Stat(filepath.Join(rootDir, "outside", "pwned.txt")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("outside/pwned.txt stat error = %v, want fs.ErrNotExist", err)
+		}
+	})
+
+	t.Run("direct file overwrite through symlink pointing outside extractDir is blocked", func(t *testing.T) {
+		rootDir := t.TempDir()
+		outsideFile := filepath.Join(rootDir, "outside.txt")
+		if err := os.WriteFile(outsideFile, []byte("original"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		tgz := writeTarGzEntries(t,
+			tarTestEntry{header: tar.Header{Typeflag: tar.TypeSymlink, Name: "link.txt", Linkname: "../outside.txt", Mode: 0o777}},
+			tarTestEntry{header: tar.Header{Typeflag: tar.TypeReg, Name: "link.txt", Mode: 0o644}, body: "pwned"},
+		)
+		if err := extractTarballWithOptions(tgz, rootDir, "schema", false); err == nil {
+			t.Fatal("extractTarballWithOptions() error = nil, want error")
+		}
+		got, err := os.ReadFile(outsideFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != "original" {
+			t.Errorf("outside.txt = %q, want %q", got, "original")
+		}
+	})
+
+	t.Run("directory creation through symlink pointing outside extractDir is blocked", func(t *testing.T) {
+		rootDir := t.TempDir()
+		outsideDir := filepath.Join(rootDir, "outside")
+		if err := os.MkdirAll(outsideDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		tgz := writeTarGzEntries(t,
+			tarTestEntry{header: tar.Header{Typeflag: tar.TypeSymlink, Name: "link", Linkname: "../outside", Mode: 0o777}},
+			tarTestEntry{header: tar.Header{Typeflag: tar.TypeDir, Name: "link/created", Mode: 0o755}},
+		)
+		if err := extractTarballWithOptions(tgz, rootDir, "schema", false); err == nil {
+			t.Fatal("extractTarballWithOptions() error = nil, want error")
+		}
+		if _, err := os.Stat(filepath.Join(outsideDir, "created")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("outside/created stat error = %v, want fs.ErrNotExist", err)
+		}
+	})
+
+	t.Run("symlink via symlinked parent escaping rootDir is blocked", func(t *testing.T) {
+		rootDir := t.TempDir()
+		tgz := writeTarGzEntries(t,
+			tarTestEntry{header: tar.Header{Typeflag: tar.TypeDir, Name: "a/b", Mode: 0o755}},
+			tarTestEntry{header: tar.Header{Typeflag: tar.TypeSymlink, Name: "a/b/up", Linkname: "../..", Mode: 0o777}},
+			tarTestEntry{header: tar.Header{Typeflag: tar.TypeSymlink, Name: "a/b/up/escape", Linkname: "../../outside.txt", Mode: 0o777}},
+		)
+		err := extractTarballWithOptions(tgz, rootDir, "schema", false)
+		if !errors.Is(err, errSymlinkEscape) {
+			t.Errorf("extractTarballWithOptions() error = %v, want %v", err, errSymlinkEscape)
+		}
+		if _, err := os.Lstat(filepath.Join(rootDir, "schema", "escape")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("schema/escape lstat error = %v, want fs.ErrNotExist", err)
+		}
+	})
+
+	t.Run("regular file with special mode bits extracts cleanly", func(t *testing.T) {
+		rootDir := t.TempDir()
+		tgz := writeTarGzEntries(t,
+			tarTestEntry{header: tar.Header{Typeflag: tar.TypeReg, Name: "mode.txt", Mode: 0o4755}, body: "ok"},
+		)
+		if err := extractTarballWithOptions(tgz, rootDir, "", false); err != nil {
+			t.Fatalf("extractTarballWithOptions() error = %v, want nil", err)
+		}
+		extracted := filepath.Join(rootDir, "mode.txt")
+		got, err := os.ReadFile(extracted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != "ok" {
+			t.Errorf("mode.txt = %q, want %q", got, "ok")
+		}
+		info, err := os.Stat(extracted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode()&fs.ModeSetuid != 0 {
+			t.Errorf("mode.txt mode = %v, want setuid bit cleared", info.Mode())
+		}
+	})
+
+	t.Run("symlinked rootDir works with showcase relative symlink", func(t *testing.T) {
+		baseDir := t.TempDir()
+		realRoot := filepath.Join(baseDir, "real")
+		if err := os.MkdirAll(realRoot, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		linkRoot := filepath.Join(baseDir, "link")
+		if err := os.Symlink(realRoot, linkRoot); err != nil {
+			t.Fatal(err)
+		}
+		const wantTarget = "../../../../server/services/compliance_suite.json"
+		tgz := writeTarGzEntries(t,
+			tarTestEntry{header: tar.Header{
+				Typeflag: tar.TypeSymlink,
+				Name:     "google/showcase/v1beta1/compliance_suite.json",
+				Linkname: wantTarget,
+				Mode:     0o777,
+			}},
+		)
+		if err := extractTarballWithOptions(tgz, linkRoot, "schema", false); err != nil {
+			t.Fatalf("extractTarballWithOptions() error = %v, want nil", err)
+		}
+		gotLink, err := os.Readlink(filepath.Join(realRoot, "schema", "google", "showcase", "v1beta1", "compliance_suite.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gotLink != wantTarget {
+			t.Errorf("symlink target = %q, want %q", gotLink, wantTarget)
+		}
+	})
+}

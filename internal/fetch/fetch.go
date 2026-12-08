@@ -400,25 +400,64 @@ func extractTarball(tarballPath, destDir string) error {
 	return extractTarballWithOptions(tarballPath, destDir, "", true)
 }
 
-func extractTarballWithOptions(tarballPath, rootDir, destSubdir string, stripTopDir bool) error {
-	extractDir := rootDir
+func openExtractRoot(rootDir, destSubdir string) (*os.Root, string, string, error) {
+	var cleanSubdir string
 	if destSubdir != "" {
 		if strings.HasPrefix(destSubdir, "/") || filepath.IsAbs(destSubdir) {
-			return fmt.Errorf("%w: %s", errPathEscape, destSubdir)
+			return nil, "", "", fmt.Errorf("%w: %s", errPathEscape, destSubdir)
 		}
-		cleanSubdir := path.Clean(destSubdir)
+		cleanSubdir = path.Clean(destSubdir)
 		if cleanSubdir == ".." || strings.HasPrefix(cleanSubdir, "../") {
-			return fmt.Errorf("%w: %s", errPathEscape, destSubdir)
+			return nil, "", "", fmt.Errorf("%w: %s", errPathEscape, destSubdir)
 		}
-		extractDir = filepath.Join(rootDir, filepath.FromSlash(cleanSubdir))
+		extractDir := filepath.Join(rootDir, filepath.FromSlash(cleanSubdir))
 		rel, err := filepath.Rel(rootDir, extractDir)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("%w: %s", errPathEscape, destSubdir)
+			return nil, "", "", fmt.Errorf("%w: %s", errPathEscape, destSubdir)
 		}
 	}
-	if err := os.MkdirAll(extractDir, 0o755); err != nil {
+	if err := os.MkdirAll(rootDir, 0o755); err != nil {
+		return nil, "", "", err
+	}
+	absRoot, err := filepath.Abs(rootDir)
+	if err != nil {
+		return nil, "", "", err
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(absRoot)
+	if err != nil {
+		return nil, "", "", err
+	}
+	root, err := os.OpenRoot(resolvedRoot)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if cleanSubdir == "" || cleanSubdir == "." {
+		return root, resolvedRoot, resolvedRoot, nil
+	}
+	defer root.Close()
+
+	subdir := filepath.FromSlash(cleanSubdir)
+	if err := root.MkdirAll(subdir, 0o755); err != nil {
+		return nil, "", "", err
+	}
+	extractRoot, err := root.OpenRoot(subdir)
+	if err != nil {
+		return nil, "", "", err
+	}
+	resolvedExtractDir, err := filepath.EvalSymlinks(filepath.Join(resolvedRoot, subdir))
+	if err != nil {
+		extractRoot.Close()
+		return nil, "", "", err
+	}
+	return extractRoot, resolvedRoot, resolvedExtractDir, nil
+}
+
+func extractTarballWithOptions(tarballPath, rootDir, destSubdir string, stripTopDir bool) error {
+	extractRoot, resolvedRoot, resolvedExtractDir, err := openExtractRoot(rootDir, destSubdir)
+	if err != nil {
 		return err
 	}
+	defer extractRoot.Close()
 
 	f, err := os.Open(tarballPath)
 	if err != nil {
@@ -464,22 +503,25 @@ func extractTarballWithOptions(tarballPath, rootDir, destSubdir string, stripTop
 			return fmt.Errorf("%w: %s", errPathEscape, hdr.Name)
 		}
 
-		target := filepath.Join(extractDir, filepath.FromSlash(clean))
-		rel, err := filepath.Rel(extractDir, target)
+		relTarget := filepath.FromSlash(clean)
+		target := filepath.Join(resolvedExtractDir, relTarget)
+		rel, err := filepath.Rel(resolvedExtractDir, target)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return fmt.Errorf("%w: %s", errPathEscape, hdr.Name)
 		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(target, 0o755); err != nil {
+			if err := extractRoot.MkdirAll(relTarget, 0o755); err != nil {
 				return err
 			}
 		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
+			if parent := filepath.Dir(relTarget); parent != "." {
+				if err := extractRoot.MkdirAll(parent, 0o755); err != nil {
+					return err
+				}
 			}
 
-			out, err := os.OpenFile(target, os.O_CREATE|os.O_RDWR|os.O_TRUNC, os.FileMode(hdr.Mode))
+			out, err := extractRoot.OpenFile(relTarget, os.O_CREATE|os.O_RDWR|os.O_TRUNC, os.FileMode(hdr.Mode).Perm())
 			if err != nil {
 				return err
 			}
@@ -493,18 +535,26 @@ func extractTarballWithOptions(tarballPath, rootDir, destSubdir string, stripTop
 		case tar.TypeSymlink:
 			// Ensure the symlink target does not escape the cache root directory.
 			linkTarget := hdr.Linkname
-			if filepath.IsAbs(linkTarget) {
+			if strings.HasPrefix(linkTarget, "/") || filepath.IsAbs(linkTarget) {
 				return fmt.Errorf("%w: %s", errAbsSymlinks, linkTarget)
 			}
-			resolvedTarget := filepath.Join(filepath.Dir(target), linkTarget)
-			relLink, err := filepath.Rel(rootDir, resolvedTarget)
+			parent := filepath.Dir(relTarget)
+			resolvedParent := resolvedExtractDir
+			if parent != "." {
+				if err := extractRoot.MkdirAll(parent, 0o755); err != nil {
+					return err
+				}
+				resolvedParent, err = filepath.EvalSymlinks(filepath.Join(resolvedExtractDir, parent))
+				if err != nil {
+					return err
+				}
+			}
+			resolvedTarget := filepath.Join(resolvedParent, filepath.FromSlash(linkTarget))
+			relLink, err := filepath.Rel(resolvedRoot, resolvedTarget)
 			if err != nil || relLink == ".." || strings.HasPrefix(relLink, ".."+string(filepath.Separator)) {
 				return fmt.Errorf("%w: symlink target %q escapes destination directory %q", errSymlinkEscape, linkTarget, rootDir)
 			}
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
-			}
-			if err := os.Symlink(linkTarget, target); err != nil {
+			if err := extractRoot.Symlink(linkTarget, relTarget); err != nil {
 				return err
 			}
 		default:
