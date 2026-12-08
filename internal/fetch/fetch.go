@@ -43,12 +43,29 @@ const (
 var (
 	errAbsSymlinks         = errors.New("absolute symlinks are not allowed")
 	errChecksumMismatch    = errors.New("checksum mismatch")
+	errEmptyVersion        = errors.New("must provide version")
+	errInvalidVersion      = errors.New("invalid version")
 	errMissingSHA256       = errors.New("must provide expected SHA256")
 	errPathEscape          = errors.New("archive entry escapes destination directory")
 	errSymlinkEscape       = errors.New("symlinks are not allowed to escape destination")
 	errUnsupportedFileType = errors.New("unsupported file type")
 	defaultBackoff         = 10 * time.Second
 )
+
+// Release describes how to resolve and unpack a GitHub Release archive asset.
+type Release struct {
+	// AssetPattern formats the normalized version into the release asset
+	// filename (for example, "gapic-showcase-%s-protos.tar.gz").
+	AssetPattern string
+
+	// DestSubdir extracts the archive under a subdirectory of the cached root
+	// (for example, "schema"), while still returning the cached root path.
+	DestSubdir string
+
+	// StripTopDir controls whether the first path segment is stripped during
+	// extraction (true for GitHub source tarballs, false for protos assets).
+	StripTopDir bool
+}
 
 // Endpoints defines the endpoints used to access GitHub.
 type Endpoints struct {
@@ -155,6 +172,97 @@ func Repo(ctx context.Context, repo, commit, expectedSHA256 string) (string, err
 		return "", fmt.Errorf("failed to extract tarball: %w", err)
 	}
 	return outDir, nil
+}
+
+// ReleaseArchive downloads a GitHub Release archive asset and returns the path
+// to the extracted cache directory.
+//
+// Version may be passed with or without a leading "v" (e.g. "0.45.0" or
+// "v0.45.0"); download URLs always request tag "v<ver>" and asset names formatted
+// with the normalized bare semver. The cache key includes the asset name so
+// release archives never collide with tag-based commit tarballs.
+func ReleaseArchive(ctx context.Context, repo, version, expectedSHA256 string, rel Release) (string, error) {
+	ver, tag, err := normalizeReleaseVersion(version)
+	if err != nil {
+		return "", err
+	}
+	if expectedSHA256 == "" {
+		return "", errMissingSHA256
+	}
+
+	assetName := fmt.Sprintf(rel.AssetPattern, ver)
+	cacheKey := strings.TrimSuffix(assetName, ".tar.gz")
+	cacheDir, err := cache.Directory()
+	if err != nil {
+		return "", err
+	}
+
+	tgz := tarballPath(cacheDir, repo, cacheKey)
+	outDir := filepath.Join(cacheDir, fmt.Sprintf("%s@%s", repo, cacheKey))
+
+	// Step 1: Check if extracted directory exists and contains files.
+	if cached, err := extractedDir(cacheDir, repo, cacheKey); err == nil {
+		return cached, nil
+	}
+
+	// Step 2: Check if cached tarball exists and matches expectedSHA256.
+	if _, err := os.Stat(tgz); err == nil {
+		sha, err := computeSHA256(tgz)
+		if err == nil {
+			if sha == expectedSHA256 {
+				if err := extractReleaseToCache(tgz, outDir, rel); err == nil {
+					return outDir, nil
+				}
+			}
+			if err := os.Remove(tgz); err != nil {
+				return "", fmt.Errorf("failed to remove %q: %w", tgz, err)
+			}
+		}
+	}
+
+	// Step 3: Download release asset, verify SHA256, and extract atomically.
+	sourceURL := fmt.Sprintf("https://%s/releases/download/%s/%s", repo, tag, assetName)
+	if err := Download(ctx, tgz, sourceURL, expectedSHA256); err != nil {
+		return "", err
+	}
+	if err := extractReleaseToCache(tgz, outDir, rel); err != nil {
+		return "", fmt.Errorf("failed to extract tarball: %w", err)
+	}
+	return outDir, nil
+}
+
+func normalizeReleaseVersion(version string) (ver, tag string, err error) {
+	ver = strings.TrimPrefix(strings.TrimSpace(version), "v")
+	if ver == "" {
+		return "", "", errEmptyVersion
+	}
+	if strings.ContainsAny(ver, "/\\") || strings.Contains(ver, "..") {
+		return "", "", fmt.Errorf("%w: %q", errInvalidVersion, version)
+	}
+	return ver, "v" + ver, nil
+}
+
+func extractReleaseToCache(tgz, outDir string, rel Release) error {
+	parentDir := filepath.Dir(outDir)
+	if err := os.MkdirAll(parentDir, 0o755); err != nil {
+		return fmt.Errorf("failed creating %q: %w", parentDir, err)
+	}
+	tmpDir, err := os.MkdirTemp(parentDir, ".tmp-extract-*")
+	if err != nil {
+		return fmt.Errorf("failed creating temp dir in %q: %w", parentDir, err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	if err := extractTarballWithOptions(tgz, tmpDir, rel.DestSubdir, rel.StripTopDir); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpDir, outDir); err != nil {
+		if entries, readErr := os.ReadDir(outDir); readErr == nil && len(entries) > 0 {
+			return nil
+		}
+		return fmt.Errorf("failed renaming %q to %q: %w", tmpDir, outDir, err)
+	}
+	return nil
 }
 
 // tarballPath returns the path to a cached tarball for the given repo and
