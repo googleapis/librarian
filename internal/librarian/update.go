@@ -35,7 +35,7 @@ var (
 		"sources.discovery":   {Org: "googleapis", Name: "discovery-artifact-manager", Branch: fetch.DefaultBranchMaster},
 		"sources.googleapis":  {Org: "googleapis", Name: "googleapis", Branch: fetch.DefaultBranchMaster},
 		"sources.protobuf":    {Org: "protocolbuffers", Name: "protobuf", Branch: config.BranchMain},
-		"sources.showcase":    {Org: "googleapis", Name: "gapic-showcase", Branch: config.BranchMain},
+		"sources.showcase":    {Org: "googleapis", Name: "gapic-showcase", Branch: config.BranchMain, Release: &showcaseRelease},
 	}
 	errNoSourcesProvided = errors.New("at least one source must be provided")
 	errUnknownSource     = errors.New("unknown source")

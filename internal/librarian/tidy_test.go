@@ -1017,3 +1017,84 @@ Line 3: third line with UTF-8 characters: café, résumé, åäö, 中文.`,
 		})
 	}
 }
+
+func TestValidateSources(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		cfg  *config.Config
+	}{
+		{
+			name: "commit sources",
+			cfg: &config.Config{
+				Sources: &config.Sources{
+					Googleapis: &config.Source{Commit: "abc", SHA256: "sha"},
+					Showcase:   &config.Source{Commit: "def", SHA256: "sha"},
+				},
+			},
+		},
+		{
+			name: "showcase release version",
+			cfg: &config.Config{
+				Sources: &config.Sources{
+					Googleapis: &config.Source{Commit: "abc", SHA256: "sha"},
+					Showcase:   &config.Source{Version: "0.45.0", SHA256: "sha"},
+				},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := validateSources(test.cfg); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestValidateSources_Error(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		cfg     *config.Config
+		wantErr error
+	}{
+		{
+			name:    "missing sources",
+			cfg:     &config.Config{},
+			wantErr: errNoGoogleapiSourceInfo,
+		},
+		{
+			name: "missing googleapis",
+			cfg: &config.Config{
+				Sources: &config.Sources{
+					Showcase: &config.Source{Version: "0.45.0", SHA256: "sha"},
+				},
+			},
+			wantErr: errNoGoogleapiSourceInfo,
+		},
+		{
+			name: "conflicting commit and version on showcase",
+			cfg: &config.Config{
+				Sources: &config.Sources{
+					Googleapis: &config.Source{Commit: "abc", SHA256: "sha"},
+					Showcase:   &config.Source{Commit: "def", Version: "0.45.0", SHA256: "sha"},
+				},
+			},
+			wantErr: errConflictingSourceRef,
+		},
+		{
+			name: "unsupported version on googleapis",
+			cfg: &config.Config{
+				Sources: &config.Sources{
+					Googleapis: &config.Source{Version: "1.0.0", SHA256: "sha"},
+				},
+			},
+			wantErr: errUnsupportedSourceVersion,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := validateSources(test.cfg)
+			if !errors.Is(err, test.wantErr) {
+				t.Errorf("validateSources() error = %v, want %v", err, test.wantErr)
+			}
+		})
+	}
+}

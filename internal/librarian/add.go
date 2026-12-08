@@ -104,7 +104,7 @@ A typical librarian workflow for adding a new client library is:
 }
 
 func runAdd(ctx context.Context, cfg *config.Config, api string) error {
-	googleapisDir, err := fetchSource(ctx, cfg.Sources.Googleapis, googleapisRepo)
+	googleapisDir, err := fetchSource(ctx, cfg.Sources.Googleapis, googleapisRepo, nil)
 	if err != nil {
 		return err
 	}

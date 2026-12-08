@@ -29,10 +29,11 @@ This document describes the schema for the librarian.yaml.
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `commit` | string | Is the git commit hash or tag to use. |
-| `dir` | string | Is a local directory path to use instead of fetching. If set, Commit and SHA256 are ignored. |
-| `sha256` | string | Is the expected hash of the tarball for this commit. |
+| `commit` | string | Is the git commit hash or tag to use. Mutually exclusive with Version. |
+| `dir` | string | Is a local directory path to use instead of fetching. If set, Commit, Version, and SHA256 are ignored. |
+| `sha256` | string | Is the expected hash of the tarball for this commit or version. |
 | `subpath` | string | Is a directory inside the fetched archive that should be treated as the root for operations. |
+| `version` | string | Is the release version to fetch from a release archive instead of a git commit tarball. Mutually exclusive with Commit. |
 
 ## Tools Configuration
 
