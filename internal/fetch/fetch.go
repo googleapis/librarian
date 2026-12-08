@@ -20,6 +20,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -45,6 +46,7 @@ var (
 	errChecksumMismatch    = errors.New("checksum mismatch")
 	errEmptyVersion        = errors.New("must provide version")
 	errInvalidVersion      = errors.New("invalid version")
+	errMissingRelease      = errors.New("repository does not define a release configuration")
 	errMissingSHA256       = errors.New("must provide expected SHA256")
 	errPathEscape          = errors.New("archive entry escapes destination directory")
 	errSymlinkEscape       = errors.New("symlinks are not allowed to escape destination")
@@ -86,6 +88,10 @@ type RepoRef struct {
 
 	// Name is the name of the repository, such as `googleapis` or `google-cloud-rust`.
 	Name string
+
+	// Release describes GitHub release assets when the source resolves releases
+	// instead of branch commits.
+	Release *Release
 }
 
 // Repo downloads a repository tarball and returns the path to the extracted
@@ -386,6 +392,70 @@ func LatestCommitAndChecksum(endpoints *Endpoints, repo *RepoRef) (commit, sha25
 		return "", "", err
 	}
 	return commit, sha256, nil
+}
+
+// LatestReleaseAndChecksum fetches the latest release version (without leading
+// "v") and the SHA256 checksum of the configured release asset for repo.
+func LatestReleaseAndChecksum(endpoints *Endpoints, repo *RepoRef) (version, sha256 string, err error) {
+	if repo.Release == nil {
+		return "", "", errMissingRelease
+	}
+	apiURL := fmt.Sprintf("%s/repos/%s/%s/releases/latest", endpoints.API, repo.Org, repo.Name)
+	tag, err := latestReleaseTag(apiURL)
+	if err != nil {
+		return "", "", err
+	}
+	return ReleaseChecksum(endpoints, repo, tag)
+}
+
+// ReleaseChecksum normalizes version (stripping any leading "v") and computes
+// the SHA256 checksum of the configured release asset for repo.
+func ReleaseChecksum(endpoints *Endpoints, repo *RepoRef, version string) (normalizedVersion, sha256 string, err error) {
+	if repo.Release == nil {
+		return "", "", errMissingRelease
+	}
+	ver, tag, err := normalizeReleaseVersion(version)
+	if err != nil {
+		return "", "", err
+	}
+	assetName := fmt.Sprintf(repo.Release.AssetPattern, ver)
+	assetURL := releaseAssetLink(endpoints.Download, repo, tag, assetName)
+	sha256, err = urlSha256(assetURL)
+	if err != nil {
+		return "", "", err
+	}
+	return ver, sha256, nil
+}
+
+func latestReleaseTag(query string) (string, error) {
+	client := &http.Client{Timeout: 30 * time.Second}
+	request, err := http.NewRequest(http.MethodGet, query, nil)
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Accept", "application/vnd.github+json")
+	response, err := client.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= 300 {
+		return "", fmt.Errorf("http error in download %s", response.Status)
+	}
+	var payload struct {
+		TagName string `json:"tag_name"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+		return "", err
+	}
+	if payload.TagName == "" {
+		return "", fmt.Errorf("%w: empty tag_name in %s", errInvalidVersion, query)
+	}
+	return payload.TagName, nil
+}
+
+func releaseAssetLink(githubDownload string, repo *RepoRef, tag, assetName string) string {
+	return fmt.Sprintf("%s/%s/%s/releases/download/%s/%s", githubDownload, repo.Org, repo.Name, tag, assetName)
 }
 
 // tarballLink constructs a GitHub tarball download URL for the given
