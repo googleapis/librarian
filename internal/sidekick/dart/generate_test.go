@@ -327,14 +327,23 @@ func TestGenerate_MethodTimeouts(t *testing.T) {
 	)
 
 	testhelper.CheckContains(t, "api.g.dart", got,
-		`/// If [timeout] is provided, each request attempt must complete within
-  /// [timeout] or fail with a [TimeoutException].`,
-		`/// If [timeout] is provided, each attempt must complete within [timeout]
-  /// (including paused time) or fail with a [TimeoutException].
+		`/// If [timeout] is set, each request attempt must complete within [timeout]
+  /// or it will fail with a [TimeoutException]. The timeout applies to each
+  /// request attempt separately, and [retry] decides whether a request attempt
+  /// that timed out is retried. For example, [ExponentialRetry.onCodes] treats
+  /// a [TimeoutException] as [Code.deadlineExceeded]. If the final attempt
+  /// fails with a [TimeoutException], then there is no guarantee that the
+  /// server did not complete the request successfully.`,
+		`/// If [timeout] is set, each request attempt must complete within [timeout]
+  /// or it will fail with a [TimeoutException]. The timeout applies to each
+  /// request attempt separately, and [retry] decides whether a request attempt
+  /// that timed out is retried. For example, [ExponentialRetry.onCodes] treats
+  /// a [TimeoutException] as [Code.deadlineExceeded]. The request will not be
+  /// retried after the first [Thing] has been received.
   ///
-  /// If [streamWaitTimeout] is provided, the response must start and produce
-  /// each subsequent event within [streamWaitTimeout] (excluding paused time)
-  /// or fail with a [TimeoutException].`,
+  /// If [streamWaitTimeout] is set, the response must start and produce each
+  /// subsequent [Thing] within [streamWaitTimeout]
+  /// (excluding paused time) or fail with a [TimeoutException].`,
 	)
 
 	fakeBlock := testhelper.ExtractBlock(t, got, "base class FakeThingService implements ThingService {", "\n}")

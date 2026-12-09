@@ -25,16 +25,25 @@ limitations under the License.
 /// otherwise.
 {{- if .Codec.ServerSideStreaming }}
 ///
-/// If [timeout] is provided, each attempt must complete within [timeout]
-/// (including paused time) or fail with a [TimeoutException].
+/// If [timeout] is set, each request attempt must complete within [timeout]
+/// or it will fail with a [TimeoutException]. The timeout applies to each
+/// request attempt separately, and [retry] decides whether a request attempt
+/// that timed out is retried. For example, [ExponentialRetry.onCodes] treats
+/// a [TimeoutException] as [Code.deadlineExceeded]. The request will not be
+/// retried after the first [{{ .Codec.ResponseType }}] has been received.
 ///
-/// If [streamWaitTimeout] is provided, the response must start and produce
-/// each subsequent event within [streamWaitTimeout] (excluding paused time)
-/// or fail with a [TimeoutException].
+/// If [streamWaitTimeout] is set, the response must start and produce each
+/// subsequent [{{ .Codec.ResponseType }}] within [streamWaitTimeout]
+/// (excluding paused time) or fail with a [TimeoutException].
 {{- else }}
 ///
-/// If [timeout] is provided, each request attempt must complete within
-/// [timeout] or fail with a [TimeoutException].
+/// If [timeout] is set, each request attempt must complete within [timeout]
+/// or it will fail with a [TimeoutException]. The timeout applies to each
+/// request attempt separately, and [retry] decides whether a request attempt
+/// that timed out is retried. For example, [ExponentialRetry.onCodes] treats
+/// a [TimeoutException] as [Code.deadlineExceeded]. If the final attempt
+/// fails with a [TimeoutException], then there is no guarantee that the
+/// server did not complete the request successfully.
 {{- end }}
 {{- if .Codec.ServerSideStreaming }}
 Stream<{{ .Codec.ResponseType }}> {{ .Codec.Name }}({{ .Codec.RequestType }} request, {RetryRunner? retry, Duration? timeout, Duration? streamWaitTimeout}) {
