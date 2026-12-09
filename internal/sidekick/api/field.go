@@ -170,6 +170,15 @@ func (f *Field) ResourceReference() *ResourceReference { return f.resourceRefere
 // ResourceNamePattern returns the parsed resource pattern associated with this field.
 func (f *Field) ResourceNamePattern() *ResourceNamePattern { return f.resourceNamePattern }
 
+// SourceLocation returns the specification file and 1-based line number
+// where the field is declared.
+func (f *Field) SourceLocation() SourceLocation {
+	if f == nil || f.model == nil {
+		return SourceLocation{}
+	}
+	return f.model.SourceLocation(f.id)
+}
+
 // Codec returns the language-specific annotations for the field.
 func (f *Field) Codec() any { return f.codec }
 

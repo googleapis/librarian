@@ -245,6 +245,27 @@ func (a *API) WithMaps(maps ...*Map) *API {
 	return a
 }
 
+// WithSourceLocation registers an element's defining specification file and
+// 1-based line number on the API.
+func (a *API) WithSourceLocation(id, file string, line int) *API {
+	if a.sourceLocations == nil {
+		a.sourceLocations = make(map[string]SourceLocation)
+	}
+	a.sourceLocations[strings.TrimLeft(id, ".")] = SourceLocation{File: file, Line: line}
+	return a
+}
+
+// WithSourceLocations merges element source locations onto the API.
+func (a *API) WithSourceLocations(locations map[string]SourceLocation) *API {
+	if a.sourceLocations == nil {
+		a.sourceLocations = make(map[string]SourceLocation, len(locations))
+	}
+	for id, loc := range locations {
+		a.sourceLocations[strings.TrimLeft(id, ".")] = loc
+	}
+	return a
+}
+
 // parentName returns the parent's name from a fully qualified identifier.
 func parentName(id string) string {
 	if before, _, ok := strings.CutLast(id, "."); ok {
