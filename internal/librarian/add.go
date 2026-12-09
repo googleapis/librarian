@@ -276,6 +276,9 @@ func findExistingLibraryForAPI(cfg *config.Config, googleapisDir, apiPath string
 
 // addPreviewLibrary adds a new preview library to the config.
 func addPreviewLibrary(cfg *config.Config, lib *config.Library, api *config.API) (string, *config.Config, error) {
+	if lib.Offboarded {
+		return "", nil, fmt.Errorf("%w: %s", errLibraryAlreadyExists, lib.Name)
+	}
 	if lib.Preview != nil {
 		return "", nil, fmt.Errorf("%w: %s", errPreviewAlreadyExists, lib.Name)
 	}
@@ -300,6 +303,11 @@ func addNewLibrary(cfg *config.Config, api *config.API, googleapisDir string) (s
 	name, err := deriveLibraryName(cfg, googleapisDir, api.Path)
 	if err != nil {
 		return "", nil, err
+	}
+	if slices.ContainsFunc(cfg.Libraries, func(lib *config.Library) bool {
+		return lib.Name == name
+	}) {
+		return "", nil, fmt.Errorf("%w: %s", errLibraryAlreadyExists, name)
 	}
 	lib := &config.Library{
 		Name:          name,
@@ -354,6 +362,9 @@ func addNewLibrary(cfg *config.Config, api *config.API, googleapisDir string) (s
 }
 
 func updateExistingLibrary(cfg *config.Config, existingLib *config.Library, api *config.API, googleapisDir string) (string, *config.Config, error) {
+	if existingLib.Offboarded {
+		return "", nil, fmt.Errorf("%w: %s", errLibraryAlreadyExists, existingLib.Name)
+	}
 	if slices.ContainsFunc(existingLib.APIs, func(a *config.API) bool { return api.Path == a.Path }) {
 		return "", nil, fmt.Errorf("%w: %s in library %s", errAPIAlreadyExists, api.Path, existingLib.Name)
 	}

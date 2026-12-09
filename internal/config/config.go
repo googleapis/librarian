@@ -369,6 +369,13 @@ type Library struct {
 	// markdown generation and release tracking passes.
 	Keep []string `yaml:"keep,omitempty"`
 
+	// Offboarded indicates that this library's underlying service has been
+	// decommissioned. In languages with explicit offboarding support (Rust and
+	// Swift), generation produces a tombstone package that can be bumped and
+	// published once. In all other languages, offboarded libraries are skipped
+	// during generation and release.
+	Offboarded bool `yaml:"offboarded,omitempty"`
+
 	// Output is the directory where code is written. This overrides
 	// Default.Output.
 	Output string `yaml:"output,omitempty"`

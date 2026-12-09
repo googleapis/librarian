@@ -55,7 +55,7 @@ func Fill(library *config.Library) (*config.Library, error) {
 	if library.Java.GroupID == "" {
 		library.Java.GroupID = defaultGroupID
 	}
-	if library.Java.ReleasedVersion == "" && !library.SkipGenerate && library.Version != "" {
+	if library.Java.ReleasedVersion == "" && !library.SkipGenerate && !library.Offboarded && library.Version != "" {
 		derived, err := deriveLastReleasedVersion(library.Version)
 		if err != nil {
 			return nil, fmt.Errorf("library %q: %w", library.Name, err)
@@ -228,7 +228,7 @@ func Validate(cfg *config.Config) error {
 				errs = append(errs, fmt.Errorf("library %q: invalid version %q: %w", library.Name, library.Version, err))
 			}
 		}
-		if !library.SkipGenerate && library.Java != nil && library.Java.ReleasedVersion != "" {
+		if !library.SkipGenerate && !library.Offboarded && library.Java != nil && library.Java.ReleasedVersion != "" {
 			if _, err := semver.Parse(library.Java.ReleasedVersion); err != nil {
 				errs = append(errs, fmt.Errorf("library %q: invalid released_version %q: %w", library.Name, library.Java.ReleasedVersion, err))
 			}

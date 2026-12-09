@@ -305,6 +305,54 @@ func TestPublishSemverSkipByFlag(t *testing.T) {
 	}
 }
 
+func TestPublishSkipsOffboarded(t *testing.T) {
+	testhelper.RequireCommand(t, "git")
+
+	publishedVersions := map[string]string{
+		"a": "0.9.0",
+		"b": "0.9.0",
+	}
+	repoVersions := map[string]string{
+		"a": "1.0.0",
+		"b": "1.0.0",
+	}
+	setupMockPubdevServer(t, publishedVersions)
+	setupTestRepo(t, repoVersions)
+	logFile := setupFakeDartAndApitool(t, repoVersions, nil)
+
+	cfg := &config.Config{
+		Default: &config.Default{
+			Output: "generated",
+		},
+		Libraries: []*config.Library{
+			{Name: "a", Version: "1.0.0"},
+			{Name: "b", Version: "1.0.0", Offboarded: true},
+			{Name: "c", Version: "1.0.0", Offboarded: true},
+		},
+	}
+
+	err := Publish(t.Context(), PublishParams{
+		Config: cfg,
+		DryRun: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	gotInvocations := readLogFile(t, logFile)
+	workingDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantInvocations := []string{
+		filepath.Join(workingDir, "generated/a") + "|pub publish --skip-validation --dry-run",
+	}
+
+	if diff := cmp.Diff(wantInvocations, gotInvocations); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
 // Helpers
 
 func setupMockPubdevServer(t *testing.T, mockPublishedVersions map[string]string) {

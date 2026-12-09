@@ -840,6 +840,145 @@ func TestApplyDefaults_Nodejs(t *testing.T) {
 	}
 }
 
+func TestApplyDefaults_Offboarded(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		language string
+		defaults *config.Default
+		lib      *config.Library
+		want     *config.Library
+	}{
+		{
+			name:     "rust offboarded fills default output and skips default keep and deps",
+			language: config.LanguageRust,
+			defaults: &config.Default{
+				Output: "src/generated",
+				Keep:   []string{"CHANGES.md"},
+				Rust: &config.RustDefault{
+					PackageDependencies: []*config.RustPackageDependency{{Name: "wkt", Package: "google-cloud-wkt"}},
+				},
+			},
+			lib: &config.Library{
+				Name:       "google-cloud-beyondcorp-appconnections-v1",
+				Version:    "1.16.0",
+				Offboarded: true,
+				APIs:       []*config.API{{Path: "google/cloud/beyondcorp/appconnections/v1"}},
+			},
+			want: &config.Library{
+				Name:       "google-cloud-beyondcorp-appconnections-v1",
+				Version:    "1.16.0",
+				Offboarded: true,
+				Output:     "src/generated/cloud/beyondcorp/appconnections/v1",
+			},
+		},
+		{
+			name:     "rust offboarded preserves custom output",
+			language: config.LanguageRust,
+			defaults: &config.Default{
+				Output: "src/generated",
+				Keep:   []string{"CHANGES.md"},
+			},
+			lib: &config.Library{
+				Name:       "google-cloud-showcase-v1beta1",
+				Version:    "1.0.0",
+				Offboarded: true,
+				Output:     "src/generated/showcase",
+			},
+			want: &config.Library{
+				Name:       "google-cloud-showcase-v1beta1",
+				Version:    "1.0.0",
+				Offboarded: true,
+				Output:     "src/generated/showcase",
+			},
+		},
+		{
+			name:     "swift offboarded fills default output and skips default swift deps",
+			language: config.LanguageSwift,
+			defaults: &config.Default{
+				Output: "generated",
+				Keep:   []string{"LICENSE"},
+				Swift: &config.SwiftDefault{
+					Dependencies: []config.SwiftDependency{{Name: "wkt", URL: "https://example.com/wkt"}},
+				},
+			},
+			lib: &config.Library{
+				Name:       "google-cloud-beyondcorp-appconnections-v1",
+				Version:    "0.7.0",
+				Offboarded: true,
+				Swift: &config.SwiftPackage{
+					LibraryNameOverride: "GoogleCloudBeyondCorpAppConnectionsV1",
+				},
+			},
+			want: &config.Library{
+				Name:       "google-cloud-beyondcorp-appconnections-v1",
+				Version:    "0.7.0",
+				Offboarded: true,
+				Output:     "generated/swift-google-cloud-beyondcorp-appconnections-v1",
+				Swift: &config.SwiftPackage{
+					LibraryNameOverride: "GoogleCloudBeyondCorpAppConnectionsV1",
+				},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if gotAPIs := defaultAPIs(test.language, test.lib); gotAPIs != nil {
+				t.Errorf("defaultAPIs() = %v, want nil", gotAPIs)
+			}
+			got, err := applyDefaults(test.language, test.lib, test.defaults)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestApplyDefaults_OffboardedResolvesOutputBeforeClearingAPIs(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		language   string
+		defaultOut string
+		wantOutput string
+	}{
+		{
+			name:       "rust non-default api path",
+			language:   config.LanguageRust,
+			defaultOut: "src/generated",
+			wantOutput: "src/generated/devtools/cloudtrace/v1",
+		},
+		{
+			name:       "swift non-default api path",
+			language:   config.LanguageSwift,
+			defaultOut: "generated",
+			wantOutput: "generated/swift-google-devtools-cloudtrace-v1",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			lib := &config.Library{
+				Name:       "google-cloud-trace-v1",
+				Version:    "1.10.0",
+				Offboarded: true,
+				APIs:       []*config.API{{Path: "google/devtools/cloudtrace/v1"}},
+			}
+			got, err := applyDefaults(test.language, lib, &config.Default{Output: test.defaultOut})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := &config.Library{
+				Name:       "google-cloud-trace-v1",
+				Version:    "1.10.0",
+				Offboarded: true,
+				Output:     test.wantOutput,
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestCanDeriveAPIPath(t *testing.T) {
 	for _, test := range []struct {
 		name     string
@@ -928,6 +1067,26 @@ func TestIsMixedLibrary(t *testing.T) {
 			},
 			want: false,
 		},
+		{
+			name:     "offboarded rust library is not mixed library",
+			language: config.LanguageRust,
+			lib: &config.Library{
+				Name:       "google-cloud-showcase-v1beta1",
+				Output:     "src/generated/showcase",
+				Offboarded: true,
+			},
+			want: false,
+		},
+		{
+			name:     "offboarded nodejs library is not mixed library",
+			language: config.LanguageNodejs,
+			lib: &config.Library{
+				Name:       "google-cloud-foo",
+				Output:     "packages/google-cloud-foo",
+				Offboarded: true,
+			},
+			want: false,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := isMixedLibrary(test.language, test.lib); got != test.want {
@@ -976,6 +1135,7 @@ func TestResolvePreview(t *testing.T) {
 					APIs:                []*config.API{{Path: "preview/api"}},
 					CopyrightYear:       "2025",
 					Keep:                []string{"preview-keep"},
+					Offboarded:          true,
 					Output:              "preview-out",
 					Roots:               []string{"preview-root"},
 					SkipGenerate:        true,
@@ -992,6 +1152,7 @@ func TestResolvePreview(t *testing.T) {
 				APIs:                []*config.API{{Path: "preview/api"}},
 				CopyrightYear:       "2025",
 				Keep:                []string{"preview-keep"},
+				Offboarded:          true,
 				Output:              "preview-out",
 				Roots:               []string{"preview-root"},
 				SkipGenerate:        true,

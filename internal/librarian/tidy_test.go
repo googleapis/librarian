@@ -919,6 +919,169 @@ func TestTidy_SkipGenerate(t *testing.T) {
 	}
 }
 
+func TestTidy_Offboarded(t *testing.T) {
+	googleapisSource := &config.Sources{
+		Googleapis: &config.Source{
+			Commit: "94ccedca05acb0bb60780789e93371c9e4100ddc",
+			SHA256: "fff40946e897d96bbdccd566cb993048a87029b7e08eacee3fe99eac792721ba",
+		},
+	}
+	for _, test := range []struct {
+		name string
+		cfg  *config.Config
+		want []*config.Library
+	}{
+		{
+			name: "rust offboarded strips derivable output with trailing slash and preserves offboarded",
+			cfg: &config.Config{
+				Language: config.LanguageRust,
+				Sources:  googleapisSource,
+				Default:  &config.Default{Output: "src/generated"},
+				Libraries: []*config.Library{
+					{
+						Name:       "google-cloud-beyondcorp-appconnections-v1",
+						Version:    "1.16.0",
+						Offboarded: true,
+						Output:     "src/generated/cloud/beyondcorp/appconnections/v1/",
+					},
+				},
+			},
+			want: []*config.Library{
+				{
+					Name:       "google-cloud-beyondcorp-appconnections-v1",
+					Version:    "1.16.0",
+					Offboarded: true,
+				},
+			},
+		},
+		{
+			name: "rust offboarded preserves non-default output",
+			cfg: &config.Config{
+				Language: config.LanguageRust,
+				Sources:  googleapisSource,
+				Default:  &config.Default{Output: "src/generated"},
+				Libraries: []*config.Library{
+					{
+						Name:       "google-cloud-showcase-v1beta1",
+						Version:    "1.0.0",
+						Offboarded: true,
+						Output:     "src/generated/showcase",
+					},
+				},
+			},
+			want: []*config.Library{
+				{
+					Name:       "google-cloud-showcase-v1beta1",
+					Version:    "1.0.0",
+					Offboarded: true,
+					Output:     "src/generated/showcase",
+				},
+			},
+		},
+		{
+			name: "non-offboarded veneer with no apis keeps output even if it matches default",
+			cfg: &config.Config{
+				Language: config.LanguageRust,
+				Sources:  googleapisSource,
+				Default:  &config.Default{Output: "src/generated"},
+				Libraries: []*config.Library{
+					{
+						Name:    "google-cloud-timeseriesinsights-v1",
+						Version: "2.0.0",
+						Output:  "src/generated/cloud/timeseriesinsights/v1",
+					},
+				},
+			},
+			want: []*config.Library{
+				{
+					Name:    "google-cloud-timeseriesinsights-v1",
+					Version: "2.0.0",
+					Output:  "src/generated/cloud/timeseriesinsights/v1",
+				},
+			},
+		},
+		{
+			name: "rust offboarded handles nil default without panicking",
+			cfg: &config.Config{
+				Language: config.LanguageRust,
+				Sources:  googleapisSource,
+				Libraries: []*config.Library{
+					{
+						Name:       "google-cloud-secretmanager-v1",
+						Version:    "1.0.0",
+						Offboarded: true,
+						Output:     "cloud/secretmanager/v1",
+					},
+					{
+						Name:       "google-cloud-showcase-v1beta1",
+						Version:    "1.0.0",
+						Offboarded: true,
+						Output:     "src/generated/showcase",
+					},
+				},
+			},
+			want: []*config.Library{
+				{
+					Name:       "google-cloud-secretmanager-v1",
+					Version:    "1.0.0",
+					Offboarded: true,
+				},
+				{
+					Name:       "google-cloud-showcase-v1beta1",
+					Version:    "1.0.0",
+					Offboarded: true,
+					Output:     "src/generated/showcase",
+				},
+			},
+		},
+		{
+			name: "swift offboarded strips derivable output and preserves overrides",
+			cfg: &config.Config{
+				Language: config.LanguageSwift,
+				Sources:  googleapisSource,
+				Default:  &config.Default{Output: "generated"},
+				Libraries: []*config.Library{
+					{
+						Name:       "google-cloud-beyondcorp-appconnections-v1",
+						Version:    "0.7.0",
+						Offboarded: true,
+						Output:     "generated/swift-google-cloud-beyondcorp-appconnections-v1",
+						Swift: &config.SwiftPackage{
+							LibraryNameOverride: "GoogleCloudBeyondCorpAppConnectionsV1",
+							PackageNameOverride: "swift-custom-beyondcorp",
+						},
+					},
+				},
+			},
+			want: []*config.Library{
+				{
+					Name:       "google-cloud-beyondcorp-appconnections-v1",
+					Version:    "0.7.0",
+					Offboarded: true,
+					Swift: &config.SwiftPackage{
+						LibraryNameOverride: "GoogleCloudBeyondCorpAppConnectionsV1",
+						PackageNameOverride: "swift-custom-beyondcorp",
+					},
+				},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			if err := RunTidyOnConfig(t.Context(), tempDir, test.cfg); err != nil {
+				t.Fatal(err)
+			}
+			got, err := yaml.Read[config.Config](filepath.Join(tempDir, config.LibrarianYAML))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got.Libraries); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestTidy_PreservesComments(t *testing.T) {
 	for _, test := range []struct {
 		name string

@@ -68,6 +68,9 @@ func addWrapper(cfg *config.Config, lib *config.Library) (*config.Library, error
 // otherwise it returns an error.
 func searchVersionedAPI(libraries []*config.Library, apiPath string) (string, error) {
 	for _, lib := range libraries {
+		if lib.Offboarded {
+			continue
+		}
 		for _, api := range lib.APIs {
 			if strings.HasPrefix(api.Path, apiPath+"/v") {
 				return api.Path, nil
@@ -92,6 +95,9 @@ func copyFromSiblingAPI(cfg *config.Config, lib *config.Library) {
 		return // wrappers don't inherit ruby_cloud_opts
 	}
 	for _, existingLib := range cfg.Libraries {
+		if existingLib.Offboarded || len(existingLib.APIs) == 0 {
+			continue
+		}
 		existingAPI := existingLib.APIs[0]
 		if !hasSamePathPrefix(existingAPI.Path, lib.APIs[0].Path) {
 			continue

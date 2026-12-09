@@ -186,6 +186,22 @@ libraries:
 `,
 			want: "google-cloud-bigquery\n",
 		},
+		{
+			name:  "skip offboarded ruby library when active library exists",
+			path:  "libraries",
+			value: "google/cloud/secretmanager/v1",
+			configYAML: `language: ruby
+libraries:
+- name: google-cloud-secret_manager-old-v1
+  offboarded: true
+  apis:
+  - path: google/cloud/secretmanager/v1
+- name: google-cloud-secret_manager-v1
+  apis:
+  - path: google/cloud/secretmanager/v1
+`,
+			want: "google-cloud-secret_manager-v1\n",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			tempDir := t.TempDir()
@@ -310,6 +326,57 @@ libraries:
     modules:
     - api_path: google/storage/v2
     - api_path: google/iam/v1
+`,
+			wantErr: ErrLibraryNotFound,
+		},
+		{
+			name:  "offboarded library with derived API path is skipped (rust)",
+			path:  "libraries",
+			value: "google/cloud/secretmanager/v1",
+			configYAML: `language: rust
+libraries:
+- name: google-cloud-secretmanager-v1
+  offboarded: true
+`,
+			wantErr: ErrLibraryNotFound,
+		},
+		{
+			name:  "offboarded library with module API path is skipped (rust)",
+			path:  "libraries",
+			value: "google/storage/v2",
+			configYAML: `language: rust
+libraries:
+- name: google-cloud-storage
+  offboarded: true
+  rust:
+    modules:
+    - api_path: google/storage/v2
+`,
+			wantErr: ErrLibraryNotFound,
+		},
+		{
+			name:  "offboarded library with explicit API path is skipped (go)",
+			path:  "libraries",
+			value: "google/cloud/secretmanager/v1",
+			configYAML: `language: go
+libraries:
+- name: secretmanager
+  offboarded: true
+  apis:
+  - path: google/cloud/secretmanager/v1
+`,
+			wantErr: ErrLibraryNotFound,
+		},
+		{
+			name:  "offboarded library is skipped (ruby)",
+			path:  "libraries",
+			value: "google/cloud/secretmanager/v1",
+			configYAML: `language: ruby
+libraries:
+- name: google-cloud-secret_manager-v1
+  offboarded: true
+  apis:
+  - path: google/cloud/secretmanager/v1
 `,
 			wantErr: ErrLibraryNotFound,
 		},

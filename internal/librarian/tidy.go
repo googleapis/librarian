@@ -96,7 +96,7 @@ func tidyLibraries(cfg *config.Config) ([]*config.Library, error) {
 }
 
 func tidyLibrary(cfg *config.Config, lib *config.Library) (*config.Library, error) {
-	if lib.Output != "" && len(lib.APIs) == 1 && isDerivableOutput(cfg, lib) {
+	if lib.Output != "" && isDerivableOutput(cfg, lib) {
 		lib.Output = ""
 	}
 	if len(lib.Roots) == 1 && lib.Roots[0] == "googleapis" {
@@ -119,8 +119,21 @@ func tidyLibrary(cfg *config.Config, lib *config.Library) (*config.Library, erro
 }
 
 func isDerivableOutput(cfg *config.Config, lib *config.Library) bool {
-	derivedOutput := defaultOutput(cfg.Language, lib.Name, lib.APIs[0].Path, cfg.Default.Output)
-	return lib.Output == derivedOutput
+	var defaultOut string
+	if cfg.Default != nil {
+		defaultOut = cfg.Default.Output
+	}
+	var apiPath string
+	switch {
+	case len(lib.APIs) == 1:
+		apiPath = lib.APIs[0].Path
+	case lib.Offboarded && len(lib.APIs) == 0 && canDeriveAPIPath(cfg.Language):
+		apiPath = deriveAPIPath(cfg.Language, lib.Name)
+	default:
+		return false
+	}
+	derivedOutput := defaultOutput(cfg.Language, lib.Name, apiPath, defaultOut)
+	return normalizeOutputPath(lib.Output) == normalizeOutputPath(derivedOutput)
 }
 
 func validateTools(cfg *config.Config) error {
@@ -272,4 +285,11 @@ func formatConfig(cfg *config.Config) *config.Config {
 		}
 	}
 	return cfg
+}
+
+func normalizeOutputPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	return filepath.ToSlash(filepath.Clean(p))
 }

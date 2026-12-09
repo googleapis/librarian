@@ -131,9 +131,18 @@ func libraryName(cfg *config.Config, apiPath string) (string, error) {
 // apiPath, or nil if there is none.
 func findConfiguredLibrary(cfg *config.Config, apiPath string) *config.Library {
 	if cfg.Language == config.LanguageRuby {
-		return ruby.FindConfiguredLibrary(cfg.Libraries, apiPath)
+		active := make([]*config.Library, 0, len(cfg.Libraries))
+		for _, library := range cfg.Libraries {
+			if !library.Offboarded {
+				active = append(active, library)
+			}
+		}
+		return ruby.FindConfiguredLibrary(active, apiPath)
 	}
 	for _, library := range cfg.Libraries {
+		if library.Offboarded {
+			continue
+		}
 		if slices.ContainsFunc(defaultAPIs(cfg.Language, library), func(api *config.API) bool {
 			return api.Path != "" && api.Path == apiPath
 		}) {
@@ -146,6 +155,9 @@ func findConfiguredLibrary(cfg *config.Config, apiPath string) *config.Library {
 	// mock crates) that may sort earlier alphabetically.
 	var fallback *config.Library
 	for _, library := range cfg.Libraries {
+		if library.Offboarded {
+			continue
+		}
 		if slices.Contains(moduleAPIPaths(library), apiPath) {
 			if !library.SkipRelease {
 				return library
