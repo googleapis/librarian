@@ -156,6 +156,9 @@ func newDiscoDocument(bytes []byte) (*document, error) {
 	if err := doc.init(); err != nil {
 		return nil, err
 	}
+	if err := populateSourceLines(bytes, &doc); err != nil {
+		return nil, err
+	}
 	return &doc, nil
 }
 
@@ -219,6 +222,8 @@ type schema struct {
 	RefSchema *schema `json:"-"` // Schema referred to by $ref
 	Name      string  `json:"-"` // Schema name, if top level
 	Kind      kind    `json:"-"`
+	line      int     `json:"-"`
+	enumLines []int   `json:"-"`
 }
 
 type variant struct {
@@ -377,6 +382,7 @@ type resource struct {
 	Methods    methodList
 	Resources  resourceList
 	Deprecated bool
+	line       int `json:"-"`
 }
 
 func (r *resource) init(parentFullName string, topLevelSchemas map[string]*schema) error {
@@ -427,6 +433,8 @@ type method struct {
 	SupportsMediaDownload bool
 	APIVersion            string
 	Deprecated            bool
+	line                  int `json:"-"`
+	requestLine           int `json:"-"`
 }
 
 type mediaUpload struct {
