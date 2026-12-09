@@ -41,7 +41,9 @@ var needsCtorValidation = map[string]string{
 }
 
 // usesCustomEncoding needs to be kept in sync with
-// generator/dart/generated/google_cloud_protobuf/lib/src/protobuf.p.dart.
+// generated/google_cloud_protobuf/lib/src/protobuf.p.dart in
+// googleapis/google-cloud-dart. Each listed type delegates fromJson/toJson to
+// a `_<CodecName>Helper` class (e.g., `_WktDurationHelper`).
 var usesCustomEncoding = map[string]string{
 	".google.protobuf.BoolValue":   "",
 	".google.protobuf.BytesValue":  "",
@@ -141,14 +143,7 @@ func messageName(m *api.Message) string {
 	if m.Parent() != nil {
 		return messageName(m.Parent()) + nestedMessageChar + name
 	}
-	if m.Package() == wellKnownProtobufPackage {
-		name = wktPrefix + name
-	}
-	// For top-most symbols, check for conflicts with reserved names.
-	if _, hasConflict := reservedNames[name]; hasConflict {
-		return name + deconflictChar
-	}
-	return name
+	return topLevelTypeName(m.Package(), name)
 }
 
 func qualifiedName(m *api.Message) string {
@@ -169,9 +164,14 @@ func enumName(e *api.Enum) string {
 	if e.Parent() != nil {
 		return messageName(e.Parent()) + nestedEnumChar + name
 	}
-	if e.Package() == wellKnownProtobufPackage {
+	return topLevelTypeName(e.Package(), name)
+}
+
+func topLevelTypeName(pkg, name string) string {
+	if pkg == wellKnownProtobufPackage {
 		name = wktPrefix + name
 	}
+	// For top-most symbols, check for conflicts with reserved names.
 	if _, hasConflict := reservedNames[name]; hasConflict {
 		return name + deconflictChar
 	}

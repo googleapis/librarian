@@ -76,7 +76,6 @@ to learn about this library.
 The following example demonstrates using ` + "`SecretManagerServiceClient`:" + `
 
 ` + "```swift" + `
-import Foundation
 import GoogleCloudSecretmanagerV1
 
 func sample() async throws {
@@ -196,6 +195,7 @@ To enable additional traits alongside the defaults, specify them in ` + "`Packag
 `
 
 	testhelper.CheckContains(t, "README.md", content, wantTraitsSection)
+	testhelper.CheckNotContains(t, "README.md", content, "import Foundation")
 }
 
 func TestGenerateReadme_TypeOnlyLibrary(t *testing.T) {

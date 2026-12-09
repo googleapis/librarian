@@ -56,6 +56,15 @@ func (o *OneOf) ExampleField() *Field {
 	return o.exampleField
 }
 
+// SourceLocation returns the specification file and 1-based line number
+// where the one-of is declared.
+func (o *OneOf) SourceLocation() SourceLocation {
+	if o == nil || o.model == nil {
+		return SourceLocation{}
+	}
+	return o.model.SourceLocation(o.id)
+}
+
 // Codec returns a placeholder to put language specific annotations.
 func (o *OneOf) Codec() any {
 	return o.codec

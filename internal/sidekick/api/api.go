@@ -18,6 +18,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // API represents an API surface.
@@ -114,6 +115,11 @@ type API struct {
 	// Protobuf file options (for example,
 	// `cloud.google.com/go/secretmanager/apiv1/secretmanagerpb;secretmanagerpb`).
 	goPackage string
+
+	// sourceLocations indexes element identifiers (without leading ".") to
+	// their defining specification file and 1-based line number across all
+	// parsed files.
+	sourceLocations map[string]SourceLocation
 }
 
 // ModelOverride holds configuration overrides for an API model.
@@ -218,6 +224,16 @@ func (a *API) CsharpNamespace() string {
 // GoPackage returns the Go package option from Protobuf file options.
 func (a *API) GoPackage() string {
 	return a.goPackage
+}
+
+// SourceLocation looks up the defining specification file and 1-based line
+// number for id (accepting identifiers with or without leading "."). Returns a
+// zero [SourceLocation] when the location is unknown.
+func (a *API) SourceLocation(id string) SourceLocation {
+	if a == nil || a.sourceLocations == nil {
+		return SourceLocation{}
+	}
+	return a.sourceLocations[strings.TrimLeft(id, ".")]
 }
 
 // HasMessages returns true if the API contains messages (most do).

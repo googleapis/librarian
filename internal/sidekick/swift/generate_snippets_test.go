@@ -126,6 +126,8 @@ func TestGenerateSnippets(t *testing.T) {
 				t.Fatal(err)
 			}
 			contents := testhelper.ReadFile(t, outDir, "Snippets", test.file)
+			testhelper.CheckContains(t, test.file, contents, "// snippet.show\nimport Test\n\nfunc sample(")
+			testhelper.CheckNotContains(t, test.file, contents, "Foundation")
 			got := testhelper.ExtractBlock(t, contents, "func sample(", "\n}")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -395,5 +397,44 @@ func TestGenerateSnippets_LRO_Empty(t *testing.T) {
 }`
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestGenerateSnippets_PerServiceTraits_NoFoundation(t *testing.T) {
+	outDir := t.TempDir()
+	pkg := "google.cloud.test.v1"
+	thing := api.NewTestMessage("Thing").WithPackage(pkg).WithFields(
+		api.NewTestField("name").WithType(api.TypezString),
+	)
+	getThingRequest := api.NewTestMessage("GetThingRequest").WithPackage(pkg).WithFields(
+		api.NewTestField("name").WithType(api.TypezString),
+	)
+	getThing := api.NewTestMethod("GetThing").
+		WithInput(getThingRequest).
+		WithOutput(thing).
+		WithVerb("GET").
+		WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("things").Build())
+	testService := api.NewTestService("TestService").WithPackage(pkg).WithMethods(getThing)
+	model := api.NewTestAPI([]*api.Message{thing, getThingRequest}, nil, []*api.Service{testService}).
+		WithPackageName(pkg)
+	if err := api.CrossReference(model); err != nil {
+		t.Fatal(err)
+	}
+	cfg := swiftConfig(t, nil)
+	cfg.PerServiceTraits = true
+	library := &config.Library{
+		Name:  "google-cloud-test-v1",
+		Swift: cfg,
+	}
+	if err := Generate(t.Context(), model, outDir, library, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, file := range []string{"TestServiceQuickstart.swift", "TestService_GetThing.swift"} {
+		t.Run(file, func(t *testing.T) {
+			contents := testhelper.ReadFile(t, outDir, "Snippets", file)
+			testhelper.CheckContains(t, file, contents, "#if TestService\n// snippet.show\nimport GoogleCloudTestV1\n\n")
+			testhelper.CheckNotContains(t, file, contents, "Foundation")
+		})
 	}
 }
