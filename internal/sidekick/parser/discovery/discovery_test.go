@@ -52,7 +52,7 @@ func TestInfo(t *testing.T) {
 		WithTitle("Compute Engine API").
 		WithDescription("Creates and runs virtual machines on Google Cloud Platform. ").
 		WithRevision("20250810")
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreSourceLocations()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -73,7 +73,7 @@ func TestServiceConfigOverridesInfo(t *testing.T) {
 		WithDescription(sc.Documentation.Summary).
 		WithPackageName("google.cloud.secretmanager.v1").
 		WithRevision("20250810")
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreSourceLocations()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if len(sc.Apis) != 2 {
@@ -109,7 +109,7 @@ func TestBadParse(t *testing.T) {
 		{"resource with bad child", `{"resources": {"badResource": {"resources": {"badChild": {"methods": {"badResponse": {"response": {"$ref": "notThere"}}}}}}}}`},
 	} {
 		contents := []byte(test.Contents)
-		if _, err := NewAPI(nil, contents, nil); err == nil {
+		if _, err := NewAPI(nil, "", contents, nil); err == nil {
 			t.Fatalf("expected error for %s input", test.Name)
 		}
 	}
@@ -186,7 +186,7 @@ func TestMessageErrors(t *testing.T) {
 		{"bad message field", `{"schemas": {"withBadField": {"type": "object", "properties": {"badFormat": {"type": "string", "format": "--bad--"}}}}}`},
 	} {
 		contents := []byte(test.Contents)
-		if _, err := NewAPI(nil, contents, nil); err == nil {
+		if _, err := NewAPI(nil, "", contents, nil); err == nil {
 			t.Fatalf("expected error for %s input", test.Name)
 		}
 	}
@@ -200,7 +200,7 @@ func TestServiceErrors(t *testing.T) {
 		{"bad method", `{"resources": {"withBadMethod": {"methods": {"uploadNotSupported": { "mediaUpload": {} }}}}}`},
 	} {
 		contents := []byte(test.Contents)
-		if got, err := NewAPI(nil, contents, nil); err == nil {
+		if got, err := NewAPI(nil, "", contents, nil); err == nil {
 			t.Fatalf("expected error for %s input, got=%v", test.Name, got)
 		}
 	}
@@ -212,7 +212,7 @@ func ComputeDisco(t *testing.T, sc *serviceconfig.Service) (*api.API, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewAPI(sc, contents, nil)
+	return NewAPI(sc, computeDiscoveryFile, contents, nil)
 }
 
 func ComputeDiscoWithLros(t *testing.T, discoveryConfig *api.Discovery) (*api.API, error) {
@@ -221,5 +221,5 @@ func ComputeDiscoWithLros(t *testing.T, discoveryConfig *api.Discovery) (*api.AP
 	if err != nil {
 		return nil, err
 	}
-	return NewAPI(nil, contents, discoveryConfig)
+	return NewAPI(nil, computeDiscoveryFile, contents, discoveryConfig)
 }

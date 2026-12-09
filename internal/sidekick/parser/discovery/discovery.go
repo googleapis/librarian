@@ -29,8 +29,9 @@ import (
 	"github.com/googleapis/librarian/internal/sidekick/parser/svcconfig"
 )
 
-// NewAPI parses the discovery doc in `contents` and returns the corresponding `api.API` model.
-func NewAPI(serviceConfig *serviceconfig.Service, contents []byte, discoveryConfig *api.Discovery) (*api.API, error) {
+// NewAPI parses the discovery doc in `contents` (loaded from `sourceFile`)
+// and returns the corresponding `api.API` model.
+func NewAPI(serviceConfig *serviceconfig.Service, sourceFile string, contents []byte, discoveryConfig *api.Discovery) (*api.API, error) {
 	doc, err := newDiscoDocument(contents)
 	if err != nil {
 		return nil, err
@@ -92,6 +93,9 @@ func NewAPI(serviceConfig *serviceconfig.Service, contents []byte, discoveryConf
 
 	if err := result.AddDiscoveryLroAnnotations(discoveryConfig); err != nil {
 		return nil, err
+	}
+	if sourceFile != "" {
+		indexSourceLocations(result, sourceFile, doc)
 	}
 
 	return result.BuildWithoutValidations(), nil
