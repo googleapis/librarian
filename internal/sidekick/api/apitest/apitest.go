@@ -189,6 +189,15 @@ func IgnoreModels() cmp.Option {
 	}, cmp.Ignore())
 }
 
+// IgnoreSourceLocations returns a [cmp.Option] that ignores source location
+// fields on [api.API].
+func IgnoreSourceLocations() cmp.Option {
+	apiType := reflect.TypeFor[api.API]()
+	return cmp.FilterPath(func(p cmp.Path) bool {
+		return len(p) >= 2 && p.Index(-2).Type() == apiType && p.Last().String() == ".sourceLocations"
+	}, cmp.Ignore())
+}
+
 // CheckMessage compares two `Message` instances ignoring the order of fields, and oneofs and ignoring child messages.
 func CheckMessage(t *testing.T, got *api.Message, want *api.Message) {
 	t.Helper()

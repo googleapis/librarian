@@ -18,6 +18,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // APIBuilder constructs an [API].
@@ -76,6 +77,7 @@ func NewAPIBuilderFrom(a *API) *APIBuilder {
 		phpNamespace:        a.phpNamespace,
 		csharpNamespace:     a.csharpNamespace,
 		goPackage:           a.goPackage,
+		sourceLocations:     maps.Clone(a.sourceLocations),
 	}
 	if b.a.serviceByID == nil {
 		b.a.serviceByID = make(map[string]*Service)
@@ -297,6 +299,30 @@ func (b *APIBuilder) WithGoPackage(pkg string) *APIBuilder {
 // GoPackage returns the Go package option currently set on the builder.
 func (b *APIBuilder) GoPackage() string {
 	return b.a.goPackage
+}
+
+// AddSourceLocation registers the defining specification file and 1-based line
+// number for id (normalizing away leading ".").
+func (b *APIBuilder) AddSourceLocation(id string, loc SourceLocation) *APIBuilder {
+	if b.a.sourceLocations == nil {
+		b.a.sourceLocations = make(map[string]SourceLocation)
+	}
+	b.a.sourceLocations[strings.TrimLeft(id, ".")] = loc
+	return b
+}
+
+// WithSourceLocations replaces the source location index across parsed
+// specification files.
+func (b *APIBuilder) WithSourceLocations(locations map[string]SourceLocation) *APIBuilder {
+	if locations == nil {
+		b.a.sourceLocations = nil
+		return b
+	}
+	b.a.sourceLocations = make(map[string]SourceLocation, len(locations))
+	for id, loc := range locations {
+		b.a.sourceLocations[strings.TrimLeft(id, ".")] = loc
+	}
+	return b
 }
 
 // LoadWellKnownTypes populates well-known types into the symbol tables.
