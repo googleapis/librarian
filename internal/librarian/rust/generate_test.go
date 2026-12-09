@@ -155,6 +155,38 @@ func TestIsMixedLibrary(t *testing.T) {
 			},
 			want: true,
 		},
+		{
+			name: "offboarded with rust modules",
+			lib: &config.Library{
+				Name:       "google-cloud-storage",
+				Output:     "src/storage",
+				Offboarded: true,
+				Rust: &config.RustCrate{
+					Modules: []*config.RustModule{
+						{Output: "src/storage/src/generated"},
+					},
+				},
+			},
+			want: false,
+		},
+		{
+			name: "offboarded custom output without api",
+			lib: &config.Library{
+				Name:       "google-cloud-showcase-v1beta1",
+				Output:     "src/generated/showcase",
+				Offboarded: true,
+			},
+			want: false,
+		},
+		{
+			name: "offboarded handwritten veneer",
+			lib: &config.Library{
+				Name:       "google-cloud-auth",
+				Output:     "src/auth",
+				Offboarded: true,
+			},
+			want: false,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := IsMixedLibrary(test.lib); got != test.want {
@@ -250,6 +282,126 @@ func TestKeepVeneer(t *testing.T) {
 	want := []string{"Cargo.toml", "src/lib.rs"}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestKeepOffboarded(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{
+		"Cargo.toml",
+		"src/lib.rs",
+		"src/client.rs",
+		".repo-metadata.json",
+	} {
+		path := filepath.Join(dir, f)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte{}, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	library := &config.Library{
+		Name:       "google-cloud-showcase-v1beta1",
+		Output:     dir,
+		Offboarded: true,
+	}
+	got, err := Keep(library)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("Keep() = %v, want empty", got)
+	}
+}
+
+func TestGenerateOffboarded(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		cfg     *config.Config
+		sources *sources.Sources
+		library *config.Library
+		wantSub string
+	}{
+		{
+			name:    "default output with nil config and nil sources",
+			cfg:     nil,
+			sources: nil,
+			library: &config.Library{
+				Name:          "google-cloud-beyondcorp-appconnections-v1",
+				Version:       "1.16.0",
+				CopyrightYear: "2025",
+				Offboarded:    true,
+			},
+			wantSub: "src/generated/cloud/beyondcorp/appconnections/v1",
+		},
+		{
+			name: "custom output with nonexistent googleapis",
+			cfg:  &config.Config{Language: config.LanguageRust, Repo: "googleapis/google-cloud-rust"},
+			sources: &sources.Sources{
+				Googleapis: filepath.Join(t.TempDir(), "does-not-exist"),
+			},
+			library: &config.Library{
+				Name:          "google-cloud-showcase-v1beta1",
+				Version:       "1.0.0",
+				CopyrightYear: "2026",
+				TitleOverride: "Showcase API",
+				Offboarded:    true,
+				SkipRelease:   true,
+			},
+			wantSub: "src/generated/showcase",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			outDir := filepath.Join(t.TempDir(), test.wantSub)
+			lib := *test.library
+			lib.Output = outDir
+
+			if err := Generate(t.Context(), test.cfg, &lib, test.sources); err != nil {
+				t.Fatal(err)
+			}
+
+			cargo, err := os.ReadFile(filepath.Join(outDir, "Cargo.toml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(cargo), fmt.Sprintf(`name                   = %q`, lib.Name)) {
+				t.Errorf("Cargo.toml missing package name %q:\n%s", lib.Name, cargo)
+			}
+			if !strings.Contains(string(cargo), "(Decommissioned)") {
+				t.Errorf("Cargo.toml missing decommissioned description:\n%s", cargo)
+			}
+			if strings.Contains(string(cargo), "[dependencies]") {
+				t.Errorf("Cargo.toml should not have [dependencies]:\n%s", cargo)
+			}
+
+			readme, err := os.ReadFile(filepath.Join(outDir, "README.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(readme), "This service is decommissioned.") {
+				t.Errorf("README.md missing decommissioned notice:\n%s", readme)
+			}
+
+			libRs, err := os.ReadFile(filepath.Join(outDir, "src", "lib.rs"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(libRs), "This service has been decommissioned.") {
+				t.Errorf("src/lib.rs missing decommissioned warning:\n%s", libRs)
+			}
+
+			for _, unexpected := range []string{
+				".repo-metadata.json",
+				filepath.Join("src", "client.rs"),
+				filepath.Join("src", "model.rs"),
+			} {
+				if _, err := os.Stat(filepath.Join(outDir, unexpected)); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("unexpected file %s exists (err=%v)", unexpected, err)
+				}
+			}
+		})
 	}
 }
 
