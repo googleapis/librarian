@@ -15,13 +15,13 @@
 package swift
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/command"
@@ -95,11 +95,103 @@ func versionAlreadyBumped(ctx context.Context, gitExe, lastTag, versionFile stri
 	if err != nil {
 		return false, err
 	}
-	lines := strings.Split(contents, "\n")
-	has := func(prefix string) bool {
-		return slices.ContainsFunc(lines, func(line string) bool {
-			return strings.HasPrefix(line, prefix) && (strings.Contains(line, "packageVersion:") || strings.Contains(line, "static let version:"))
-		})
+	return logHasVersionBump(contents), nil
+}
+
+type versionChange struct {
+	oldVer string
+	newVer string
+}
+
+// logHasVersionBump reports whether the version value in git log -p output
+// actually changed between the baseline at lastTag (or the file's initial
+// commit after lastTag) and HEAD.
+func logHasVersionBump(logOutput string) bool {
+	var (
+		inHunk       bool
+		current      versionChange
+		hasChange    bool
+		newestVer    string
+		hasNewestVer bool
+		oldestVer    string
+	)
+	flush := func() {
+		if !hasChange {
+			return
+		}
+		if !hasNewestVer {
+			newestVer = current.newVer
+			hasNewestVer = true
+		}
+		// git log -p emits commits newest-first, so each older commit overwrites
+		// oldestVer. When the oldest commit modified a pre-existing file, its
+		// removed version is the baseline; when it created the file, its added
+		// version is the baseline.
+		oldestVer = cmp.Or(current.oldVer, current.newVer)
+		current = versionChange{}
+		hasChange = false
 	}
-	return has("-") && has("+"), nil
+	for line := range strings.SplitSeq(logOutput, "\n") {
+		if strings.HasPrefix(line, "diff --git ") || strings.HasPrefix(line, "commit ") {
+			flush()
+			inHunk = false
+			continue
+		}
+		if strings.HasPrefix(line, "@@") {
+			inHunk = true
+			continue
+		}
+		if !inHunk || len(line) == 0 {
+			continue
+		}
+		switch line[0] {
+		case '-':
+			if ver, ok := parseSwiftVersionLine(line[1:]); ok {
+				current.oldVer = ver
+				hasChange = true
+			}
+		case '+':
+			if ver, ok := parseSwiftVersionLine(line[1:]); ok {
+				current.newVer = ver
+				hasChange = true
+			}
+		}
+	}
+	flush()
+	return oldestVer != "" && newestVer != "" && oldestVer != newestVer
+}
+
+// parseSwiftVersionLine extracts the quoted version string from a Swift
+// Clients.swift (`packageVersion: "..."`) or PackageVersion.swift
+// (`static let version[: ...] = "..."`) line.
+func parseSwiftVersionLine(line string) (string, bool) {
+	trimmed := strings.TrimSpace(line)
+	if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "/*") || strings.HasPrefix(trimmed, "*") {
+		return "", false
+	}
+	if _, after, ok := strings.Cut(trimmed, "packageVersion:"); ok {
+		return extractQuotedString(after)
+	}
+	if _, after, ok := strings.Cut(trimmed, "static let version"); ok {
+		if len(after) == 0 || (after[0] != ':' && after[0] != '=' && after[0] != ' ' && after[0] != '\t') {
+			return "", false
+		}
+		if _, rhs, ok := strings.Cut(after, "="); ok {
+			return extractQuotedString(rhs)
+		}
+	}
+	return "", false
+}
+
+func extractQuotedString(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	rest, ok := strings.CutPrefix(s, `"`)
+	if !ok {
+		return "", false
+	}
+	val, _, ok := strings.Cut(rest, `"`)
+	if !ok {
+		return "", false
+	}
+	return val, true
 }

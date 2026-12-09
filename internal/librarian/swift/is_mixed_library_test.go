@@ -30,6 +30,23 @@ func TestIsMixedLibrary(t *testing.T) {
 		{"mixed library", &config.Library{Swift: &config.SwiftPackage{Modules: []*config.SwiftModule{{}}}}, true},
 		{"nil swift", &config.Library{}, false},
 		{"fully generated library", &config.Library{Swift: &config.SwiftPackage{}}, false},
+		{
+			name: "offboarded library with modules",
+			lib: &config.Library{
+				Offboarded: true,
+				Output:     "generated/swift-google-cloud-timeseriesinsights-v1/Sources/GoogleCloudTimeseriesInsightsV1/version",
+				Swift:      &config.SwiftPackage{Modules: []*config.SwiftModule{{}}},
+			},
+			want: false,
+		},
+		{
+			name: "offboarded library with custom output",
+			lib: &config.Library{
+				Offboarded: true,
+				Output:     "pkgs/custom",
+			},
+			want: false,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := IsMixedLibrary(test.lib)

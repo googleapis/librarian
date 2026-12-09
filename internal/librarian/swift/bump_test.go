@@ -20,6 +20,7 @@ import (
 	"path"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/testhelper"
 )
@@ -292,5 +293,280 @@ func TestVersionAlreadyBumpedPackageVersion(t *testing.T) {
 	}
 	if !bumped {
 		t.Errorf("expected versionAlreadyBumped == true, got false")
+	}
+}
+
+func TestVersionAlreadyBumpedFormatOnlyDiff(t *testing.T) {
+	const tag = "format-only-diff"
+	testhelper.RequireCommand(t, "git")
+
+	t.Run("PackageVersion.swift type and indent reformat", func(t *testing.T) {
+		remoteDir := t.TempDir()
+		testhelper.ContinueInNewGitRepository(t, remoteDir)
+
+		pkgRoot := "generated/swift-google-type"
+		sourcesDir := path.Join(pkgRoot, "Sources", "GoogleType")
+		if err := os.MkdirAll(sourcesDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path.Join(pkgRoot, "Package.swift"), []byte("// Package.swift\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		versionFile := path.Join(sourcesDir, packageVersionManifest)
+		initialContent := "enum PackageVersion {\n    static let version: String = \"0.7.0\"\n}\n"
+		if err := os.WriteFile(versionFile, []byte(initialContent), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		testhelper.RunGit(t, "add", ".")
+		testhelper.RunGit(t, "commit", "-m", "initial")
+		testhelper.RunGit(t, "tag", tag)
+
+		cloneDir := t.TempDir()
+		t.Chdir(cloneDir)
+		testhelper.RunGit(t, "clone", remoteDir, ".")
+		testhelper.RunGit(t, "remote", "rename", "origin", config.RemoteUpstream)
+		testhelper.ConfigNewGitRepository(t)
+
+		// Reformat type annotation and indentation without changing the version string.
+		reformatted := "enum PackageVersion {\n  static let version: Swift.String = \"0.7.0\"\n}\n"
+		if err := os.WriteFile(versionFile, []byte(reformatted), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		testhelper.RunGit(t, "commit", "-am", "offboard tombstone with reformatted PackageVersion.swift")
+
+		bumped, err := versionAlreadyBumped(t.Context(), "git", tag, versionFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bumped {
+			t.Errorf("versionAlreadyBumped() = true on format-only diff, want false")
+		}
+
+		// Verify Bump still updates the library version.
+		lib := &config.Library{
+			Name:       "google-type",
+			Version:    "0.7.0",
+			Offboarded: true,
+			Output:     pkgRoot,
+		}
+		if err := Bump(t.Context(), lib, pkgRoot, "0.8.0", "git", tag); err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff("0.8.0", lib.Version); diff != "" {
+			t.Errorf("mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("Clients.swift format-only diff", func(t *testing.T) {
+		setupForSwiftVersionBump(t, tag)
+		name := testManifest()
+		reformatted := "import GoogleGax\n\npublic enum Clients {\n  static let clientHeader: GoogleGax._ApiClientHeader =\n    .gapic(packageVersion: \"1.0.0\")\n}\n"
+		if err := os.WriteFile(name, []byte(reformatted), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		testhelper.RunGit(t, "commit", "-am", "reformat Clients.swift without changing version")
+
+		bumped, err := versionAlreadyBumped(t.Context(), "git", tag, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bumped {
+			t.Errorf("versionAlreadyBumped() = true on Clients.swift format-only diff, want false")
+		}
+	})
+}
+
+func TestVersionAlreadyBumpedServiceOffboardWithFormatCommit(t *testing.T) {
+	const tag = "service-offboard-format"
+	testhelper.RequireCommand(t, "git")
+	setupForSwiftVersionBump(t, tag)
+
+	// Commit 1: offboarding replaces Clients.swift with a brand-new PackageVersion.swift at 0.7.0.
+	if err := os.Remove(testManifest()); err != nil {
+		t.Fatal(err)
+	}
+	versionFile := path.Join(testPackageName, "Sources", testLibraryName, packageVersionManifest)
+	if err := os.WriteFile(versionFile, []byte("enum PackageVersion {\n    static let version: String = \"0.7.0\"\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "add", ".")
+	testhelper.RunGit(t, "commit", "-m", "offboard service library")
+
+	bumped, err := versionAlreadyBumped(t.Context(), "git", tag, versionFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bumped {
+		t.Errorf("after offboard commit: versionAlreadyBumped() = true, want false")
+	}
+
+	// Commit 2: format-only tweak touching static let version: without changing "0.7.0".
+	if err := os.WriteFile(versionFile, []byte("enum PackageVersion {\n  static let version: Swift.String = \"0.7.0\"\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "commit", "-am", "reformat PackageVersion.swift")
+
+	bumped, err = versionAlreadyBumped(t.Context(), "git", tag, versionFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bumped {
+		t.Errorf("after format-only commit: versionAlreadyBumped() = true, want false")
+	}
+
+	// Commit 3: actual version bump from 0.7.0 to 0.8.0.
+	if err := os.WriteFile(versionFile, []byte("enum PackageVersion {\n  static let version: Swift.String = \"0.8.0\"\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "commit", "-am", "bump version to 0.8.0")
+
+	bumped, err = versionAlreadyBumped(t.Context(), "git", tag, versionFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bumped {
+		t.Errorf("after bump commit: versionAlreadyBumped() = false, want true")
+	}
+
+	// Commit 4: follow-up comment-only edit not touching static let version:.
+	if err := os.WriteFile(versionFile, []byte("// Copyright 2026 Google LLC\nenum PackageVersion {\n  static let version: Swift.String = \"0.8.0\"\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "commit", "-am", "update comment in PackageVersion.swift")
+
+	bumped, err = versionAlreadyBumped(t.Context(), "git", tag, versionFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bumped {
+		t.Errorf("after comment-only follow-up commit: versionAlreadyBumped() = false, want true")
+	}
+}
+
+func TestVersionAlreadyBumpedRevertedBump(t *testing.T) {
+	const tag = "reverted-bump"
+	testhelper.RequireCommand(t, "git")
+	remoteDir := t.TempDir()
+	testhelper.ContinueInNewGitRepository(t, remoteDir)
+
+	sourcesDir := "Sources/GoogleType"
+	if err := os.MkdirAll(sourcesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	versionFile := path.Join(sourcesDir, packageVersionManifest)
+	if err := os.WriteFile(versionFile, []byte("enum PackageVersion {\n  static let version: Swift.String = \"0.7.0\"\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "add", ".")
+	testhelper.RunGit(t, "commit", "-m", "initial")
+	testhelper.RunGit(t, "tag", tag)
+
+	cloneDir := t.TempDir()
+	t.Chdir(cloneDir)
+	testhelper.RunGit(t, "clone", remoteDir, ".")
+	testhelper.RunGit(t, "remote", "rename", "origin", config.RemoteUpstream)
+	testhelper.ConfigNewGitRepository(t)
+
+	// Commit 1: bump to 0.8.0.
+	if err := os.WriteFile(versionFile, []byte("enum PackageVersion {\n  static let version: Swift.String = \"0.8.0\"\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "commit", "-am", "bump to 0.8.0")
+
+	bumped, err := versionAlreadyBumped(t.Context(), "git", tag, versionFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bumped {
+		t.Errorf("after bump: versionAlreadyBumped() = false, want true")
+	}
+
+	// Commit 2: revert back to 0.7.0.
+	if err := os.WriteFile(versionFile, []byte("enum PackageVersion {\n  static let version: Swift.String = \"0.7.0\"\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "commit", "-am", "revert bump back to 0.7.0")
+
+	bumped, err = versionAlreadyBumped(t.Context(), "git", tag, versionFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bumped {
+		t.Errorf("after revert: versionAlreadyBumped() = true, want false")
+	}
+}
+
+func TestParseSwiftVersionLine(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		line    string
+		wantVer string
+		wantOK  bool
+	}{
+		{
+			name:    "PackageVersion.swift Swift.String",
+			line:    `  static let version: Swift.String = "0.7.0"`,
+			wantVer: "0.7.0",
+			wantOK:  true,
+		},
+		{
+			name:    "PackageVersion.swift unqualified String with 4-space indent",
+			line:    `    static let version: String = "0.7.0"`,
+			wantVer: "0.7.0",
+			wantOK:  true,
+		},
+		{
+			name:    "PackageVersion.swift inferred type",
+			line:    `  public static let version = "1.2.3-beta.1" // inline comment`,
+			wantVer: "1.2.3-beta.1",
+			wantOK:  true,
+		},
+		{
+			name:    "Clients.swift gapic packageVersion",
+			line:    `    .gapic(packageVersion: "1.0.0")`,
+			wantVer: "1.0.0",
+			wantOK:  true,
+		},
+		{
+			name:    "Clients.swift legacy clientHeader",
+			line:    `  static let clientHeader: Swift.String = GoogleGax._gapicApiClientHeader(packageVersion: "2.3.4")`,
+			wantVer: "2.3.4",
+			wantOK:  true,
+		},
+		{
+			name:   "line comment ignored",
+			line:   `  // static let version: Swift.String = "0.7.0"`,
+			wantOK: false,
+		},
+		{
+			name:   "doc comment ignored",
+			line:   `  /// packageVersion: "0.7.0"`,
+			wantOK: false,
+		},
+		{
+			name:   "block comment ignored",
+			line:   `  /* static let version: Swift.String = "0.7.0" */`,
+			wantOK: false,
+		},
+		{
+			name:   "identifier prefix mismatch ignored",
+			line:   `  static let versionSuffix: Swift.String = "0.7.0"`,
+			wantOK: false,
+		},
+		{
+			name:   "unquoted value ignored",
+			line:   `  static let version: Swift.String = someConstant`,
+			wantOK: false,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			gotVer, gotOK := parseSwiftVersionLine(test.line)
+			if gotOK != test.wantOK {
+				t.Fatalf("parseSwiftVersionLine(%q) ok = %v, want %v", test.line, gotOK, test.wantOK)
+			}
+			if diff := cmp.Diff(test.wantVer, gotVer); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
