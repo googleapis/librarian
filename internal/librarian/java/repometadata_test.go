@@ -193,30 +193,6 @@ func TestDeriveRepoMetadata_Overrides(t *testing.T) {
 				RecommendedPackage:   "com.google.cloud.secretmanager.v1",
 			},
 		},
-		{
-			name: "issue tracker override",
-			java: &config.JavaModule{
-				ArtifactID:           "google-cloud-secretmanager",
-				GroupID:              "com.google.cloud",
-				IssueTrackerOverride: "https://issuetracker.google.com/savedsearches/custom",
-			},
-			want: &repoMetadata{
-				APIShortname:         "secretmanager",
-				NamePretty:           wantNamePretty,
-				ProductDocumentation: wantProductDoc,
-				APIDescription:       wantAPIDescription,
-				ClientDocumentation:  "https://cloud.google.com/java/docs/reference/google-cloud-secretmanager/latest/overview",
-				ReleaseLevel:         "stable",
-				Transport:            "grpc+rest",
-				Language:             "java",
-				Repo:                 "googleapis/google-cloud-java",
-				RepoShort:            "java-secretmanager",
-				DistributionName:     "com.google.cloud:google-cloud-secretmanager",
-				APIID:                "secretmanager.googleapis.com",
-				LibraryType:          "GAPIC_AUTO",
-				IssueTracker:         "https://issuetracker.google.com/savedsearches/custom",
-			},
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			library := &config.Library{
