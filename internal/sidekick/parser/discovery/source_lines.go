@@ -22,12 +22,25 @@ import (
 	"strings"
 )
 
+// discardJSON is a no-op [json.Unmarshaler] passed to [json.Decoder.Decode] to
+// skip an entire JSON value (scalar, array, or nested object) without
+// allocating decoded Go values or copying raw bytes.
 type discardJSON struct{}
 
 func (discardJSON) UnmarshalJSON([]byte) error {
 	return nil
 }
 
+// lineTracker walks a JSON document with [encoding/json.Decoder] while tracking
+// 1-based line numbers. Because [json.Decoder] only reports byte offsets via
+// InputOffset, lineTracker caches the last scanned offset and line number so
+// newline counting stays O(N) across multi-megabyte discovery documents
+// without constructing an auxiliary AST.
+//
+// Callers create a tracker with newLineTracker and walk the document using
+// scanObject (or dec.Token directly for arrays), calling currentLine after
+// reading a token to record its line and skipValue to discard any value
+// whose line numbers are not needed.
 type lineTracker struct {
 	data       []byte
 	dec        *json.Decoder
@@ -43,6 +56,8 @@ func newLineTracker(data []byte) *lineTracker {
 	}
 }
 
+// currentLine returns the 1-based line number of the decoder's current
+// InputOffset, counting newlines only across bytes read since the last call.
 func (lt *lineTracker) currentLine() int {
 	off := lt.dec.InputOffset()
 	if off > lt.lastOffset {
@@ -52,11 +67,15 @@ func (lt *lineTracker) currentLine() int {
 	return lt.line
 }
 
+// skipValue consumes and discards the next JSON value from the decoder.
 func (lt *lineTracker) skipValue() error {
 	var discard discardJSON
 	return lt.dec.Decode(&discard)
 }
 
+// scanObject reads a JSON object (or null) from the decoder and invokes fn
+// for each key along with its 1-based line number. The callback must consume
+// the key's value (for example by recursing or calling skipValue).
 func (lt *lineTracker) scanObject(fn func(key string, line int) error) error {
 	tok, err := lt.dec.Token()
 	if err != nil {
