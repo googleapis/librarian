@@ -300,6 +300,9 @@ type Default struct {
 	// PHP contains PHP-specific default configuration.
 	PHP *PHPDefault `yaml:"php,omitempty"`
 
+	// Proto contains Protobuf-specific default configuration.
+	Proto *ProtoDefault `yaml:"proto,omitempty"`
+
 	// Rust contains Rust-specific default configuration.
 	Rust *RustDefault `yaml:"rust,omitempty"`
 
@@ -346,8 +349,8 @@ type Library struct {
 	// The [Library.Output] may be a different location and derived on a
 	// per-language basis, but will not be serialized in the configuration.
 	//
-	// Important: The boolean fields [Library.SkipRelease] and
-	// [Library.SkipGenerate] set in the containing config will always be
+	// Important: The boolean fields [Library.SkipClean], [Library.SkipRelease],
+	// and [Library.SkipGenerate] set in the containing config will always be
 	// applied to the Preview library as well, because previews are related to
 	// the stable library and should be managed identically.
 	Preview *Library `yaml:"preview,omitempty"`
@@ -379,6 +382,11 @@ type Library struct {
 	// Roots specifies the source roots to use for generation. Defaults to googleapis.
 	Roots []string `yaml:"roots,omitempty"`
 
+	// SkipClean disables deleting destination files before code generation.
+	// This is false by default; set to true only when generation must read
+	// existing files in the output directory before overwriting them.
+	SkipClean bool `yaml:"skip_clean,omitempty"`
+
 	// SkipGenerate disables code generation for this library.
 	SkipGenerate bool `yaml:"skip_generate,omitempty"`
 
@@ -405,6 +413,9 @@ type Library struct {
 
 	// Nodejs contains Node.js-specific library configuration.
 	Nodejs *NodejsPackage `yaml:"nodejs,omitempty"`
+
+	// Proto contains Protobuf-specific library configuration.
+	Proto *ProtoPackage `yaml:"proto,omitempty"`
 
 	// Python contains Python-specific library configuration.
 	Python *PythonPackage `yaml:"python,omitempty"`

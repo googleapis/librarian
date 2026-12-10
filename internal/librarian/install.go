@@ -24,6 +24,7 @@ import (
 	"github.com/googleapis/librarian/internal/librarian/java"
 	"github.com/googleapis/librarian/internal/librarian/nodejs"
 	"github.com/googleapis/librarian/internal/librarian/php"
+	"github.com/googleapis/librarian/internal/librarian/proto"
 	"github.com/googleapis/librarian/internal/librarian/python"
 	"github.com/googleapis/librarian/internal/librarian/ruby"
 	"github.com/googleapis/librarian/internal/librarian/rust"
@@ -82,6 +83,8 @@ Examples:
 				return nodejs.Install(ctx, tools)
 			case config.LanguagePhp:
 				return php.Install(ctx, tools)
+			case config.LanguageProto:
+				return proto.Install(ctx, tools)
 			case config.LanguagePython:
 				return python.Install(ctx, tools)
 			case config.LanguageRuby:

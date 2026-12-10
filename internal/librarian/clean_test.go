@@ -19,6 +19,9 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/librarian/internal/config"
 )
 
 func TestCleanOutput(t *testing.T) {
@@ -139,6 +142,148 @@ func TestCheckAndCleanMissingDirectory(t *testing.T) {
 			path := filepath.Join(dir, "does-not-exist")
 			if err := checkAndClean(path, test.keep); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCleanLibraries_SkipClean(t *testing.T) {
+	type libSetup struct {
+		name      string
+		skipClean bool
+		keep      []string
+		files     []string
+		wantFiles []string
+	}
+	for _, test := range []struct {
+		name     string
+		language string
+		libs     []libSetup
+	}{
+		{
+			name:     "default skip_clean false deletes unkept files",
+			language: config.LanguageSwift,
+			libs: []libSetup{
+				{
+					name:      "lib1",
+					skipClean: false,
+					keep:      []string{"KEEP.md"},
+					files:     []string{"KEEP.md", "generated.swift", "nested/file.swift"},
+					wantFiles: []string{"KEEP.md"},
+				},
+			},
+		},
+		{
+			name:     "skip_clean true preserves all destination files",
+			language: config.LanguageSwift,
+			libs: []libSetup{
+				{
+					name:      "lib1",
+					skipClean: true,
+					files:     []string{"existing.proto", "nested/common_000.proto"},
+					wantFiles: []string{"existing.proto", "nested/common_000.proto"},
+				},
+			},
+		},
+		{
+			name:     "skip_clean true skips keep file existence check",
+			language: config.LanguageSwift,
+			libs: []libSetup{
+				{
+					name:      "lib1",
+					skipClean: true,
+					keep:      []string{"missing.md"},
+					files:     []string{"existing.proto"},
+					wantFiles: []string{"existing.proto"},
+				},
+			},
+		},
+		{
+			name:     "fake language default skip_clean false deletes README",
+			language: config.LanguageFake,
+			libs: []libSetup{
+				{
+					name:      "lib1",
+					skipClean: false,
+					files:     []string{"README.md", "other.txt"},
+					wantFiles: []string{"other.txt"},
+				},
+			},
+		},
+		{
+			name:     "fake language skip_clean true preserves README",
+			language: config.LanguageFake,
+			libs: []libSetup{
+				{
+					name:      "lib1",
+					skipClean: true,
+					files:     []string{"README.md", "other.txt"},
+					wantFiles: []string{"README.md", "other.txt"},
+				},
+			},
+		},
+		{
+			name:     "mixed batch applies skip_clean per library",
+			language: config.LanguageSwift,
+			libs: []libSetup{
+				{
+					name:      "preserved",
+					skipClean: true,
+					files:     []string{"a.proto", "sub/b.proto"},
+					wantFiles: []string{"a.proto", "sub/b.proto"},
+				},
+				{
+					name:      "cleaned",
+					skipClean: false,
+					keep:      []string{"keep.txt"},
+					files:     []string{"keep.txt", "delete.txt"},
+					wantFiles: []string{"keep.txt"},
+				},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			var libs []*config.Library
+			dirs := make(map[string]string)
+			for _, setup := range test.libs {
+				outDir := filepath.Join(root, setup.name)
+				dirs[setup.name] = outDir
+				for _, f := range setup.files {
+					path := filepath.Join(outDir, f)
+					if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, []byte("existing"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				libs = append(libs, &config.Library{
+					Name:      setup.name,
+					Output:    outDir,
+					Keep:      setup.keep,
+					SkipClean: setup.skipClean,
+				})
+			}
+
+			if err := cleanLibraries(test.language, libs); err != nil {
+				t.Fatalf("cleanLibraries() error = %v", err)
+			}
+
+			for _, setup := range test.libs {
+				outDir := dirs[setup.name]
+				var got []string
+				for _, f := range setup.files {
+					if _, err := os.Stat(filepath.Join(outDir, f)); err == nil {
+						got = append(got, f)
+					}
+				}
+				slices.Sort(got)
+				want := slices.Clone(setup.wantFiles)
+				slices.Sort(want)
+				if diff := cmp.Diff(want, got); diff != "" {
+					t.Errorf("library %q files mismatch (-want +got):\n%s", setup.name, diff)
+				}
 			}
 		})
 	}

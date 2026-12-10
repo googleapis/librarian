@@ -43,6 +43,7 @@ func addService(model *api.APIBuilder, doc *document, resource *resource) error 
 		WithPackage(model.PackageName()).
 		WithDocumentation(fmt.Sprintf("Service for the `%s` resource.", resource.Name)).
 		WithDefaultHost(strings.TrimSuffix(strings.TrimPrefix(doc.RootURL, "https://"), "/")).
+		WithOAuthScopes(collectOAuthScopes(resource.Methods)...).
 		WithDeprecated(resource.Deprecated)
 	if err := makeServiceMethods(model, sb, doc, resource); err != nil {
 		return err
@@ -51,4 +52,19 @@ func addService(model *api.APIBuilder, doc *document, resource *resource) error 
 	model.AppendService(service)
 	model.AddService(service)
 	return nil
+}
+
+func collectOAuthScopes(methods methodList) []string {
+	seen := make(map[string]bool)
+	for _, m := range methods {
+		for _, s := range m.Scopes {
+			if s != "" {
+				seen[s] = true
+			}
+		}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	return sortedKeys(seen)
 }

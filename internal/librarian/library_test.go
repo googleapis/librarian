@@ -868,6 +868,11 @@ func TestCanDeriveAPIPath(t *testing.T) {
 			language: config.LanguageNodejs,
 		},
 		{
+			name:     "proto",
+			language: config.LanguageProto,
+			want:     false,
+		},
+		{
 			name:     "ruby",
 			language: config.LanguageRuby,
 			want:     false,
@@ -964,6 +969,7 @@ func TestResolvePreview(t *testing.T) {
 				Keep:                []string{"base-keep"},
 				Output:              "base-out",
 				Roots:               []string{"base-root"},
+				SkipClean:           false,
 				SkipGenerate:        false,
 				SkipRelease:         false,
 				SpecificationFormat: "protobuf",
@@ -978,6 +984,7 @@ func TestResolvePreview(t *testing.T) {
 					Keep:                []string{"preview-keep"},
 					Output:              "preview-out",
 					Roots:               []string{"preview-root"},
+					SkipClean:           true,
 					SkipGenerate:        true,
 					SkipRelease:         true,
 					SpecificationFormat: "discovery",
@@ -994,6 +1001,7 @@ func TestResolvePreview(t *testing.T) {
 				Keep:                []string{"preview-keep"},
 				Output:              "preview-out",
 				Roots:               []string{"preview-root"},
+				SkipClean:           true,
 				SkipGenerate:        true,
 				SkipRelease:         true,
 				SpecificationFormat: "discovery",
@@ -1049,6 +1057,50 @@ func TestResolvePreview(t *testing.T) {
 					IncludeList: []string{"b"},
 				},
 				Preview: nil,
+			},
+		},
+		{
+			name:     "overrides all supported fields Proto",
+			language: config.LanguageProto,
+			lib: &config.Library{
+				Name: "compute",
+				Proto: &config.ProtoPackage{
+					DiscoveryDocumentURL: "https://example.com/v1.json",
+					ExportOutput:         "..",
+					OperationServices:    []string{"GlobalOperations"},
+				},
+				Preview: &config.Library{
+					Proto: &config.ProtoPackage{
+						DiscoveryDocumentURL: "https://example.com/v1beta.json",
+						OperationServices:    []string{"GlobalOperations", "ZoneOperations"},
+					},
+				},
+			},
+			want: &config.Library{
+				Name: "compute",
+				Proto: &config.ProtoPackage{
+					DiscoveryDocumentURL: "https://example.com/v1beta.json",
+					ExportOutput:         "..",
+					OperationServices:    []string{"GlobalOperations", "ZoneOperations"},
+				},
+				Preview: nil,
+			},
+		},
+		{
+			name:     "preserves base skip_clean when unset on preview",
+			language: config.LanguageGo,
+			lib: &config.Library{
+				Name:      "base-name",
+				SkipClean: true,
+				Preview: &config.Library{
+					Version: "1.1.0-alpha",
+				},
+			},
+			want: &config.Library{
+				Name:      "base-name",
+				Version:   "1.1.0-alpha",
+				SkipClean: true,
+				Preview:   nil,
 			},
 		},
 	} {
@@ -1833,6 +1885,140 @@ func TestMergeSwift(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := mergeSwift(test.dst, test.src)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestFillDefaults_Proto(t *testing.T) {
+	defaults := &config.Default{
+		Proto: &config.ProtoDefault{
+			DiscoveryDocumentURL: "https://example.com/default.json",
+			ExportOutput:         "..",
+			OperationServices:    []string{"GlobalOperations"},
+		},
+	}
+	for _, test := range []struct {
+		name string
+		lib  *config.Library
+		want *config.Library
+	}{
+		{
+			name: "fills all fields when lib.Proto is nil",
+			lib:  &config.Library{Name: "compute"},
+			want: &config.Library{
+				Name: "compute",
+				Proto: &config.ProtoPackage{
+					DiscoveryDocumentURL: "https://example.com/default.json",
+					ExportOutput:         "..",
+					OperationServices:    []string{"GlobalOperations"},
+				},
+			},
+		},
+		{
+			name: "preserves library overrides",
+			lib: &config.Library{
+				Name: "compute",
+				Proto: &config.ProtoPackage{
+					DiscoveryDocumentURL: "file:///local.json",
+					ExportOutput:         "custom/exports",
+					OperationServices:    []string{"ZoneOperations"},
+				},
+			},
+			want: &config.Library{
+				Name: "compute",
+				Proto: &config.ProtoPackage{
+					DiscoveryDocumentURL: "file:///local.json",
+					ExportOutput:         "custom/exports",
+					OperationServices:    []string{"ZoneOperations"},
+				},
+			},
+		},
+		{
+			name: "fills only empty fields",
+			lib: &config.Library{
+				Name: "compute",
+				Proto: &config.ProtoPackage{
+					ExportOutput: "custom/exports",
+				},
+			},
+			want: &config.Library{
+				Name: "compute",
+				Proto: &config.ProtoPackage{
+					DiscoveryDocumentURL: "https://example.com/default.json",
+					ExportOutput:         "custom/exports",
+					OperationServices:    []string{"GlobalOperations"},
+				},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := fillDefaults(test.lib, defaults)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestMergeProto(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		dst  *config.ProtoPackage
+		src  *config.ProtoPackage
+		want *config.ProtoPackage
+	}{
+		{
+			name: "nil src returns dst",
+			dst:  &config.ProtoPackage{ExportOutput: ".."},
+			src:  nil,
+			want: &config.ProtoPackage{ExportOutput: ".."},
+		},
+		{
+			name: "nil dst returns src",
+			dst:  nil,
+			src:  &config.ProtoPackage{ExportOutput: "custom"},
+			want: &config.ProtoPackage{ExportOutput: "custom"},
+		},
+		{
+			name: "merges all fields",
+			dst: &config.ProtoPackage{
+				DiscoveryDocumentURL: "https://example.com/v1.json",
+				ExportOutput:         "..",
+				OperationServices:    []string{"GlobalOperations"},
+			},
+			src: &config.ProtoPackage{
+				DiscoveryDocumentURL: "https://example.com/v2.json",
+				ExportOutput:         "exports",
+				OperationServices:    []string{"ZoneOperations"},
+			},
+			want: &config.ProtoPackage{
+				DiscoveryDocumentURL: "https://example.com/v2.json",
+				ExportOutput:         "exports",
+				OperationServices:    []string{"ZoneOperations"},
+			},
+		},
+		{
+			name: "preserves dst fields when unset in src",
+			dst: &config.ProtoPackage{
+				DiscoveryDocumentURL: "https://example.com/v1.json",
+				ExportOutput:         "..",
+				OperationServices:    []string{"GlobalOperations"},
+			},
+			src: &config.ProtoPackage{
+				ExportOutput: "exports",
+			},
+			want: &config.ProtoPackage{
+				DiscoveryDocumentURL: "https://example.com/v1.json",
+				ExportOutput:         "exports",
+				OperationServices:    []string{"GlobalOperations"},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := mergeProto(test.dst, test.src)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

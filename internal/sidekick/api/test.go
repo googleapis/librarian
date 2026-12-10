@@ -104,6 +104,12 @@ func (a *API) WithRevision(revision string) *API {
 	return a
 }
 
+// WithVersion changes the version of an API instance.
+func (a *API) WithVersion(version string) *API {
+	a.version = version
+	return a
+}
+
 // WithQuickstartService sets the quickstart service on an API instance.
 func (a *API) WithQuickstartService(service *Service) *API {
 	a.quickstartService = service
@@ -511,6 +517,12 @@ func (s *Service) WithDocumentation(doc string) *Service {
 // WithDefaultHost sets the default host for the service.
 func (s *Service) WithDefaultHost(host string) *Service {
 	s.defaultHost = host
+	return s
+}
+
+// WithOAuthScopes sets the OAuth 2.0 scopes for the service.
+func (s *Service) WithOAuthScopes(scopes ...string) *Service {
+	s.oauthScopes = slices.Clone(scopes)
 	return s
 }
 

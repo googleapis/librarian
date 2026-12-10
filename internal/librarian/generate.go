@@ -27,6 +27,7 @@ import (
 	"github.com/googleapis/librarian/internal/librarian/java"
 	"github.com/googleapis/librarian/internal/librarian/nodejs"
 	"github.com/googleapis/librarian/internal/librarian/php"
+	"github.com/googleapis/librarian/internal/librarian/proto"
 	"github.com/googleapis/librarian/internal/librarian/python"
 	"github.com/googleapis/librarian/internal/librarian/ruby"
 	"github.com/googleapis/librarian/internal/librarian/rust"
@@ -150,6 +151,9 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 func cleanLibraries(language string, libraries []*config.Library) error {
 	var err error
 	for _, library := range libraries {
+		if library.SkipClean {
+			continue
+		}
 		switch language {
 		case config.LanguageDart:
 			keep, keepErr := dart.Keep(library)
@@ -167,6 +171,8 @@ func cleanLibraries(language string, libraries []*config.Library) error {
 			err = nodejs.Clean(library)
 		case config.LanguagePhp:
 			err = php.Clean(library)
+		case config.LanguageProto:
+			err = checkAndClean(library.Output, library.Keep)
 		case config.LanguagePython:
 			err = python.Clean(library)
 		case config.LanguageRuby:
@@ -289,6 +295,22 @@ func generateLibraries(ctx context.Context, cfg *config.Config, libraries []*con
 			})
 		}
 		return g.Wait()
+	case config.LanguageProto:
+		g, gctx := errgroup.WithContext(ctx)
+		g.SetLimit(runtime.GOMAXPROCS(0))
+		for _, library := range libraries {
+			g.Go(func() error {
+				files, err := proto.Generate(gctx, cfg, library, src)
+				if err != nil {
+					return fmt.Errorf("generate library %q (%s): %w", library.Name, cfg.Language, err)
+				}
+				if err := proto.Format(gctx, files...); err != nil {
+					return fmt.Errorf("format library %q (%s): %w", library.Name, cfg.Language, err)
+				}
+				return nil
+			})
+		}
+		return g.Wait()
 	case config.LanguagePython:
 		g, gctx := errgroup.WithContext(ctx)
 		g.SetLimit(runtime.GOMAXPROCS(0))
@@ -378,6 +400,8 @@ func defaultOutput(language string, name, api, defaultOut string) string {
 		return nodejs.DefaultOutput(name, defaultOut)
 	case config.LanguagePhp:
 		return php.DefaultOutput(name, defaultOut)
+	case config.LanguageProto:
+		return proto.DefaultOutput(name, defaultOut)
 	case config.LanguagePython:
 		return python.DefaultOutput(name, defaultOut)
 	case config.LanguageRuby:
