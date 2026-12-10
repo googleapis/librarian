@@ -494,6 +494,14 @@ type API struct {
 	// libraries).
 	Path string `yaml:"path,omitempty"`
 
+	// Mixins specifies proto service names of mixin APIs to include during
+	// generation (e.g., "google.cloud.location.Locations",
+	// "google.iam.v1.IAMPolicy").
+	// When omitted (nil), mixins are derived from service.yaml on generate.
+	// When explicitly set (including an empty list to suppress), the configured
+	// value overrides derivation.
+	Mixins *[]string `yaml:"mixins,omitempty"`
+
 	// Go contains Go-specific API configuration.
 	Go *GoAPI `yaml:"go,omitempty"`
 
