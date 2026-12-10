@@ -31,6 +31,7 @@ import (
 	"github.com/googleapis/librarian/internal/librarian/ruby"
 	"github.com/googleapis/librarian/internal/librarian/rust"
 	"github.com/googleapis/librarian/internal/librarian/swift"
+	"github.com/googleapis/librarian/internal/serviceconfig"
 	"github.com/googleapis/librarian/internal/sources"
 	"github.com/googleapis/librarian/internal/yaml"
 	"github.com/urfave/cli/v3"
@@ -139,10 +140,51 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 		return fmt.Errorf("%w: %q", ErrLibraryNotFound, libraryName)
 	}
 
+	if err := resolveLibraryMixins(cfg.Language, libraries, sources); err != nil {
+		return err
+	}
 	if err := cleanLibraries(cfg.Language, libraries); err != nil {
 		return err
 	}
 	return generateLibraries(ctx, cfg, libraries, sources)
+}
+
+// resolveLibraryMixins resolves api.Mixins for languages that pass mixin
+// protos to protoc on generate (Java and PHP).
+// Explicit api.Mixins overrides (including an empty slice) take precedence and
+// skip reading service.yaml.
+func resolveLibraryMixins(language string, libraries []*config.Library, srcs *sources.Sources) error {
+	if language != config.LanguageJava && language != config.LanguagePhp {
+		return nil
+	}
+	for _, lib := range libraries {
+		var primaryRoot string
+		if srcs != nil {
+			srcCfg := sources.NewSourceConfig(srcs, lib.Roots)
+			if len(srcCfg.ActiveRoots) > 0 {
+				primaryRoot = srcCfg.Root(srcCfg.ActiveRoots[0])
+			}
+		}
+		for _, api := range lib.APIs {
+			if api.Mixins != nil {
+				for _, name := range *api.Mixins {
+					if _, err := serviceconfig.MixinProtoPath(name); err != nil {
+						return fmt.Errorf("library %q api %q: %w", lib.Name, api.Path, err)
+					}
+				}
+				continue
+			}
+			if primaryRoot == "" {
+				continue
+			}
+			mixins, err := serviceconfig.ExtractMixins(primaryRoot, api.Path, language)
+			if err != nil {
+				return fmt.Errorf("library %q api %q: %w", lib.Name, api.Path, err)
+			}
+			api.Mixins = &mixins
+		}
+	}
+	return nil
 }
 
 // cleanLibraries iterates over all the given libraries sequentially,

@@ -23,6 +23,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -319,9 +320,36 @@ func isStable(v string) bool {
 	return v != "" && !strings.Contains(v, "alpha") && !strings.Contains(v, "beta")
 }
 
-// ExtractMixinProtos finds the service config for the given API path and language,
-// and returns the paths of the mixin protos configured in it.
-func ExtractMixinProtos(primaryRoot, apiPath, language string) ([]string, error) {
+// ErrUnknownMixin is returned when a mixin service name is not recognized.
+var ErrUnknownMixin = errors.New("unknown mixin service name")
+
+var (
+	mixinProtoPaths = map[string]string{
+		"google.cloud.location.Locations": "google/cloud/location/locations.proto",
+		"google.iam.v1.IAMPolicy":         "google/iam/v1/iam_policy.proto",
+	}
+
+	mixinOwnerPaths = map[string]string{
+		"google.cloud.location.Locations": "google/cloud/location",
+		"google.iam.v1.IAMPolicy":         "google/iam/v1",
+	}
+)
+
+// MixinProtoPath returns the googleapis-relative proto file path for a known
+// mixin service name (e.g., "google.cloud.location.Locations" ->
+// "google/cloud/location/locations.proto").
+func MixinProtoPath(serviceName string) (string, error) {
+	if path, ok := mixinProtoPaths[serviceName]; ok {
+		return path, nil
+	}
+	return "", fmt.Errorf("%w: %q", ErrUnknownMixin, serviceName)
+}
+
+// ExtractMixins finds the service config for the given API path and language,
+// and returns the sorted proto service names of the mixins configured in it
+// (skipping self-owned mixin services such as google/cloud/location or
+// google/iam/v1).
+func ExtractMixins(primaryRoot, apiPath, language string) ([]string, error) {
 	svcConfig, err := Find(primaryRoot, apiPath, language)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find service config for %s: %w", apiPath, err)
@@ -335,16 +363,38 @@ func ExtractMixinProtos(primaryRoot, apiPath, language string) ([]string, error)
 	}
 	var mixins []string
 	for _, api := range serviceConfig.GetApis() {
-		var mixinProto string
-		switch api.GetName() {
-		case "google.cloud.location.Locations":
-			mixinProto = "google/cloud/location/locations.proto"
-		case "google.iam.v1.IAMPolicy":
-			mixinProto = "google/iam/v1/iam_policy.proto"
-		default:
+		name := api.GetName()
+		if _, ok := mixinProtoPaths[name]; !ok {
 			continue
 		}
-		mixins = append(mixins, mixinProto)
+		if mixinOwnerPaths[name] == apiPath {
+			continue
+		}
+		if !slices.Contains(mixins, name) {
+			mixins = append(mixins, name)
+		}
 	}
+	slices.Sort(mixins)
 	return mixins, nil
+}
+
+// ExtractMixinProtos finds the service config for the given API path and language,
+// and returns the paths of the mixin protos configured in it.
+func ExtractMixinProtos(primaryRoot, apiPath, language string) ([]string, error) {
+	mixins, err := ExtractMixins(primaryRoot, apiPath, language)
+	if err != nil {
+		return nil, err
+	}
+	if len(mixins) == 0 {
+		return nil, nil
+	}
+	protos := make([]string, 0, len(mixins))
+	for _, name := range mixins {
+		path, err := MixinProtoPath(name)
+		if err != nil {
+			return nil, err
+		}
+		protos = append(protos, path)
+	}
+	return protos, nil
 }

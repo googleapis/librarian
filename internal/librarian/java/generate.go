@@ -23,6 +23,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
@@ -123,6 +124,10 @@ func generateAPI(ctx context.Context, params generateAPIParams) error {
 	googleapisDir := params.srcCfg.Root("googleapis")
 	allAdditionalProtosAbs, additionalProtosToGenerateAbs,
 		additionalProtosToCopyRel := processAdditionalProtos(javaAPI, googleapisDir)
+	allAdditionalProtosAbs, err := appendMixinProtos(allAdditionalProtosAbs, params.api.Mixins, googleapisDir)
+	if err != nil {
+		return err
+	}
 
 	postParams := postProcessParams{
 		cfg:            params.cfg,
@@ -219,6 +224,25 @@ func processAdditionalProtos(javaAPI *config.JavaAPI, googleapisDir string) (all
 		}
 	}
 	return
+}
+
+// appendMixinProtos resolves mixin service names to absolute proto paths and
+// appends any that are not already present in allAbs.
+func appendMixinProtos(allAbs []string, mixins *[]string, googleapisDir string) ([]string, error) {
+	if mixins == nil {
+		return allAbs, nil
+	}
+	for _, name := range *mixins {
+		relPath, err := serviceconfig.MixinProtoPath(name)
+		if err != nil {
+			return nil, err
+		}
+		absPath := filepath.Join(googleapisDir, filepath.FromSlash(relPath))
+		if !slices.Contains(allAbs, absPath) {
+			allAbs = append(allAbs, absPath)
+		}
+	}
+	return allAbs, nil
 }
 
 // deriveProtosToCopy resolves absolute and relative paths for API and additional protos.

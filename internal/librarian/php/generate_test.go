@@ -832,3 +832,57 @@ func TestGRPCServiceConfigPath(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeMixinProtos(t *testing.T) {
+	for _, test := range []struct {
+		name             string
+		additionalProtos []string
+		mixins           *[]string
+		want             []string
+		wantErr          error
+	}{
+		{
+			name:             "nil mixins",
+			additionalProtos: []string{"google/type/expr.proto"},
+			mixins:           nil,
+			want:             []string{"google/type/expr.proto"},
+		},
+		{
+			name:             "appends mixins",
+			additionalProtos: []string{"google/type/expr.proto"},
+			mixins:           &[]string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
+			want: []string{
+				"google/type/expr.proto",
+				"google/cloud/location/locations.proto",
+				"google/iam/v1/iam_policy.proto",
+			},
+		},
+		{
+			name:             "dedupes against existing additional_protos",
+			additionalProtos: []string{"google/cloud/location/locations.proto"},
+			mixins:           &[]string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
+			want: []string{
+				"google/cloud/location/locations.proto",
+				"google/iam/v1/iam_policy.proto",
+			},
+		},
+		{
+			name:    "unknown mixin returns error",
+			mixins:  &[]string{"google.example.v1.Unknown"},
+			wantErr: serviceconfig.ErrUnknownMixin,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := mergeMixinProtos(test.additionalProtos, test.mixins)
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("mergeMixinProtos() error = %v, wantErr %v", err, test.wantErr)
+			}
+			if test.wantErr != nil {
+				return
+			}
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

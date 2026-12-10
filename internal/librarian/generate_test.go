@@ -25,6 +25,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sample"
+	"github.com/googleapis/librarian/internal/serviceconfig"
+	"github.com/googleapis/librarian/internal/sources"
 	"github.com/googleapis/librarian/internal/yaml"
 )
 
@@ -443,6 +445,92 @@ func TestDefaultOutput(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			got := defaultOutput(test.language, test.libName, test.api, test.defaultOut)
 			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestResolveLibraryMixins(t *testing.T) {
+	googleapisDir := t.TempDir()
+	apiDir := filepath.Join(googleapisDir, "google/example/v1")
+	if err := os.MkdirAll(apiDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	svcYAML := `type: google.api.Service
+config_version: 3
+name: example.googleapis.com
+apis:
+- name: google.example.v1.ExampleService
+- name: google.cloud.location.Locations
+- name: google.iam.v1.IAMPolicy
+`
+	if err := os.WriteFile(filepath.Join(apiDir, "example_v1.yaml"), []byte(svcYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srcs := &sources.Sources{Googleapis: googleapisDir}
+
+	emptySlice := []string{}
+	customSlice := []string{"google.iam.v1.IAMPolicy"}
+	invalidSlice := []string{"google.example.v1.Unknown"}
+
+	for _, test := range []struct {
+		name     string
+		language string
+		api      *config.API
+		want     *[]string
+		wantErr  error
+	}{
+		{
+			name:     "java derives mixins when nil",
+			language: config.LanguageJava,
+			api:      &config.API{Path: "google/example/v1"},
+			want:     &[]string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
+		},
+		{
+			name:     "php derives mixins when nil",
+			language: config.LanguagePhp,
+			api:      &config.API{Path: "google/example/v1"},
+			want:     &[]string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
+		},
+		{
+			name:     "explicit empty slice suppresses derivation",
+			language: config.LanguageJava,
+			api:      &config.API{Path: "google/example/v1", Mixins: &emptySlice},
+			want:     &[]string{},
+		},
+		{
+			name:     "explicit override wins over service.yaml",
+			language: config.LanguagePhp,
+			api:      &config.API{Path: "google/example/v1", Mixins: &customSlice},
+			want:     &[]string{"google.iam.v1.IAMPolicy"},
+		},
+		{
+			name:     "invalid override fails fast",
+			language: config.LanguageJava,
+			api:      &config.API{Path: "google/example/v1", Mixins: &invalidSlice},
+			wantErr:  serviceconfig.ErrUnknownMixin,
+		},
+		{
+			name:     "non-java/php language is no-op",
+			language: config.LanguageGo,
+			api:      &config.API{Path: "google/example/v1"},
+			want:     nil,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			lib := &config.Library{
+				Name: "example",
+				APIs: []*config.API{test.api},
+			}
+			err := resolveLibraryMixins(test.language, []*config.Library{lib}, srcs)
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("resolveLibraryMixins() error = %v, wantErr %v", err, test.wantErr)
+			}
+			if test.wantErr != nil {
+				return
+			}
+			if diff := cmp.Diff(test.want, lib.APIs[0].Mixins); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
