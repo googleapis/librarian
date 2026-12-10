@@ -131,13 +131,7 @@ func libraryName(cfg *config.Config, apiPath string) (string, error) {
 // apiPath, or nil if there is none.
 func findConfiguredLibrary(cfg *config.Config, apiPath string) *config.Library {
 	if cfg.Language == config.LanguageRuby {
-		active := make([]*config.Library, 0, len(cfg.Libraries))
-		for _, library := range cfg.Libraries {
-			if !library.Offboarded {
-				active = append(active, library)
-			}
-		}
-		return ruby.FindConfiguredLibrary(active, apiPath)
+		return ruby.FindConfiguredLibrary(cfg.Libraries, apiPath)
 	}
 	for _, library := range cfg.Libraries {
 		if library.Offboarded {

@@ -1566,8 +1566,8 @@ func TestAddLibrary_Offboarded(t *testing.T) {
 			}
 
 			gotErr := Run(t.Context(), "librarian", "add", test.apiPath)
-			if !errors.Is(gotErr, errLibraryAlreadyExists) {
-				t.Fatalf("Run(add %q) error = %v, want %v", test.apiPath, gotErr, errLibraryAlreadyExists)
+			if !errors.Is(gotErr, errLibraryOffboarded) {
+				t.Fatalf("Run(add %q) error = %v, want %v", test.apiPath, gotErr, errLibraryOffboarded)
 			}
 			gotYAML, err := os.ReadFile(config.LibrarianYAML)
 			if err != nil {
