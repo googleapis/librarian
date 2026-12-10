@@ -15,8 +15,24 @@
     "gomodTidy",
     "gomodUpdateImportPaths"
   ],
-  "groupName": "go.mod",
   "packageRules": [
+    {
+      "description": "Group non-major Go module updates into a single pull request",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "require",
+        "indirect",
+        "tool"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "go.mod"
+    },
     {
       "description": "Keep the go directive in go.mod at its minimum floor version",
       "matchManagers": [
