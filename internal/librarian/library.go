@@ -632,9 +632,6 @@ func mergeJava(dst, src *config.JavaModule) *config.JavaModule {
 	if src.GroupID != "" {
 		res.GroupID = src.GroupID
 	}
-	if src.IssueTrackerOverride != "" {
-		res.IssueTrackerOverride = src.IssueTrackerOverride
-	}
 	if src.ReleasedVersion != "" {
 		res.ReleasedVersion = src.ReleasedVersion
 	}
