@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.56.0](https://github.com/googleapis/librarian/compare/v0.55.0...v0.56.0) (2026-12-10)
+
+
+### Features
+
+* **dart:** add timeout options to methods ([#8047](https://github.com/googleapis/librarian/issues/8047)) ([bec732f](https://github.com/googleapis/librarian/commit/bec732f069c7b174478c6914713015e531cb1ea4))
+* **fetch:** support flat and subdir extraction ([#8033](https://github.com/googleapis/librarian/issues/8033)) ([1831e82](https://github.com/googleapis/librarian/commit/1831e82537abd8e7cfa5933607dc4aa7905caed1))
+* **serviceconfig:** use direct issue_tracker component links in sdk.yaml ([#8044](https://github.com/googleapis/librarian/issues/8044)) ([0bb0333](https://github.com/googleapis/librarian/commit/0bb03333537985487d9908af3c44cbc0df92298c)), refs [#6689](https://github.com/googleapis/librarian/issues/6689)
+* **sidekick/api:** add model backref to elements ([#8036](https://github.com/googleapis/librarian/issues/8036)) ([7ab701e](https://github.com/googleapis/librarian/commit/7ab701e63c4c148aeaa03b04d01c9470fcd2efd3))
+* **sidekick/api:** add source locations ([#8038](https://github.com/googleapis/librarian/issues/8038)) ([35cd67f](https://github.com/googleapis/librarian/commit/35cd67f210c8e036056a8291bc2677812176575e))
+
+
+### Bug Fixes
+
+* **dart:** prefix `protobuf` types with `'Wkt'` ([#8041](https://github.com/googleapis/librarian/issues/8041)) ([1489653](https://github.com/googleapis/librarian/commit/14896532e2715207c0e52ea62af221cd075a317b))
+* **sidekick/swift:** drop Foundation in snippets ([#8040](https://github.com/googleapis/librarian/issues/8040)) ([a56277d](https://github.com/googleapis/librarian/commit/a56277d319243c6e2ea88c414c25fc16657d7cd8))
+* **sidekick/swift:** route oneofs and wrappers ([#8020](https://github.com/googleapis/librarian/issues/8020)) ([40f1a95](https://github.com/googleapis/librarian/commit/40f1a95bd680918c3e18279636fdd748848ad1bc))
+* **sidekick/swift:** scope LRO converter imports ([#8034](https://github.com/googleapis/librarian/issues/8034)) ([f5777ba](https://github.com/googleapis/librarian/commit/f5777baafd1d2534011da048bce180023b9cf236))
+* **sidekick/swift:** tighten conversion imports ([#8019](https://github.com/googleapis/librarian/issues/8019)) ([0fedd5d](https://github.com/googleapis/librarian/commit/0fedd5d8d33cfbbd4dc04f077aece9d73120579f))
+
 ## [0.55.0](https://github.com/googleapis/librarian/compare/v0.54.0...v0.55.0) (2026-12-04)
 
 
