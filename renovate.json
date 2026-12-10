@@ -12,7 +12,8 @@
     "**/testdata/**"
   ],
   "postUpdateOptions": [
-    "gomodTidy"
+    "gomodTidy",
+    "gomodUpdateImportPaths"
   ],
   "groupName": "go.mod",
   "packageRules": [

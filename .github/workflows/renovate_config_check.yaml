@@ -35,8 +35,6 @@ jobs:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: "24"
       - name: Run Renovate Config Validator
-        run: npx --yes --package renovate -- renovate-config-validator --strict
+        run: >-
+          docker run --rm -v "$GITHUB_WORKSPACE:/usr/src/app:ro" -w /usr/src/app ghcr.io/renovatebot/renovate:45.28.1@sha256:11f57bbaac36855f65e56da739a3611591c931b4feae507fe45226ea11029644 renovate-config-validator --strict
