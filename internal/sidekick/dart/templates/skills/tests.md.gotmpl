@@ -47,7 +47,7 @@ import 'package:{{ .Codec.PackageName }}/{{ .Codec.MainFileNameWithExtension }}'
 import 'package:{{ .Codec.PackageName }}/testing.dart';
 
 final fake = Fake{{ .Codec.ExampleServiceName }}(
-  {{ .Codec.ExampleMethodName }}: (request, {retry}) async {
+  {{ .Codec.ExampleMethodName }}: (request, {retry, timeout}) async {
     // Assert request contents here if needed.
     {{- if .Codec.ExampleMethodReturnsValue }}
     return {{ .Codec.ExampleMethodResponseType }}();
@@ -72,6 +72,7 @@ final class MyFake{{ .Codec.ExampleServiceName }} extends Fake{{ .Codec.ExampleS
   Future<{{ .Codec.ExampleMethodResponseType }}> {{ .Codec.ExampleMethodName }}(
     {{ .Codec.ExampleMethodRequestType }} request, {
     RetryRunner? retry,
+    Duration? timeout,
   }) async {
     // Assert request contents here if needed.
     {{- if .Codec.ExampleMethodReturnsValue }}
@@ -97,7 +98,7 @@ Future<void> functionUnderTest({{ .Codec.ExampleServiceName }} service) async {
 void main() {
   test('test', () async {
     final fake = Fake{{ .Codec.ExampleServiceName }}(
-      {{ .Codec.ExampleMethodName }}: (request, {retry}) async {
+      {{ .Codec.ExampleMethodName }}: (request, {retry, timeout}) async {
           // Assert request contents here.
           {{- if .Codec.ExampleMethodReturnsValue }}
           return {{ .Codec.ExampleMethodResponseType }}();

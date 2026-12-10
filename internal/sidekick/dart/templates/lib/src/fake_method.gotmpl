@@ -24,21 +24,43 @@ limitations under the License.
 /// Failed requests are retried using [retry] if provided, and not retried
 /// otherwise.
 {{- if .Codec.ServerSideStreaming }}
+///
+/// The request will not be retried after the first
+/// [{{ .Codec.ResponseType }}] has been received.
+{{- end }}
+///
+/// If [timeout] is set, each request attempt must complete within [timeout]
+/// or it will fail with a [TimeoutException]. The timeout applies to each
+/// request attempt separately, and [retry] decides whether a request attempt
+/// that timed out is retried. For example, [ExponentialRetry.onCodes] treats
+/// a [TimeoutException] as [Code.deadlineExceeded].
+{{- if .Codec.ServerSideStreaming }}
+///
+/// If [streamWaitTimeout] is set, the response must start and produce each
+/// subsequent [{{ .Codec.ResponseType }}] within [streamWaitTimeout]
+/// (excluding paused time) or the returned stream will emit a
+/// [TimeoutException].
+{{- else }}
+///
+/// If the final attempt fails with a [TimeoutException], then there is no
+/// guarantee that the server did not complete the request successfully.
+{{- end }}
+{{- if .Codec.ServerSideStreaming }}
 @override
-Stream<{{ .Codec.ResponseType }}> {{ .Codec.Name }}({{ .Codec.RequestType }} request, {RetryRunner? retry}) {
+Stream<{{ .Codec.ResponseType }}> {{ .Codec.Name }}({{ .Codec.RequestType }} request, {RetryRunner? retry, Duration? timeout, Duration? streamWaitTimeout}) {
   if (isClosed) throw StateError('Service is closed');
   if (_{{ .Codec.Name }} case final {{ .Codec.Name }}?) {
-    return {{ .Codec.Name }}(request, retry: retry);
+    return {{ .Codec.Name }}(request, retry: retry, timeout: timeout, streamWaitTimeout: streamWaitTimeout);
   }
   throw UnsupportedError('{{ .Codec.Name }}');
 }
 {{- else if .Codec.IsLROGetOperation }}
 @override
-Future<Operation<T, S>> getOperation<T extends {{ .Model.Codec.ProtoPrefix }}ProtoMessage, S extends {{ .Model.Codec.ProtoPrefix }}ProtoMessage>(Operation<T, S> request, {RetryRunner? retry}) async {
+Future<Operation<T, S>> getOperation<T extends {{ .Model.Codec.ProtoPrefix }}ProtoMessage, S extends {{ .Model.Codec.ProtoPrefix }}ProtoMessage>(Operation<T, S> request, {RetryRunner? retry, Duration? timeout}) async {
   if (isClosed) throw StateError('Service is closed');
 
   if (_getOperation case final getOperation?) {
-    return getOperation(request, retry: retry);
+    return getOperation(request, retry: retry, timeout: timeout);
   }
   throw UnsupportedError('getOperation');
 }
@@ -52,11 +74,11 @@ Future<Operation<T, S>> getOperation<T extends {{ .Model.Codec.ProtoPrefix }}Pro
 /// [Operation.responseAsMessage] will contain the operation's result.
 {{- end }}
 @override
-Future<{{ .Codec.ResponseType }}{{- if .OperationInfo }}<{{ .OperationInfo.Codec.ResponseType }}, {{ .OperationInfo.Codec.MetadataType }}>{{- end }}> {{ .Codec.Name }}({{ .Codec.RequestType }} request, {RetryRunner? retry}) async {
+Future<{{ .Codec.ResponseType }}{{- if .OperationInfo }}<{{ .OperationInfo.Codec.ResponseType }}, {{ .OperationInfo.Codec.MetadataType }}>{{- end }}> {{ .Codec.Name }}({{ .Codec.RequestType }} request, {RetryRunner? retry, Duration? timeout}) async {
   if (isClosed) throw StateError('Service is closed');
 
   if (_{{ .Codec.Name }} case final {{ .Codec.Name }}?) {
-    return {{ .Codec.Name }}(request, retry: retry);
+    return {{ .Codec.Name }}(request, retry: retry, timeout: timeout);
   }
   throw UnsupportedError('{{ .Codec.Name }}');
 }

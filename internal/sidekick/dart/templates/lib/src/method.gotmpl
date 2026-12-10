@@ -24,7 +24,29 @@ limitations under the License.
 /// Failed requests are retried using [retry] if provided, and not retried
 /// otherwise.
 {{- if .Codec.ServerSideStreaming }}
-Stream<{{ .Codec.ResponseType }}> {{ .Codec.Name }}({{ .Codec.RequestType }} request, {RetryRunner? retry}) {
+///
+/// The request will not be retried after the first
+/// [{{ .Codec.ResponseType }}] has been received.
+{{- end }}
+///
+/// If [timeout] is set, each request attempt must complete within [timeout]
+/// or it will fail with a [TimeoutException]. The timeout applies to each
+/// request attempt separately, and [retry] decides whether a request attempt
+/// that timed out is retried. For example, [ExponentialRetry.onCodes] treats
+/// a [TimeoutException] as [Code.deadlineExceeded].
+{{- if .Codec.ServerSideStreaming }}
+///
+/// If [streamWaitTimeout] is set, the response must start and produce each
+/// subsequent [{{ .Codec.ResponseType }}] within [streamWaitTimeout]
+/// (excluding paused time) or the returned stream will emit a
+/// [TimeoutException].
+{{- else }}
+///
+/// If the final attempt fails with a [TimeoutException], then there is no
+/// guarantee that the server did not complete the request successfully.
+{{- end }}
+{{- if .Codec.ServerSideStreaming }}
+Stream<{{ .Codec.ResponseType }}> {{ .Codec.Name }}({{ .Codec.RequestType }} request, {RetryRunner? retry, Duration? timeout, Duration? streamWaitTimeout}) {
   final url = _endPoint.replace(path: '{{ .PathInfo.Codec.PathFmt }}'
     {{- if .Codec.HasQueryLines }}, queryParameters: {
       {{- range .Codec.QueryLines }}
@@ -37,19 +59,21 @@ Stream<{{ .Codec.ResponseType }}> {{ .Codec.Name }}({{ .Codec.RequestType }} req
       .{{ .Codec.RequestMethod }}Streaming(url{{- if .Codec.HasBody }},
         body: {{ .Codec.BodyMessageName }}{{- end }},
         enableSse: {{ .Codec.EnableSSE }},
-        retry: retry ?? noRetry)
+        retry: retry ?? noRetry,
+        timeout: timeout,
+        streamWaitTimeout: streamWaitTimeout)
       .map({{ .Codec.ResponseType }}.fromJson);
 }
 {{- else if .Codec.IsLROGetOperation }}
 ///
 /// This method can be used to get the current status of a long-running
 /// operation.
-Future<Operation<T, S>> getOperation<T extends {{ .Model.Codec.ProtoPrefix }}ProtoMessage, S extends {{ .Model.Codec.ProtoPrefix }}ProtoMessage>(Operation<T, S> request, {RetryRunner? retry}) async {
+Future<Operation<T, S>> getOperation<T extends {{ .Model.Codec.ProtoPrefix }}ProtoMessage, S extends {{ .Model.Codec.ProtoPrefix }}ProtoMessage>(Operation<T, S> request, {RetryRunner? retry, Duration? timeout}) async {
   final url = _endPoint.replace(path: '{{ .PathInfo.Codec.PathFmt }}');
   {{- if .Codec.ReturnsValue }}
-  final response = await _client.{{ .Codec.RequestMethod }}(url{{- if .Codec.HasBody }}, body: {{ .Codec.BodyMessageName }}{{- end }}, retry: retry ?? noRetry);
+  final response = await _client.{{ .Codec.RequestMethod }}(url{{- if .Codec.HasBody }}, body: {{ .Codec.BodyMessageName }}{{- end }}, retry: retry ?? noRetry, timeout: timeout);
   {{- else }}
-  await _client.{{ .Codec.RequestMethod }}(url{{- if .Codec.HasBody }}, body: {{ .Codec.BodyMessageName }}{{- end }}, retry: retry ?? noRetry);
+  await _client.{{ .Codec.RequestMethod }}(url{{- if .Codec.HasBody }}, body: {{ .Codec.BodyMessageName }}{{- end }}, retry: retry ?? noRetry, timeout: timeout);
   {{- end }}
   return Operation.fromJson(response, request.operationHelper);
 }
@@ -62,7 +86,7 @@ Future<Operation<T, S>> getOperation<T extends {{ .Model.Codec.ProtoPrefix }}Pro
 /// When complete, [Operation.done] will be `true`. If successful,
 /// [Operation.responseAsMessage] will contain the operation's result.
 {{- end }}
-Future<{{ .Codec.ResponseType }}{{- if .OperationInfo }}<{{ .OperationInfo.Codec.ResponseType }}, {{ .OperationInfo.Codec.MetadataType }}>{{- end }}> {{ .Codec.Name }}({{ .Codec.RequestType }} request, {RetryRunner? retry}) async {
+Future<{{ .Codec.ResponseType }}{{- if .OperationInfo }}<{{ .OperationInfo.Codec.ResponseType }}, {{ .OperationInfo.Codec.MetadataType }}>{{- end }}> {{ .Codec.Name }}({{ .Codec.RequestType }} request, {RetryRunner? retry, Duration? timeout}) async {
   final url = _endPoint.replace(path: '{{ .PathInfo.Codec.PathFmt }}'
     {{- if .Codec.HasQueryLines }}, queryParameters: {
       {{- range .Codec.QueryLines }}
@@ -72,10 +96,10 @@ Future<{{ .Codec.ResponseType }}{{- if .OperationInfo }}<{{ .OperationInfo.Codec
     {{- end }}
   );
   {{- if .Codec.ReturnsValue }}
-  final response = await _client.{{ .Codec.RequestMethod }}(url{{- if .Codec.HasBody }}, body: {{ .Codec.BodyMessageName }}{{- end }}, retry: retry ?? noRetry);
+  final response = await _client.{{ .Codec.RequestMethod }}(url{{- if .Codec.HasBody }}, body: {{ .Codec.BodyMessageName }}{{- end }}, retry: retry ?? noRetry, timeout: timeout);
   return {{ .Codec.ResponseType }}.fromJson(response{{- if .OperationInfo }}, OperationHelper({{ .OperationInfo.Codec.ResponseType }}.fromJson, {{ .OperationInfo.Codec.MetadataType }}.fromJson),{{- end }});
   {{- else }}
-  await _client.{{ .Codec.RequestMethod }}(url{{- if .Codec.HasBody }}, body: {{ .Codec.BodyMessageName }}{{- end }}, retry: retry ?? noRetry);
+  await _client.{{ .Codec.RequestMethod }}(url{{- if .Codec.HasBody }}, body: {{ .Codec.BodyMessageName }}{{- end }}, retry: retry ?? noRetry, timeout: timeout);
   {{- end }}
 }
 {{- end }}
