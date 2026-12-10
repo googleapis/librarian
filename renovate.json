@@ -1,0 +1,54 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommitTypeAll(chore)",
+    "schedule:weekly"
+  ],
+  "enabledManagers": [
+    "gomod"
+  ],
+  "ignorePaths": [
+    "**/testdata/**"
+  ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "packageRules": [
+    {
+      "description": "Keep the go directive in go.mod at its minimum floor version",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "golang"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Update the toolchain directive in go.mod to newer Go releases",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "toolchain"
+      ],
+      "enabled": true
+    },
+    {
+      "description": "Only propose Go module updates compatible with the go.mod floor version",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "require",
+        "indirect",
+        "tool"
+      ],
+      "constraints": {
+        "go": "1.27.0"
+      },
+      "constraintsFiltering": "strict"
+    }
+  ]
+}
