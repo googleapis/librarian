@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.57.0](https://github.com/googleapis/librarian/compare/v0.56.0...v0.57.0) (2026-12-10)
+
+
+### Features
+
+* **internal/config:** add Mixins field to API config ([#8051](https://github.com/googleapis/librarian/issues/8051)) ([0a81dd5](https://github.com/googleapis/librarian/commit/0a81dd597095bf00e7ea4ec82b747360cea7401c))
+
 ## [0.56.0](https://github.com/googleapis/librarian/compare/v0.55.0...v0.56.0) (2026-12-10)
 
 
