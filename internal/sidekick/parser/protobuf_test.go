@@ -70,7 +70,7 @@ func TestProtobuf_PartialInfo(t *testing.T) {
 		WithPackageName("test").
 		WithTitle("Secret Manager API").
 		WithDescription("")
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreSourceLocations()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

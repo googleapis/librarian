@@ -293,15 +293,33 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 	// `state.MessageByID` and `state.EnumByID` symbol tables. We may not need
 	// to generate these elements, but we need them to be available to generate
 	// any RPC that uses them.
+	// Keep trimmed Documentation() extraction scoped to SourceFileDescriptors,
+	// while extracting source lines across all req.GetProtoFile().
 	fileComments := map[*descriptorpb.FileDescriptorProto]map[string]string{}
 	for _, f := range req.GetSourceFileDescriptors() {
 		fileComments[f] = extractSourceComments(f)
 	}
 
+	seenProtoFiles := make(map[string]bool, len(req.GetProtoFile()))
+	allFiles := make([]*descriptorpb.FileDescriptorProto, 0, len(req.GetProtoFile())+len(mixinFileDesc))
+	for _, f := range req.GetProtoFile() {
+		seenProtoFiles[f.GetName()] = true
+		allFiles = append(allFiles, f)
+	}
+	// Deduplicate mixinFileDesc against req.GetProtoFile() so protoc-compiled
+	// descriptors (with SourceCodeInfo) take precedence over compiled Go descriptors.
+	for _, mf := range mixinFileDesc {
+		if seenProtoFiles[mf.GetName()] {
+			continue
+		}
+		allFiles = append(allFiles, mf)
+	}
+
 	var resourceDefs []*api.Resource
-	for _, f := range append(req.GetProtoFile(), mixinFileDesc...) {
+	for _, f := range allFiles {
 		fFQN := "." + f.GetPackage()
 		comments := fileComments[f]
+		indexFileSourceLocations(result, f)
 		for i, m := range f.MessageType {
 			mFQN := fFQN + "." + m.GetName()
 			if _, err := processMessage(result, m, mFQN, f.GetPackage(), isProto2(f), nil, comments, []int32{fileDescriptorMessageType, int32(i)}); err != nil {
@@ -907,6 +925,126 @@ func extractSourceComments(f *descriptorpb.FileDescriptorProto) map[string]strin
 		comments[commentPathKey(p)] = trimLeadingSpacesInDocumentation(loc.GetLeadingComments())
 	}
 	return comments
+}
+
+func extractSourceLines(f *descriptorpb.FileDescriptorProto) map[string]int {
+	lines := map[string]int{}
+	for _, loc := range f.GetSourceCodeInfo().GetLocation() {
+		p := loc.GetPath()
+		span := loc.GetSpan()
+		if len(p) == 0 || len(span) == 0 {
+			continue
+		}
+		key := commentPathKey(p)
+		if lines[key] == 0 {
+			lines[key] = int(span[0]) + 1
+		}
+	}
+	return lines
+}
+
+func lookupSourceLine(lines map[string]int, path []int32) int {
+	if len(lines) == 0 {
+		return 0
+	}
+	return lines[commentPathKey(path)]
+}
+
+func qualifiedProtoName(scope, name string) string {
+	if scope == "" {
+		return name
+	}
+	return scope + "." + name
+}
+
+func indexFileSourceLocations(model *api.APIBuilder, f *descriptorpb.FileDescriptorProto) {
+	fileName := f.GetName()
+	if fileName == "" {
+		return
+	}
+	lines := extractSourceLines(f)
+	pkg := f.GetPackage()
+	for i, m := range f.MessageType {
+		indexMessageSourceLocations(model, fileName, pkg, m, []int32{fileDescriptorMessageType, int32(i)}, lines)
+	}
+	for i, e := range f.EnumType {
+		indexEnumSourceLocations(model, fileName, pkg, e, []int32{fileDescriptorEnumType, int32(i)}, lines)
+	}
+	for i, ext := range f.Extension {
+		line := lookupSourceLine(lines, []int32{fileDescriptorExtension, int32(i)})
+		model.AddSourceLocation(qualifiedProtoName(pkg, ext.GetName()), api.SourceLocation{
+			File: fileName,
+			Line: line,
+		})
+	}
+	for si, s := range f.Service {
+		sPath := []int32{fileDescriptorService, int32(si)}
+		sFullName := qualifiedProtoName(pkg, s.GetName())
+		model.AddSourceLocation(sFullName, api.SourceLocation{
+			File: fileName,
+			Line: lookupSourceLine(lines, sPath),
+		})
+		for mi, m := range s.Method {
+			mPath := append(slices.Clip(sPath), serviceDescriptorProtoMethod, int32(mi))
+			model.AddSourceLocation(sFullName+"."+m.GetName(), api.SourceLocation{
+				File: fileName,
+				Line: lookupSourceLine(lines, mPath),
+			})
+		}
+	}
+}
+
+func indexMessageSourceLocations(model *api.APIBuilder, fileName, scope string, m *descriptorpb.DescriptorProto, pathPrefix []int32, lines map[string]int) {
+	mFullName := qualifiedProtoName(scope, m.GetName())
+	model.AddSourceLocation(mFullName, api.SourceLocation{
+		File: fileName,
+		Line: lookupSourceLine(lines, pathPrefix),
+	})
+	for i, mf := range m.Field {
+		line := lookupSourceLine(lines, append(slices.Clip(pathPrefix), messageDescriptorField, int32(i)))
+		model.AddSourceLocation(mFullName+"."+mf.GetName(), api.SourceLocation{
+			File: fileName,
+			Line: line,
+		})
+	}
+	for i, o := range m.OneofDecl {
+		line := lookupSourceLine(lines, append(slices.Clip(pathPrefix), messageDescriptorOneOf, int32(i)))
+		model.AddSourceLocation(mFullName+"."+o.GetName(), api.SourceLocation{
+			File: fileName,
+			Line: line,
+		})
+	}
+	for i, e := range m.EnumType {
+		indexEnumSourceLocations(model, fileName, mFullName, e, append(slices.Clip(pathPrefix), messageDescriptorEnum, int32(i)), lines)
+	}
+	for i, ext := range m.Extension {
+		line := lookupSourceLine(lines, append(slices.Clip(pathPrefix), messageDescriptorExtension, int32(i)))
+		model.AddSourceLocation(mFullName+"."+ext.GetName(), api.SourceLocation{
+			File: fileName,
+			Line: line,
+		})
+	}
+	for i, nm := range m.NestedType {
+		indexMessageSourceLocations(model, fileName, mFullName, nm, append(slices.Clip(pathPrefix), messageDescriptorNestedType, int32(i)), lines)
+	}
+}
+
+func indexEnumSourceLocations(model *api.APIBuilder, fileName, scope string, e *descriptorpb.EnumDescriptorProto, pathPrefix []int32, lines map[string]int) {
+	eFullName := qualifiedProtoName(scope, e.GetName())
+	model.AddSourceLocation(eFullName, api.SourceLocation{
+		File: fileName,
+		Line: lookupSourceLine(lines, pathPrefix),
+	})
+	for i, ev := range e.Value {
+		loc := api.SourceLocation{
+			File: fileName,
+			Line: lookupSourceLine(lines, append(slices.Clip(pathPrefix), enumDescriptorValue, int32(i))),
+		}
+		// Index both the canonical protobuf enum value full name (scoped to the
+		// enclosing package or message) and the enum-qualified name.
+		model.AddSourceLocation(qualifiedProtoName(scope, ev.GetName()), loc)
+		model.AddSourceLocation(eFullName+"."+ev.GetName(), loc)
+	}
 }
 
 func lookupComment(comments map[string]string, path []int32) string {
