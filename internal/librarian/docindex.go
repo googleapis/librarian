@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
@@ -47,7 +48,7 @@ func writeDocIndex(cfg *config.Config, googleapisDir string) error {
 	if cfg.Default == nil || cfg.Default.Output == "" {
 		return nil
 	}
-	if cfg.Language != config.LanguageRust && cfg.Language != config.LanguageSwift {
+	if !supportsDocIndex(cfg.Language) {
 		return nil
 	}
 	data, err := GenerateDocIndex(cfg, googleapisDir)
@@ -62,6 +63,19 @@ func writeDocIndex(cfg *config.Config, googleapisDir string) error {
 		return fmt.Errorf("writing doc index file %s: %w", targetPath, err)
 	}
 	return nil
+}
+
+func supportsDocIndex(language string) bool {
+	return language == config.LanguageRust || language == config.LanguageSwift
+}
+
+func needsDocIndexGoogleapis(cfg *config.Config) bool {
+	if !supportsDocIndex(cfg.Language) || cfg.Default == nil || cfg.Default.Output == "" {
+		return false
+	}
+	return slices.ContainsFunc(cfg.Libraries, func(lib *config.Library) bool {
+		return !lib.Offboarded && !lib.SkipRelease
+	})
 }
 
 // GenerateDocIndex produces the formatted JSON byte slice for _libraries.json
