@@ -83,18 +83,23 @@ type Sources struct {
 // Source represents a source repository.
 type Source struct {
 	// Commit is the git commit hash or tag to use.
-	Commit string `yaml:"commit"`
+	// Mutually exclusive with Version.
+	Commit string `yaml:"commit,omitempty"`
 
 	// Dir is a local directory path to use instead of fetching.
-	// If set, Commit and SHA256 are ignored.
+	// If set, Commit, Version, and SHA256 are ignored.
 	Dir string `yaml:"dir,omitempty"`
 
-	// SHA256 is the expected hash of the tarball for this commit.
+	// SHA256 is the expected hash of the tarball for this commit or version.
 	SHA256 string `yaml:"sha256,omitempty"`
 
 	// Subpath is a directory inside the fetched archive that should be treated as
 	// the root for operations.
 	Subpath string `yaml:"subpath,omitempty"`
+
+	// Version is the release version to fetch from a release archive instead of
+	// a git commit tarball. Mutually exclusive with Commit.
+	Version string `yaml:"version,omitempty"`
 }
 
 // Tools defines required tools.
