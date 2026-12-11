@@ -36,6 +36,18 @@
       "groupName": "go.mod"
     },
     {
+      "description": "Group non-major GitHub Actions updates into a single pull request",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "github-actions"
+    },
+    {
       "description": "Keep the go directive in go.mod at its minimum floor version",
       "matchManagers": [
         "gomod"
