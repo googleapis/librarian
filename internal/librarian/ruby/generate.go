@@ -195,6 +195,16 @@ func apiGemName(library *config.Library, api *config.API) string {
 	return library.Name
 }
 
+func wrapperOfSpecs(library *config.Library, api *config.API) []string {
+	if api != nil && api.Ruby != nil && api.Ruby.RubyCloudOpts != nil && api.Ruby.RubyCloudOpts.WrapperOf != "" {
+		return []string{api.Ruby.RubyCloudOpts.WrapperOf}
+	}
+	if library != nil && library.Ruby != nil {
+		return library.Ruby.WrapperOf
+	}
+	return nil
+}
+
 func buildGAPICOpts(api *config.API, library *config.Library, googleapisDir string, serviceConfig *serviceconfig.API) ([]string, error) {
 	gc, err := serviceconfig.FindGRPCServiceConfig(googleapisDir, api.Path)
 	if err != nil {
@@ -264,11 +274,9 @@ func buildGAPICOpts(api *config.API, library *config.Library, googleapisDir stri
 			opts = append(opts, "ruby-cloud-yard-strict="+api.Ruby.RubyCloudOpts.YardStrict)
 		}
 	}
-	if api.Ruby != nil && api.Ruby.RubyCloudOpts != nil && api.Ruby.RubyCloudOpts.WrapperOf != "" {
-		opts = append(opts, "ruby-cloud-wrapper-of="+api.Ruby.RubyCloudOpts.WrapperOf)
-	} else if library.Ruby != nil && len(library.Ruby.WrapperOf) > 0 {
+	if specs := wrapperOfSpecs(library, api); len(specs) > 0 {
 		// This controls the dependency range declaration in the gemspec file.
-		opts = append(opts, "ruby-cloud-wrapper-of="+strings.Join(library.Ruby.WrapperOf, ";"))
+		opts = append(opts, "ruby-cloud-wrapper-of="+strings.Join(specs, ";"))
 	}
 	return opts, nil
 }

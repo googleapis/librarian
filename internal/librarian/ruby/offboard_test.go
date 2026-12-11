@@ -84,6 +84,50 @@ func TestActiveWrappers(t *testing.T) {
 			want: []string{"google-cloud-workflows"},
 		},
 		{
+			name: "api ruby-cloud-wrapper-of overrides library wrapper_of",
+			target: &config.Library{
+				Name: "google-cloud-workflows-executions-v1beta",
+				APIs: []*config.API{{Path: "google/cloud/workflows/executions/v1beta"}},
+			},
+			libraries: []*config.Library{
+				{
+					Name: "google-cloud-workflows",
+					APIs: []*config.API{
+						{Path: "google/cloud/workflows/v1"},
+						{
+							Path: "google/cloud/workflows/executions/v1",
+							Ruby: &config.RubyAPI{
+								RubyCloudOpts: &config.RubyCloudOpts{
+									WrapperOf: "v1:0.0",
+								},
+							},
+						},
+					},
+					Ruby: &config.RubyPackage{WrapperOf: []string{"v1:0.0;v1beta:0.0"}},
+				},
+			},
+		},
+		{
+			name: "multiple matching wrappers are returned sorted",
+			target: &config.Library{
+				Name: "google-cloud-secret_manager-v1",
+				APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+			},
+			libraries: []*config.Library{
+				{
+					Name: "google-cloud-secret_manager_z",
+					APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+					Ruby: &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+				},
+				{
+					Name: "google-cloud-secret_manager_a",
+					APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+					Ruby: &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+				},
+			},
+			want: []string{"google-cloud-secret_manager_a", "google-cloud-secret_manager_z"},
+		},
+		{
 			name: "active wrapper referencing sibling version does not block different version",
 			target: &config.Library{
 				Name: "google-cloud-secret_manager-v1beta1",

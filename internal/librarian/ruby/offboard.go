@@ -32,7 +32,7 @@ func ActiveWrappers(libraries []*config.Library, target *config.Library) []strin
 	}
 	var out []string
 	for _, wrapper := range libraries {
-		if wrapper == nil || wrapper == target || wrapper.Offboarded || !isWrapperLibrary(wrapper) {
+		if wrapper == nil || wrapper.Offboarded || !isWrapperLibrary(wrapper) {
 			continue
 		}
 		if wrapperReferencesLibrary(wrapper, target) {
@@ -43,10 +43,12 @@ func ActiveWrappers(libraries []*config.Library, target *config.Library) []strin
 	return out
 }
 
+// wrapperReferencesLibrary reports whether wrapper still references target.
+// Ruby wrapper gems typically list one primary API path and reference sibling
+// versions under the same service directory via "version:requirement" entries
+// in wrapper_of, so both exact API path matches and same-directory wrapper_of
+// version matches are checked.
 func wrapperReferencesLibrary(wrapper, target *config.Library) bool {
-	if wrapper.Ruby != nil && hasNamedWrapperOf(wrapper.Ruby.WrapperOf, target.Name) {
-		return true
-	}
 	for _, targetAPI := range target.APIs {
 		if targetAPI.Path == "" {
 			continue
@@ -68,31 +70,11 @@ func wrapperReferencesLibrary(wrapper, target *config.Library) bool {
 	return false
 }
 
-func hasNamedWrapperOf(specs []string, targetName string) bool {
-	if targetName == "" {
-		return false
-	}
-	for _, spec := range specs {
-		for entry := range strings.SplitSeq(spec, ";") {
-			if strings.TrimSpace(entry) == targetName {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func wrapperAPIReferencesVersion(wrapper *config.Library, wAPI *config.API, targetVer string) bool {
-	var specs []string
-	if wAPI.Ruby != nil && wAPI.Ruby.RubyCloudOpts != nil && wAPI.Ruby.RubyCloudOpts.WrapperOf != "" {
-		specs = []string{wAPI.Ruby.RubyCloudOpts.WrapperOf}
-	} else if wrapper.Ruby != nil {
-		specs = wrapper.Ruby.WrapperOf
-	}
-	for _, spec := range specs {
+func wrapperAPIReferencesVersion(wrapper *config.Library, api *config.API, version string) bool {
+	for _, spec := range wrapperOfSpecs(wrapper, api) {
 		for entry := range strings.SplitSeq(spec, ";") {
 			ver, _, _ := strings.Cut(strings.TrimSpace(entry), ":")
-			if ver == targetVer {
+			if ver == version {
 				return true
 			}
 		}
