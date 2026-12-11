@@ -380,6 +380,9 @@ func ExtractMixins(primaryRoot, apiPath, language string) ([]string, error) {
 
 // ExtractMixinProtos finds the service config for the given API path and language,
 // and returns the paths of the mixin protos configured in it.
+//
+// TODO(https://github.com/googleapis/librarian/issues/8052): remove once
+// librarian add stops writing mixins to additional_protos.
 func ExtractMixinProtos(primaryRoot, apiPath, language string) ([]string, error) {
 	mixins, err := ExtractMixins(primaryRoot, apiPath, language)
 	if err != nil {
