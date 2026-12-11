@@ -140,7 +140,8 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 		return fmt.Errorf("%w: %q", ErrLibraryNotFound, libraryName)
 	}
 
-	if err := resolveLibraryMixins(cfg.Language, libraries, sources); err != nil {
+	libraries, err = resolveLibraryMixins(cfg.Language, libraries, sources)
+	if err != nil {
 		return err
 	}
 	if err := cleanLibraries(cfg.Language, libraries); err != nil {
@@ -153,9 +154,9 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 // protos to protoc on generate (Java and PHP).
 // Explicit api.Mixins overrides (including an empty slice) take precedence and
 // skip reading service.yaml.
-func resolveLibraryMixins(language string, libraries []*config.Library, srcs *sources.Sources) error {
+func resolveLibraryMixins(language string, libraries []*config.Library, srcs *sources.Sources) ([]*config.Library, error) {
 	if language != config.LanguageJava && language != config.LanguagePhp {
-		return nil
+		return libraries, nil
 	}
 	for _, lib := range libraries {
 		var primaryRoot string
@@ -169,7 +170,7 @@ func resolveLibraryMixins(language string, libraries []*config.Library, srcs *so
 			if api.Mixins != nil {
 				for _, name := range *api.Mixins {
 					if _, err := serviceconfig.MixinProtoPath(name); err != nil {
-						return fmt.Errorf("library %q api %q: %w", lib.Name, api.Path, err)
+						return nil, fmt.Errorf("library %q api %q: %w", lib.Name, api.Path, err)
 					}
 				}
 				continue
@@ -179,12 +180,15 @@ func resolveLibraryMixins(language string, libraries []*config.Library, srcs *so
 			}
 			mixins, err := serviceconfig.ExtractMixins(primaryRoot, api.Path, language)
 			if err != nil {
-				return fmt.Errorf("library %q api %q: %w", lib.Name, api.Path, err)
+				return nil, fmt.Errorf("library %q api %q: %w", lib.Name, api.Path, err)
+			}
+			if mixins == nil {
+				mixins = []string{}
 			}
 			api.Mixins = &mixins
 		}
 	}
-	return nil
+	return libraries, nil
 }
 
 // cleanLibraries iterates over all the given libraries sequentially,

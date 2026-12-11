@@ -926,16 +926,6 @@ func TestGenerateAPI_Gating(t *testing.T) {
 	}
 }
 
-func assertDirExists(t *testing.T, path string, want bool, desc string) bool {
-	t.Helper()
-	_, err := os.Stat(path)
-	got := !os.IsNotExist(err)
-	if got != want {
-		t.Errorf("expected %s existence to be %v, got %v (path: %s)", desc, want, got, path)
-	}
-	return got
-}
-
 func TestAppendMixinProtos(t *testing.T) {
 	googleapisDir := "/path/to/googleapis"
 	locAbs := filepath.Join(googleapisDir, "google/cloud/location/locations.proto")
@@ -943,11 +933,10 @@ func TestAppendMixinProtos(t *testing.T) {
 	commonAbs := filepath.Join(googleapisDir, commonResourcesProto)
 
 	for _, test := range []struct {
-		name    string
-		allAbs  []string
-		mixins  *[]string
-		want    []string
-		wantErr error
+		name   string
+		allAbs []string
+		mixins *[]string
+		want   []string
 	}{
 		{
 			name:   "nil mixins",
@@ -967,24 +956,32 @@ func TestAppendMixinProtos(t *testing.T) {
 			mixins: &[]string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
 			want:   []string{commonAbs, locAbs, iamAbs},
 		},
-		{
-			name:    "unknown mixin returns error",
-			allAbs:  []string{commonAbs},
-			mixins:  &[]string{"google.example.v1.Unknown"},
-			wantErr: serviceconfig.ErrUnknownMixin,
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := appendMixinProtos(test.allAbs, test.mixins, googleapisDir)
-			if !errors.Is(err, test.wantErr) {
-				t.Fatalf("appendMixinProtos() error = %v, wantErr %v", err, test.wantErr)
-			}
-			if test.wantErr != nil {
-				return
+			if err != nil {
+				t.Fatal(err)
 			}
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
+}
+
+func TestAppendMixinProtos_Error(t *testing.T) {
+	_, gotErr := appendMixinProtos(nil, &[]string{"google.example.v1.Unknown"}, "/path/to/googleapis")
+	if !errors.Is(gotErr, serviceconfig.ErrUnknownMixin) {
+		t.Errorf("appendMixinProtos() error = %v, wantErr %v", gotErr, serviceconfig.ErrUnknownMixin)
+	}
+}
+
+func assertDirExists(t *testing.T, path string, want bool, desc string) bool {
+	t.Helper()
+	_, err := os.Stat(path)
+	got := !os.IsNotExist(err)
+	if got != want {
+		t.Errorf("expected %s existence to be %v, got %v (path: %s)", desc, want, got, path)
+	}
+	return got
 }

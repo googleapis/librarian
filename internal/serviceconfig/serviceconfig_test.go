@@ -529,7 +529,6 @@ func TestMixinProtoPath(t *testing.T) {
 		name        string
 		serviceName string
 		want        string
-		wantErr     error
 	}{
 		{
 			name:        "locations",
@@ -541,21 +540,23 @@ func TestMixinProtoPath(t *testing.T) {
 			serviceName: "google.iam.v1.IAMPolicy",
 			want:        "google/iam/v1/iam_policy.proto",
 		},
-		{
-			name:        "unknown mixin",
-			serviceName: "google.example.v1.Unknown",
-			wantErr:     ErrUnknownMixin,
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := MixinProtoPath(test.serviceName)
-			if !errors.Is(err, test.wantErr) {
-				t.Fatalf("MixinProtoPath(%q) error = %v, wantErr %v", test.serviceName, err, test.wantErr)
+			if err != nil {
+				t.Fatal(err)
 			}
 			if got != test.want {
 				t.Errorf("MixinProtoPath(%q) = %q, want %q", test.serviceName, got, test.want)
 			}
 		})
+	}
+}
+
+func TestMixinProtoPath_Error(t *testing.T) {
+	_, gotErr := MixinProtoPath("google.example.v1.Unknown")
+	if !errors.Is(gotErr, ErrUnknownMixin) {
+		t.Errorf("MixinProtoPath() error = %v, wantErr %v", gotErr, ErrUnknownMixin)
 	}
 }
 

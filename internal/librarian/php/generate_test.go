@@ -839,7 +839,6 @@ func TestMergeMixinProtos(t *testing.T) {
 		additionalProtos []string
 		mixins           *[]string
 		want             []string
-		wantErr          error
 	}{
 		{
 			name:             "nil mixins",
@@ -866,23 +865,22 @@ func TestMergeMixinProtos(t *testing.T) {
 				"google/iam/v1/iam_policy.proto",
 			},
 		},
-		{
-			name:    "unknown mixin returns error",
-			mixins:  &[]string{"google.example.v1.Unknown"},
-			wantErr: serviceconfig.ErrUnknownMixin,
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := mergeMixinProtos(test.additionalProtos, test.mixins)
-			if !errors.Is(err, test.wantErr) {
-				t.Fatalf("mergeMixinProtos() error = %v, wantErr %v", err, test.wantErr)
-			}
-			if test.wantErr != nil {
-				return
+			if err != nil {
+				t.Fatal(err)
 			}
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestMergeMixinProtos_Error(t *testing.T) {
+	_, gotErr := mergeMixinProtos(nil, &[]string{"google.example.v1.Unknown"})
+	if !errors.Is(gotErr, serviceconfig.ErrUnknownMixin) {
+		t.Errorf("mergeMixinProtos() error = %v, wantErr %v", gotErr, serviceconfig.ErrUnknownMixin)
 	}
 }
