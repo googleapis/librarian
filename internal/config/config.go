@@ -369,6 +369,13 @@ type Library struct {
 	// markdown generation and release tracking passes.
 	Keep []string `yaml:"keep,omitempty"`
 
+	// Offboarded indicates that this library's underlying service has been
+	// decommissioned. In languages with explicit offboarding support (Rust and
+	// Swift), generation produces a tombstone package that can be bumped and
+	// published once. In all other languages, offboarded libraries are skipped
+	// during generation and release.
+	Offboarded bool `yaml:"offboarded,omitempty"`
+
 	// Output is the directory where code is written. This overrides
 	// Default.Output.
 	Output string `yaml:"output,omitempty"`
@@ -493,6 +500,14 @@ type API struct {
 	// Path specifies which googleapis Path to generate from (for generated
 	// libraries).
 	Path string `yaml:"path,omitempty"`
+
+	// Mixins specifies proto service names of mixin APIs to include during
+	// generation (e.g., "google.cloud.location.Locations",
+	// "google.iam.v1.IAMPolicy").
+	// When omitted (nil), mixins are derived from service.yaml on generate.
+	// When explicitly set (including an empty list to suppress), the configured
+	// value overrides derivation.
+	Mixins *[]string `yaml:"mixins,omitempty"`
 
 	// Go contains Go-specific API configuration.
 	Go *GoAPI `yaml:"go,omitempty"`

@@ -111,20 +111,123 @@ func isRenamedDependency(line, crateName string) bool {
 	return strings.Contains(line, pattern)
 }
 
+// fullDiffContext requests the full file as context from git diff so TOML
+// section headers (such as [package] vs [dependencies.*]) are always visible.
+const fullDiffContext = "-U1000000"
+
 // shouldBumpManifestVersion checks if the manifest version needs to be bumped.
-// It returns false if the version has already been updated since the last tag.
+// It returns false if the version has already been updated since the last tag,
+// or if the manifest is for a newly added crate.
 func shouldBumpManifestVersion(ctx context.Context, gitExe, lastTag, manifest string) (bool, error) {
 	delta := fmt.Sprintf("%s..HEAD", lastTag)
-	contents, err := command.Output(ctx, gitExe, "diff", delta, "--", manifest)
+	contents, err := command.Output(ctx, gitExe, "diff", fullDiffContext, delta, "--", manifest)
 	if err != nil {
 		return false, err
 	}
 	if len(contents) == 0 {
 		return true, nil
 	}
-	lines := strings.Split(contents, "\n")
-	has := func(prefix string) bool {
-		return slices.ContainsFunc(lines, func(line string) bool { return strings.HasPrefix(line, prefix) })
+	return diffNeedsVersionBump(contents), nil
+}
+
+func diffNeedsVersionBump(diff string) bool {
+	var (
+		inHunk       bool
+		inOldPackage bool
+		inNewPackage bool
+		oldVer       string
+		newVer       string
+		hasOld       bool
+		hasNew       bool
+	)
+	for line := range strings.SplitSeq(diff, "\n") {
+		if strings.HasPrefix(line, "@@") {
+			inHunk = true
+			continue
+		}
+		if !inHunk || len(line) == 0 {
+			continue
+		}
+		marker := line[0]
+		body := strings.TrimSpace(line[1:])
+		if header, ok := parseTableHeader(body); ok {
+			isPkg := isPackageHeader(header)
+			switch marker {
+			case ' ':
+				inOldPackage = isPkg
+				inNewPackage = isPkg
+			case '-':
+				inOldPackage = isPkg
+			case '+':
+				inNewPackage = isPkg
+			}
+			continue
+		}
+		switch marker {
+		case '-':
+			if inOldPackage && !hasOld {
+				oldVer, hasOld = parseManifestVersion(body)
+			}
+		case '+':
+			if inNewPackage && !hasNew {
+				newVer, hasNew = parseManifestVersion(body)
+			}
+		}
 	}
-	return !has("+version "), nil
+	if !hasNew {
+		return true
+	}
+	if !hasOld {
+		return false
+	}
+	return oldVer == newVer
+}
+
+func parseTableHeader(line string) (string, bool) {
+	if !strings.HasPrefix(line, "[") {
+		return "", false
+	}
+	if before, _, ok := strings.Cut(line, "#"); ok {
+		line = strings.TrimSpace(before)
+	}
+	if strings.HasSuffix(line, "]") {
+		return line, true
+	}
+	return "", false
+}
+
+func isPackageHeader(header string) bool {
+	inner, ok := strings.CutPrefix(header, "[")
+	if !ok {
+		return false
+	}
+	inner, ok = strings.CutSuffix(inner, "]")
+	if !ok {
+		return false
+	}
+	return strings.TrimSpace(inner) == "package"
+}
+
+// parseManifestVersion extracts the quoted version value from a TOML version
+// assignment line (e.g., `version = "1.0.0"`).
+func parseManifestVersion(line string) (string, bool) {
+	rest, ok := strings.CutPrefix(line, "version")
+	if !ok || len(rest) == 0 || (rest[0] != ' ' && rest[0] != '\t' && rest[0] != '=') {
+		return "", false
+	}
+	rest = strings.TrimSpace(rest)
+	rest, ok = strings.CutPrefix(rest, "=")
+	if !ok {
+		return "", false
+	}
+	rest = strings.TrimSpace(rest)
+	if len(rest) < 2 || (rest[0] != '"' && rest[0] != '\'') {
+		return "", false
+	}
+	quote := rest[0]
+	end := strings.IndexByte(rest[1:], quote)
+	if end == -1 {
+		return "", false
+	}
+	return rest[1 : 1+end], true
 }
