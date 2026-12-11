@@ -153,7 +153,9 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 // resolveLibraryMixins resolves api.Mixins for languages that pass mixin
 // protos to protoc on generate (Java and PHP).
 // Explicit api.Mixins overrides (including an empty slice) take precedence and
-// skip reading service.yaml.
+// skip reading service.yaml. Each library gets its own copy of its APIs so
+// that libraries sharing API pointers (such as a stable library and its
+// preview variant) resolve mixins independently.
 func resolveLibraryMixins(language string, libraries []*config.Library, srcs *sources.Sources) ([]*config.Library, error) {
 	if language != config.LanguageJava && language != config.LanguagePhp {
 		return libraries, nil
@@ -166,11 +168,16 @@ func resolveLibraryMixins(language string, libraries []*config.Library, srcs *so
 				primaryRoot = srcCfg.Root(srcCfg.ActiveRoots[0])
 			}
 		}
-		for _, api := range lib.APIs {
-			if api.Mixins != nil {
-				for _, name := range *api.Mixins {
+		apis := make([]*config.API, len(lib.APIs))
+		for i, api := range lib.APIs {
+			copied := *api
+			apis[i] = &copied
+			if copied.Mixins != nil {
+				// Validate overrides before cleaning so an invalid name fails
+				// without deleting existing generated code.
+				for _, name := range *copied.Mixins {
 					if _, err := serviceconfig.MixinProtoPath(name); err != nil {
-						return nil, fmt.Errorf("library %q api %q: %w", lib.Name, api.Path, err)
+						return nil, fmt.Errorf("library %q api %q: %w", lib.Name, copied.Path, err)
 					}
 				}
 				continue
@@ -178,15 +185,16 @@ func resolveLibraryMixins(language string, libraries []*config.Library, srcs *so
 			if primaryRoot == "" {
 				continue
 			}
-			mixins, err := serviceconfig.ExtractMixins(primaryRoot, api.Path, language)
+			mixins, err := serviceconfig.ExtractMixins(primaryRoot, copied.Path, language)
 			if err != nil {
-				return nil, fmt.Errorf("library %q api %q: %w", lib.Name, api.Path, err)
+				return nil, fmt.Errorf("library %q api %q: %w", lib.Name, copied.Path, err)
 			}
 			if mixins == nil {
 				mixins = []string{}
 			}
-			api.Mixins = &mixins
+			copied.Mixins = &mixins
 		}
+		lib.APIs = apis
 	}
 	return libraries, nil
 }

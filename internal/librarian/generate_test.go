@@ -546,6 +546,40 @@ apis:
 	}
 }
 
+func TestResolveLibraryMixins_SharedAPIs(t *testing.T) {
+	googleapisDir := t.TempDir()
+	dir := filepath.Join(googleapisDir, "google/example/v1")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	svcYAML := `type: google.api.Service
+config_version: 3
+name: example.googleapis.com
+apis:
+- name: google.example.v1.ExampleService
+- name: google.cloud.location.Locations
+`
+	if err := os.WriteFile(filepath.Join(dir, "example_v1.yaml"), []byte(svcYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A stable library and its preview variant can share the same API
+	// pointers. Resolving one must not leak mixins into the other.
+	shared := []*config.API{{Path: "google/example/v1"}}
+	stable := &config.Library{Name: "example", APIs: shared}
+	preview := &config.Library{Name: "example-preview", APIs: shared}
+
+	got, err := resolveLibraryMixins(config.LanguageJava, []*config.Library{stable}, &sources.Sources{Googleapis: googleapisDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(&[]string{"google.cloud.location.Locations"}, got[0].APIs[0].Mixins); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+	if preview.APIs[0].Mixins != nil {
+		t.Errorf("preview mixins = %v, want nil", *preview.APIs[0].Mixins)
+	}
+}
+
 func TestResolveLibraryMixins_Error(t *testing.T) {
 	invalid := []string{"google.example.v1.Unknown"}
 	lib := &config.Library{

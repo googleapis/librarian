@@ -217,7 +217,7 @@ This document describes the schema for the librarian.yaml.
 | Field | Type | Description |
 | :--- | :--- | :--- |
 | `path` | string | Specifies which googleapis Path to generate from (for generated libraries). |
-| `mixins` | []string (optional) | Specifies proto service names of mixin APIs to include during generation (e.g., "google.cloud.location.Locations", "google.iam.v1.IAMPolicy"). When omitted (nil), mixins are derived from service.yaml on generate. When explicitly set (including an empty list to suppress), the configured value overrides derivation. |
+| `mixins` | []string (optional) | Specifies proto service names of mixin APIs to include during generation (e.g., "google.cloud.location.Locations", "google.iam.v1.IAMPolicy"). When omitted (nil), mixins are derived from service.yaml on generate. When explicitly set (including an empty list to suppress), the configured value overrides derivation. Only Java and PHP use this field; other languages ignore it. |
 | `go` | [GoAPI](#goapi-configuration) (optional) | Contains Go-specific API configuration. |
 | `java` | [JavaAPI](#javaapi-configuration) (optional) | Contains Java-specific API configuration. |
 | `nodejs` | [NodejsAPI](#nodejsapi-configuration) (optional) | Contains Node.js-specific API configuration. |
