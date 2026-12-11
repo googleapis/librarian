@@ -160,12 +160,15 @@ func findLibrariesToBump(ctx context.Context, cfg *config.Config, all bool, libr
 		if err != nil {
 			return nil, err
 		}
+		if library.Offboarded {
+			return nil, nil
+		}
 		return []*config.Library{library}, nil
 	}
 
 	var librariesToBump []*config.Library
 	for _, lib := range cfg.Libraries {
-		if lib.SkipRelease || lib.Version == "" {
+		if lib.SkipRelease || lib.Offboarded || lib.Version == "" {
 			continue
 		}
 		lastReleaseTagName := git.FormatTagName(cfg.Default.TagFormat, lib.Name, lib.Version)
@@ -256,7 +259,11 @@ func deriveNextVersion(library *config.Library, opts semver.DeriveNextOptions, v
 		return defaultVersion, nil
 	}
 
-	return semver.DeriveNext(semver.Minor, library.Version, opts)
+	changeLevel := semver.Minor
+	if library.Offboarded {
+		changeLevel = semver.Major
+	}
+	return semver.DeriveNext(changeLevel, library.Version, opts)
 }
 
 // findReleasedLibraries determines which libraries are released by the
@@ -363,6 +370,9 @@ func legacySidekickBump(ctx context.Context, cfg *config.Config, all bool, libra
 		if err != nil {
 			return err
 		}
+		if lib.Offboarded && lib.Version == "" && versionOverride == "" {
+			return nil
+		}
 		if err := legacySidekickBumpLibrary(ctx, cfg, lib, lastTag, versionOverride); err != nil {
 			return err
 		}
@@ -387,7 +397,7 @@ func legacySidekickBumpAll(ctx context.Context, cfg *config.Config, lastTag stri
 		return err
 	}
 	for _, lib := range cfg.Libraries {
-		if lib.SkipRelease {
+		if lib.SkipRelease || (lib.Offboarded && lib.Version == "") {
 			continue
 		}
 		output := bumpLibraryOutput(cfg, lib)
