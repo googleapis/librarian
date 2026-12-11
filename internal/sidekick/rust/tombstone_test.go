@@ -118,7 +118,7 @@ func TestGenerateTombstone(t *testing.T) {
 			gotFiles := listFiles(t, outDir)
 			wantFiles := []string{"Cargo.toml", "README.md", filepath.Join("src", "lib.rs")}
 			if diff := cmp.Diff(wantFiles, gotFiles); diff != "" {
-				t.Errorf("generated files mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 
 			gotCargo := testhelper.ReadFile(t, outDir, "Cargo.toml")
@@ -155,7 +155,7 @@ func TestGenerateTombstone_EmptyCopyrightYearFallback(t *testing.T) {
 
 func TestTombstoneTemplatesValidate(t *testing.T) {
 	if err := parsedTemplates.Validate(); err != nil {
-		t.Fatalf("parsedTemplates.Validate() failed: %v", err)
+		t.Fatal(err)
 	}
 	got := language.WalkTemplatesDir(templates, "templates/tombstone")
 	var gotOutputs []string
@@ -246,8 +246,8 @@ func TestGenerateTombstone_Error(t *testing.T) {
 
 	t.Run("nil library", func(t *testing.T) {
 		gotErr := GenerateTombstone(t.Context(), t.TempDir(), nil)
-		if !errors.Is(gotErr, errNilLibrary) {
-			t.Errorf("GenerateTombstone() error = %v, wantErr %v", gotErr, errNilLibrary)
+		if !errors.Is(gotErr, ErrNilLibrary) {
+			t.Errorf("GenerateTombstone() error = %v, wantErr %v", gotErr, ErrNilLibrary)
 		}
 	})
 }

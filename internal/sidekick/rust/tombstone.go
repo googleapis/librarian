@@ -26,7 +26,8 @@ import (
 	"github.com/googleapis/librarian/internal/sidekick/language"
 )
 
-var errNilLibrary = errors.New("library is nil")
+// ErrNilLibrary indicates that a nil library configuration was provided.
+var ErrNilLibrary = errors.New("library is nil")
 
 type tombstoneView struct {
 	CopyrightYear     string
@@ -44,7 +45,7 @@ func GenerateTombstone(ctx context.Context, outdir string, library *config.Libra
 		return err
 	}
 	if library == nil {
-		return errNilLibrary
+		return ErrNilLibrary
 	}
 	view := &tombstoneView{
 		CopyrightYear: cmp.Or(library.CopyrightYear, fmt.Sprintf("%04d", time.Now().Year())),
