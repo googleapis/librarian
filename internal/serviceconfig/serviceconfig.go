@@ -324,22 +324,22 @@ var (
 	// ErrUnknownMixin is returned when a mixin service name is not recognized.
 	ErrUnknownMixin = errors.New("unknown mixin service name")
 
-	mixinProtoPaths = map[string]string{
+	mixinProtoFiles = map[string]string{
 		"google.cloud.location.Locations": "google/cloud/location/locations.proto",
 		"google.iam.v1.IAMPolicy":         "google/iam/v1/iam_policy.proto",
 	}
 
-	mixinOwnerPaths = map[string]string{
+	mixinOwnerAPIs = map[string]string{
 		"google.cloud.location.Locations": "google/cloud/location",
 		"google.iam.v1.IAMPolicy":         "google/iam/v1",
 	}
 )
 
-// MixinProtoPath returns the googleapis-relative proto file path for a known
+// MixinProtoFile returns the googleapis-relative proto file for a known
 // mixin service name (e.g., "google.cloud.location.Locations" ->
 // "google/cloud/location/locations.proto").
-func MixinProtoPath(serviceName string) (string, error) {
-	if path, ok := mixinProtoPaths[serviceName]; ok {
+func MixinProtoFile(serviceName string) (string, error) {
+	if path, ok := mixinProtoFiles[serviceName]; ok {
 		return path, nil
 	}
 	return "", fmt.Errorf("%w: %q", ErrUnknownMixin, serviceName)
@@ -364,10 +364,10 @@ func ExtractMixins(primaryRoot, apiPath, language string) ([]string, error) {
 	var mixins []string
 	for _, api := range serviceConfig.GetApis() {
 		name := api.GetName()
-		if _, ok := mixinProtoPaths[name]; !ok {
+		if _, ok := mixinProtoFiles[name]; !ok {
 			continue
 		}
-		if mixinOwnerPaths[name] == apiPath {
+		if mixinOwnerAPIs[name] == apiPath {
 			continue
 		}
 		if !slices.Contains(mixins, name) {
@@ -390,7 +390,7 @@ func ExtractMixinProtos(primaryRoot, apiPath, language string) ([]string, error)
 	}
 	protos := make([]string, 0, len(mixins))
 	for _, name := range mixins {
-		path, err := MixinProtoPath(name)
+		path, err := MixinProtoFile(name)
 		if err != nil {
 			return nil, err
 		}

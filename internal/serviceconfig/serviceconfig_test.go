@@ -524,7 +524,7 @@ func TestExtractMixinProtos_Error(t *testing.T) {
 	}
 }
 
-func TestMixinProtoPath(t *testing.T) {
+func TestMixinProtoFile(t *testing.T) {
 	for _, test := range []struct {
 		name        string
 		serviceName string
@@ -542,21 +542,21 @@ func TestMixinProtoPath(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := MixinProtoPath(test.serviceName)
+			got, err := MixinProtoFile(test.serviceName)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got != test.want {
-				t.Errorf("MixinProtoPath(%q) = %q, want %q", test.serviceName, got, test.want)
+				t.Errorf("MixinProtoFile(%q) = %q, want %q", test.serviceName, got, test.want)
 			}
 		})
 	}
 }
 
-func TestMixinProtoPath_Error(t *testing.T) {
-	_, gotErr := MixinProtoPath("google.example.v1.Unknown")
+func TestMixinProtoFile_Error(t *testing.T) {
+	_, gotErr := MixinProtoFile("google.example.v1.Unknown")
 	if !errors.Is(gotErr, ErrUnknownMixin) {
-		t.Errorf("MixinProtoPath() error = %v, wantErr %v", gotErr, ErrUnknownMixin)
+		t.Errorf("MixinProtoFile() error = %v, wantErr %v", gotErr, ErrUnknownMixin)
 	}
 }
 

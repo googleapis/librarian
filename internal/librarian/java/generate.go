@@ -233,7 +233,7 @@ func appendMixinProtos(allAbs []string, mixins *[]string, googleapisDir string) 
 		return allAbs, nil
 	}
 	for _, name := range *mixins {
-		relPath, err := serviceconfig.MixinProtoPath(name)
+		relPath, err := serviceconfig.MixinProtoFile(name)
 		if err != nil {
 			return nil, err
 		}

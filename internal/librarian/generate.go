@@ -176,7 +176,7 @@ func resolveLibraryMixins(language string, libraries []*config.Library, srcs *so
 				// Validate overrides before cleaning so an invalid name fails
 				// without deleting existing generated code.
 				for _, name := range *copied.Mixins {
-					if _, err := serviceconfig.MixinProtoPath(name); err != nil {
+					if _, err := serviceconfig.MixinProtoFile(name); err != nil {
 						return nil, fmt.Errorf("library %q api %q: %w", lib.Name, copied.Path, err)
 					}
 				}

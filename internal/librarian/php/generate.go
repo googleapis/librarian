@@ -216,7 +216,7 @@ func mergeMixinProtos(additionalProtos []string, mixins *[]string) ([]string, er
 		return result, nil
 	}
 	for _, name := range *mixins {
-		relPath, err := serviceconfig.MixinProtoPath(name)
+		relPath, err := serviceconfig.MixinProtoFile(name)
 		if err != nil {
 			return nil, err
 		}
