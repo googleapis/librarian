@@ -23,6 +23,26 @@ import (
 func TestFindConfiguredLibrary(t *testing.T) {
 	libraries := []*config.Library{
 		{
+			Name:       "google-cloud-old-v1",
+			Offboarded: true,
+		},
+		{
+			Name:       "google-cloud-secret_manager-old-v1",
+			Offboarded: true,
+			APIs:       []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+		},
+		{
+			Name:       "google-cloud-retired",
+			Offboarded: true,
+			APIs:       []*config.API{{Path: "google/cloud/retired/v1"}},
+			Ruby:       &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+		},
+		{
+			Name:       "google-cloud-retired-v1",
+			Offboarded: true,
+			APIs:       []*config.API{{Path: "google/cloud/retired/v1"}},
+		},
+		{
 			Name: "google-cloud-secret_manager",
 			APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
 			Ruby: &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
@@ -102,6 +122,14 @@ func TestFindConfiguredLibrary(t *testing.T) {
 		{
 			name:    "unconfigured unversioned path is not found",
 			apiPath: "google/cloud/tasks",
+		},
+		{
+			name:    "offboarded versioned library is skipped",
+			apiPath: "google/cloud/retired/v1",
+		},
+		{
+			name:    "offboarded wrapper library is skipped",
+			apiPath: "google/cloud/retired",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

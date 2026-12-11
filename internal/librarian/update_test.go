@@ -212,6 +212,24 @@ func TestUpdateCommand(t *testing.T) {
 			},
 		},
 		{
+			name: "googleapis preserves offboarded libraries",
+			args: []string{"librarian", "update", "sources.googleapis"},
+			setup: func(cfg *config.Config) {
+				cfg.Sources.Googleapis.Commit = "this-should-be-changed"
+				cfg.Sources.Googleapis.SHA256 = "this-should-be-changed"
+				cfg.Libraries = append(cfg.Libraries, &config.Library{
+					Name:          "google-cloud-beyondcorp-appconnections-v1",
+					Version:       "1.16.0",
+					CopyrightYear: "2025",
+					Offboarded:    true,
+				})
+			},
+			wantConfig: func(cfg *config.Config) {
+				cfg.Sources.Googleapis.Commit = googleapisTestCommit
+				cfg.Sources.Googleapis.SHA256 = googleapisTestSHA
+			},
+		},
+		{
 			name: "version",
 			args: []string{"librarian", "update", "version"},
 			setup: func(cfg *config.Config) {

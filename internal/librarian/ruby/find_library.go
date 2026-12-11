@@ -35,7 +35,7 @@ import (
 // a wrapper listing a version of that path.
 func FindConfiguredLibrary(libraries []*config.Library, apiPath string) *config.Library {
 	for _, library := range libraries {
-		if isWrapperLibrary(library) {
+		if library.Offboarded || isWrapperLibrary(library) {
 			continue
 		}
 		if slices.ContainsFunc(library.APIs, func(api *config.API) bool { return api.Path == apiPath }) {
@@ -46,7 +46,7 @@ func FindConfiguredLibrary(libraries []*config.Library, apiPath string) *config.
 		return nil
 	}
 	for _, library := range libraries {
-		if !isWrapperLibrary(library) {
+		if library.Offboarded || !isWrapperLibrary(library) {
 			continue
 		}
 		if slices.ContainsFunc(library.APIs, func(api *config.API) bool {

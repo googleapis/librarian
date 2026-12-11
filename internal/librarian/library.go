@@ -262,6 +262,9 @@ func mergePackageDependencies(defaults, lib []*config.RustPackageDependency) []*
 // isMixedLibrary reports whether the library is composed of both handwritten
 // and librarian-generated code.
 func isMixedLibrary(language string, lib *config.Library) bool {
+	if lib.Offboarded {
+		return false
+	}
 	switch language {
 	case config.LanguageRust:
 		return rust.IsMixedLibrary(lib)
@@ -298,6 +301,13 @@ func libraryOutput(language string, lib *config.Library, defaults *config.Defaul
 
 // applyDefaults applies language-specific derivations and fills defaults.
 func applyDefaults(language string, lib *config.Library, defaults *config.Default) (*config.Library, error) {
+	if lib.Offboarded {
+		if lib.Output == "" {
+			lib.Output = libraryOutput(language, lib, defaults)
+		}
+		lib.APIs = nil
+		return lib, nil
+	}
 	lib.APIs = defaultAPIs(language, lib)
 	if lib.Output == "" {
 		if isMixedLibrary(language, lib) {
@@ -319,6 +329,9 @@ func applyDefaults(language string, lib *config.Library, defaults *config.Defaul
 // defaultAPIs returns lib's APIs with default paths derived from the library
 // name where applicable, without mutating lib.
 func defaultAPIs(language string, lib *config.Library) []*config.API {
+	if lib.Offboarded {
+		return nil
+	}
 	if isMixedLibrary(language, lib) {
 		return lib.APIs
 	}
@@ -418,6 +431,9 @@ func resolvePreview(lib *config.Library, language string) *config.Library {
 	}
 	if p.Keep != nil {
 		res.Keep = p.Keep
+	}
+	if p.Offboarded {
+		res.Offboarded = p.Offboarded
 	}
 	if p.Output != "" {
 		res.Output = p.Output

@@ -131,6 +131,32 @@ option ruby_package = "Google::Cloud::Dialogflow::CX::V3";
 			apiPath:   "google/cloud/backupdr",
 			want:      "google-cloud-backupdr",
 		},
+		{
+			name: "offboarded library with nil APIs does not interfere",
+			libraries: []*config.Library{
+				{Name: "google-cloud-old-v1", Offboarded: true},
+				backupDRV1,
+			},
+			apiPath: "google/cloud/backupdr/v1beta",
+			want:    "google-cloud-backupdr-v1beta",
+		},
+		{
+			name: "offboarded sibling library is ignored when deriving versioned gem name",
+			libraries: []*config.Library{
+				{
+					Name:       "google-cloud-custom-v1",
+					Offboarded: true,
+					APIs:       []*config.API{{Path: "google/cloud/workloadidentity/v1"}},
+				},
+			},
+			files: map[string]string{
+				"google/cloud/workloadidentity/v2/service.proto": `syntax = "proto3";
+option ruby_package = "Google::Cloud::WorkloadIdentity::V2";
+`,
+			},
+			apiPath: "google/cloud/workloadidentity/v2",
+			want:    "google-cloud-workload_identity-v2",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			googleapisDir := t.TempDir()
@@ -149,10 +175,11 @@ option ruby_package = "Google::Cloud::Dialogflow::CX::V3";
 
 func TestDefaultLibraryNameErrors(t *testing.T) {
 	for _, test := range []struct {
-		name    string
-		files   map[string]string
-		apiPath string
-		wantErr error
+		name      string
+		libraries []*config.Library
+		files     map[string]string
+		apiPath   string
+		wantErr   error
 	}{
 		{
 			name:    "missing directory",
@@ -161,6 +188,19 @@ func TestDefaultLibraryNameErrors(t *testing.T) {
 		},
 		{
 			name:    "unversioned path without a versioned library",
+			apiPath: "google/cloud/workloadidentity",
+			wantErr: errNoVersionedAPI,
+		},
+		{
+			name: "unversioned path with only offboarded libraries",
+			libraries: []*config.Library{
+				{Name: "google-cloud-old-v1", Offboarded: true},
+				{
+					Name:       "google-cloud-workload_identity-v1",
+					Offboarded: true,
+					APIs:       []*config.API{{Path: "google/cloud/workloadidentity/v1"}},
+				},
+			},
 			apiPath: "google/cloud/workloadidentity",
 			wantErr: errNoVersionedAPI,
 		},
@@ -260,7 +300,7 @@ option ruby_package = "Google::Cloud::Foo::V1";
 			googleapisDir := t.TempDir()
 			writeProtoFiles(t, googleapisDir, test.files)
 
-			_, err := DefaultLibraryName(nil, googleapisDir, test.apiPath)
+			_, err := DefaultLibraryName(test.libraries, googleapisDir, test.apiPath)
 			if !errors.Is(err, test.wantErr) {
 				t.Fatalf("got error %v, want errors.Is(_, %v)", err, test.wantErr)
 			}

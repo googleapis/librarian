@@ -70,15 +70,15 @@ func GenerateDocIndex(cfg *config.Config, googleapisDir string) ([]byte, error) 
 	index := make(map[string][]DocIndexEntry)
 	var missingApi []string
 	for _, rawLib := range cfg.Libraries {
+		if rawLib.SkipRelease || rawLib.Offboarded {
+			continue
+		}
 		libCopy := *rawLib
 		libCopy.APIs = append([]*config.API(nil), rawLib.APIs...)
 		libCopy.Keep = append([]string(nil), rawLib.Keep...)
 		lib, err := applyDefaults(cfg.Language, &libCopy, cfg.Default)
 		if err != nil {
 			return nil, err
-		}
-		if lib.SkipRelease {
-			continue
 		}
 		apiPath := primaryAPIPath(lib)
 		if apiPath == "" || apiPath == repometadata.ShowcasePath {

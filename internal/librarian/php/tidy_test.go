@@ -123,6 +123,21 @@ func TestTidy(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "preserves_minimal_offboarded_library",
+			in: &config.Library{
+				Name:          "secretmanager",
+				Version:       "1.14.0",
+				CopyrightYear: "2025",
+				Offboarded:    true,
+			},
+			want: &config.Library{
+				Name:          "secretmanager",
+				Version:       "1.14.0",
+				CopyrightYear: "2025",
+				Offboarded:    true,
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := Tidy(test.in)
@@ -188,6 +203,37 @@ func TestValidate(t *testing.T) {
 				Libraries: []*config.Library{
 					{
 						Name: "secretmanager",
+						APIs: []*config.API{
+							{
+								Path: "google/cloud/secretmanager/v1",
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "valid minimal offboarded library",
+			cfg: &config.Config{
+				Language: config.LanguagePhp,
+				Libraries: []*config.Library{
+					{
+						Name:          "secretmanager",
+						Version:       "1.14.0",
+						CopyrightYear: "2025",
+						Offboarded:    true,
+					},
+				},
+			},
+		},
+		{
+			name: "skips offboarded library with unconfigured API",
+			cfg: &config.Config{
+				Language: config.LanguagePhp,
+				Libraries: []*config.Library{
+					{
+						Name:       "secretmanager",
+						Offboarded: true,
 						APIs: []*config.API{
 							{
 								Path: "google/cloud/secretmanager/v1",
