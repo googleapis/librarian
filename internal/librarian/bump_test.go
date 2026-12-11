@@ -1468,6 +1468,220 @@ func TestLibraryChanged(t *testing.T) {
 	}
 }
 
+func TestDeriveNextVersion_Offboarded(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		language        string
+		currentVersion  string
+		versionOverride string
+		want            string
+	}{
+		{
+			name:           "rust GA bumps major",
+			language:       config.LanguageRust,
+			currentVersion: "1.13.0",
+			want:           "2.0.0",
+		},
+		{
+			name:           "rust pre-1.0 bumps minor despite DowngradePreGAChanges",
+			language:       config.LanguageRust,
+			currentVersion: "0.15.2",
+			want:           "0.16.0",
+		},
+		{
+			name:           "swift pre-1.0 bumps minor",
+			language:       config.LanguageSwift,
+			currentVersion: "0.4.0",
+			want:           "0.5.0",
+		},
+		{
+			name:           "swift GA bumps major",
+			language:       config.LanguageSwift,
+			currentVersion: "1.2.0",
+			want:           "2.0.0",
+		},
+		{
+			name:            "explicit version override takes precedence",
+			language:        config.LanguageRust,
+			currentVersion:  "1.13.0",
+			versionOverride: "3.0.0",
+			want:            "3.0.0",
+		},
+		{
+			name:            "explicit version override works from empty version",
+			language:        config.LanguageRust,
+			currentVersion:  "",
+			versionOverride: "0.1.0",
+			want:            "0.1.0",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			lib := &config.Library{
+				Name:       "example",
+				Version:    test.currentVersion,
+				Offboarded: true,
+			}
+			got, err := deriveNextVersion(lib, languageVersioningOptions[test.language], test.versionOverride)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestBump_OffboardedNonTombstone(t *testing.T) {
+	testhelper.RequireCommand(t, "git")
+	lib1Change := filepath.Join(sample.Lib1Output, "src", "lib.rs")
+	lib2Change := filepath.Join(sample.Lib2Output, "src", "lib.rs")
+
+	for _, test := range []struct {
+		name         string
+		args         []string
+		withChanges  []string
+		wantVersions map[string]string
+	}{
+		{
+			name:        "bump all skips offboarded library and bumps active library",
+			args:        []string{"librarian", "bump", "--all"},
+			withChanges: []string{lib1Change, lib2Change},
+			wantVersions: map[string]string{
+				sample.Lib1Name: sample.InitialVersion,
+				sample.Lib2Name: sample.NextVersion,
+			},
+		},
+		{
+			name:        "bump single offboarded library skips without modifying version",
+			args:        []string{"librarian", "bump", sample.Lib1Name},
+			withChanges: []string{lib1Change},
+			wantVersions: map[string]string{
+				sample.Lib1Name: sample.InitialVersion,
+				sample.Lib2Name: sample.InitialVersion,
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := sample.Config()
+			cfg.Libraries[0].Offboarded = true
+			testhelper.Setup(t, testhelper.SetupOptions{
+				Clone:       true,
+				Config:      cfg,
+				Tags:        []string{sample.InitialLib1Tag, sample.InitialLib2Tag},
+				WithChanges: test.withChanges,
+			})
+
+			if err := Run(t.Context(), test.args...); err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := yaml.Read[config.Config](config.LibrarianYAML)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, lib := range got.Libraries {
+				if want, ok := test.wantVersions[lib.Name]; ok && lib.Version != want {
+					t.Errorf("library %s: got version %q, want %q", lib.Name, lib.Version, want)
+				}
+			}
+		})
+	}
+}
+
+func TestBump_OffboardedUnreleased(t *testing.T) {
+	testhelper.RequireCommand(t, "git")
+
+	for _, test := range []struct {
+		name        string
+		language    string
+		args        []string
+		wantVersion string
+	}{
+		{
+			name:        "rust bump all skips unreleased offboarded library",
+			language:    config.LanguageRust,
+			args:        []string{"librarian", "bump", "--all"},
+			wantVersion: "",
+		},
+		{
+			name:        "rust bump single skips unreleased offboarded library",
+			language:    config.LanguageRust,
+			args:        []string{"librarian", "bump", sample.Lib1Name},
+			wantVersion: "",
+		},
+		{
+			name:        "rust bump single with explicit version overrides skip",
+			language:    config.LanguageRust,
+			args:        []string{"librarian", "bump", sample.Lib1Name, "--version=0.1.0"},
+			wantVersion: "0.1.0",
+		},
+		{
+			name:        "swift bump all skips unreleased offboarded library",
+			language:    config.LanguageSwift,
+			args:        []string{"librarian", "bump", "--all"},
+			wantVersion: "",
+		},
+		{
+			name:        "swift bump single skips unreleased offboarded library",
+			language:    config.LanguageSwift,
+			args:        []string{"librarian", "bump", sample.Lib1Name},
+			wantVersion: "",
+		},
+		{
+			name:        "swift bump single with explicit version overrides skip",
+			language:    config.LanguageSwift,
+			args:        []string{"librarian", "bump", sample.Lib1Name, "--version=0.1.0"},
+			wantVersion: "0.1.0",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			stubExecutables(t, "cargo")
+			cfg := sample.Config()
+			cfg.Language = test.language
+			cfg.Libraries[0].Version = ""
+			cfg.Libraries[0].Offboarded = true
+			changeFile := filepath.Join(sample.Lib1Output, "src", "lib.rs")
+			tag := sample.InitialLegacyRustTag
+			if test.language == config.LanguageSwift {
+				changeFile = filepath.Join(sample.Lib1Output, "Package.swift")
+				tag = sample.InitialSwiftTag
+			}
+			testhelper.Setup(t, testhelper.SetupOptions{
+				Clone:       true,
+				Config:      cfg,
+				Tags:        []string{tag},
+				WithChanges: []string{changeFile},
+			})
+
+			if err := Run(t.Context(), test.args...); err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := yaml.Read[config.Config](config.LibrarianYAML)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lib, err := FindLibrary(got, sample.Lib1Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if lib.Version != test.wantVersion {
+				t.Errorf("got version %q, want %q", lib.Version, test.wantVersion)
+			}
+		})
+	}
+}
+
+func stubExecutables(t *testing.T, names ...string) {
+	t.Helper()
+	binDir := t.TempDir()
+	for _, name := range names {
+		testhelper.WriteExecutable(t, filepath.Join(binDir, name), "#!/bin/sh\nexit 0\n")
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 func writeReadmeAndCommit(t *testing.T, newContent string) {
 	writeFileAndCommit(t, testhelper.ReadmeFile, []byte(newContent), "Modified readme")
 }
