@@ -18,16 +18,15 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
-	"time"
 
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/license"
 	"github.com/googleapis/librarian/internal/sidekick/language"
 )
 
-var errEmptyLibraryName = errors.New("swift tombstone requires a non-empty library name")
+// ErrEmptyLibraryName indicates that a library configuration lacks a name.
+var ErrEmptyLibraryName = errors.New("swift tombstone requires a non-empty library name")
 
 type tombstoneView struct {
 	CopyrightYear   string
@@ -47,19 +46,21 @@ func GenerateTombstone(ctx context.Context, outdir string, library *config.Libra
 	}
 	libraryName := ResolveLibraryName(library)
 	if libraryName == "" {
-		return errEmptyLibraryName
+		return ErrEmptyLibraryName
 	}
-	packageRepoName := PackageRepoName(outdir, library, cmp.Or(library.Name, libraryName))
+	var packageRepoName string
 	if library.Swift != nil && library.Swift.PackageNameOverride != "" {
 		packageRepoName = PackageRepoName("", nil, library.Swift.PackageNameOverride)
+	} else {
+		packageRepoName = PackageRepoName(outdir, library, libraryName)
 	}
 	view := &tombstoneView{
-		CopyrightYear:   cmp.Or(library.CopyrightYear, fmt.Sprintf("%04d", time.Now().Year())),
+		CopyrightYear:   library.CopyrightYear,
 		BoilerPlate:     license.HeaderBulk(),
 		LibraryName:     libraryName,
 		PackageRepoName: packageRepoName,
-		Version:         cmp.Or(library.Version, "0.0.0"),
-		Title:           cmp.Or(library.TitleOverride, library.Name, libraryName),
+		Version:         library.Version,
+		Title:           cmp.Or(library.TitleOverride, library.Name),
 	}
 	files := []language.GeneratedFile{
 		{

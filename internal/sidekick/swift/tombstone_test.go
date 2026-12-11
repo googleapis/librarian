@@ -24,7 +24,6 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
@@ -32,7 +31,6 @@ import (
 )
 
 func TestGenerateTombstone(t *testing.T) {
-	currentYear := fmt.Sprintf("%04d", time.Now().Year())
 	for _, test := range []struct {
 		name            string
 		dirName         string
@@ -97,17 +95,19 @@ func TestGenerateTombstone(t *testing.T) {
 			wantYear:        "2026",
 		},
 		{
-			name:    "empty version and copyright year fallbacks",
+			name:    "custom output directory derives package repo name",
 			dirName: "custom-dir",
 			library: &config.Library{
-				Name:       "google-showcase-v1beta1",
-				Offboarded: true,
+				Name:          "google-showcase-v1beta1",
+				Version:       "0.1.0",
+				CopyrightYear: "2026",
+				Offboarded:    true,
 			},
 			wantLibraryName: "GoogleShowcaseV1Beta1",
 			wantPackageRepo: "swift-google-showcase-v1beta1",
 			wantTitle:       "google-showcase-v1beta1",
-			wantVersion:     "0.0.0",
-			wantYear:        currentYear,
+			wantVersion:     "0.1.0",
+			wantYear:        "2026",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -122,7 +122,7 @@ func TestGenerateTombstone(t *testing.T) {
 			slices.Sort(wantPaths)
 			gotPaths := listRelativeFiles(t, outDir)
 			if diff := cmp.Diff(wantPaths, gotPaths); diff != "" {
-				t.Fatalf("generated file list mismatch (-want +got):\n%s", diff)
+				t.Fatalf("mismatch (-want +got):\n%s", diff)
 			}
 			for _, rel := range wantPaths {
 				stat, err := os.Stat(filepath.Join(outDir, filepath.FromSlash(rel)))
@@ -178,12 +178,12 @@ func TestGenerateTombstone_Error(t *testing.T) {
 		{
 			name:    "nil library",
 			library: nil,
-			wantErr: errEmptyLibraryName,
+			wantErr: ErrEmptyLibraryName,
 		},
 		{
 			name:    "empty library name",
 			library: &config.Library{Offboarded: true},
-			wantErr: errEmptyLibraryName,
+			wantErr: ErrEmptyLibraryName,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
