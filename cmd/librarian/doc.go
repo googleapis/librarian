@@ -103,6 +103,30 @@ A typical librarian workflow for adding a new client library is:
 	librarian add <api>            # onboard a new API into librarian.yaml
 	librarian generate <library>   # generate the client library
 
+# Offboard a decommissioned client library
+
+Usage:
+
+	librarian offboard <library>
+
+offboard marks a library (or <library>-preview variant) as offboarded in
+librarian.yaml and removes obsolete API, generation, and skip configuration.
+
+In languages with explicit tombstone support (Rust and Swift), running
+librarian generate after offboarding replaces the library with a minimal
+tombstone package without reading upstream protos, and the next release
+publishes that tombstone once. In all other languages, offboarded libraries
+are skipped during generation and release.
+
+Examples:
+
+	librarian offboard google-cloud-beyondcorp-appconnections-v1
+
+A typical librarian workflow for offboarding a decommissioned library is:
+
+	librarian offboard <library>   # mark library as offboarded in librarian.yaml
+	librarian generate --all       # generate tombstone (Rust/Swift) or skip
+
 # Generate a client library
 
 Usage:

@@ -50,6 +50,7 @@ func Run(ctx context.Context, args ...string) error {
 		Commands: []*cli.Command{
 			configCommand(),
 			addCommand(),
+			offboardCommand(),
 			generateCommand(),
 			bumpCommand(),
 			installCommand(),
