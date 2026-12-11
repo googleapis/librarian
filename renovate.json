@@ -3,10 +3,12 @@
   "extends": [
     "config:recommended",
     ":semanticCommitTypeAll(chore)",
+    "helpers:pinGitHubActionDigestsToSemver",
     "schedule:weekly"
   ],
   "enabledManagers": [
-    "gomod"
+    "gomod",
+    "github-actions"
   ],
   "ignorePaths": [
     "**/testdata/**"
@@ -63,9 +65,6 @@
         "indirect",
         "tool"
       ],
-      "constraints": {
-        "go": "1.27.0"
-      },
       "constraintsFiltering": "strict"
     }
   ]
