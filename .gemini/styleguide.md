@@ -8,9 +8,11 @@ When reviewing code in this repository:
 - **Enforce idiomatic Go and tests:** Flag patterns that conflict with
   [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) and
   [Go Test Comments](https://go.dev/wiki/TestComments).
-- **Write clear Markdown (`.md` files only):** Follow the
+- **Write clear Markdown (human-facing docs only):** Follow the
   [Google Markdown Style Guide](https://google.github.io/styleguide/docguide/style.html)
-  when editing Markdown files.
+  when editing human-facing Markdown docs (`doc/**/*.md`, `README.md`,
+  `CONTRIBUTING.md`), excluding agent instruction files (`AGENTS.md`,
+  `.agents/`, `.gemini/`).
 - **Avoid excessive blank lines:** Use line breaks only to signal context
   shifts. Avoid unnecessary vertical padding.
 - **Target Go 1.27 or later:** This project requires Go >= 1.27 (matching
