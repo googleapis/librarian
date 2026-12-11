@@ -30,7 +30,6 @@ Determine if you are reviewing an open PR or local changes.
 - **REQUIRED:** Before analyzing the diff, read the applicable style guides
   directly from the repository:
   - [`doc/howwewritego.md`](/doc/howwewritego.md) whenever `.go` files are modified.
-  - [`doc/styleguide/markdown-style-guide.md`](/doc/styleguide/markdown-style-guide.md) whenever `.md` files are modified.
   - [`CONTRIBUTING.md`](/CONTRIBUTING.md) (especially `## Commit messages`) for PR descriptions and commit conventions.
 
 ### 2. Analyze the Changes
@@ -41,7 +40,7 @@ Check the diff rigorously against the project's standards defined in `doc/howwew
 - **Naming:** Name length corresponds to scope size. Use singular form for package/folder names (e.g., `image/`, not `images/`).
 - **Comments:** Do not explain standard Go concepts or comment on obvious logic.
 - **Vertical Density:** Use line breaks only to signal a shift in logic. Avoid unnecessary vertical padding. Group related lines tightly.
-- **Idiomatic Go:** Flag patterns that conflict with `doc/styleguide/go-code-review-comments.md` (e.g., use `errors.Is`/`errors.AsType`, early returns).
+- **Idiomatic Go:** Flag patterns that conflict with [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) (e.g., use `errors.Is`/`errors.AsType`, early returns).
 
 **Project-Specific Rules:**
 - `internal/command`: Ensure `command.Run` is used for execution.
@@ -49,8 +48,8 @@ Check the diff rigorously against the project's standards defined in `doc/howwew
 - `internal/yaml`: Ensure this package is used instead of `gopkg.in/yaml.v3`.
 
 **Testing & Documentation:**
-- **Testing Quality:** Ensure tests are added or updated for new logic, following `doc/styleguide/go-test-comments.md`.
-- **Markdown:** Ensure Markdown changes follow the Google Markdown Style Guide (`doc/styleguide/markdown-style-guide.md`).
+- **Testing Quality:** Ensure tests are added or updated for new logic, following [Go Test Comments](https://go.dev/wiki/TestComments).
+- **Markdown:** Ensure Markdown changes follow the [Google Markdown Style Guide](https://google.github.io/styleguide/docguide/style.html).
 - **Commits and PR Body:** If reviewing an existing PR, evaluate the PR body (which will become the commit message) using the conventions from the `/commit-message` skill. It must follow `CONTRIBUTING.md`, be written in complete sentences, and use the imperative mood.
 
 **CRITICAL RULE:** NEVER automatically push commits to GitHub. Always create commits or apply changes locally. ALWAYS use the `ask_user` tool at the end to allow the user to select which specific changes they want applied locally.
