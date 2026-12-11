@@ -27,7 +27,10 @@ Determine if you are reviewing an open PR or local changes.
 - Run `git log -n 1` to understand the context if a commit has already been made locally.
 
 **For both:**
-- Cross-reference the changes with project conventions in `CONTRIBUTING.md` and `doc/howwewritego.md` if necessary.
+- **REQUIRED:** Before analyzing the diff, read the applicable style guides directly from the repository:
+  - `doc/howwewritego.md` whenever `.go` files are modified.
+  - `doc/styleguide/markdown-style-guide.md` whenever `.md` files are modified.
+  - `CONTRIBUTING.md` (especially `## Commit messages`) for PR descriptions and commit conventions.
 
 ### 2. Analyze the Changes
 Check the diff rigorously against the project's standards defined in `doc/howwewritego.md` and `CONTRIBUTING.md`:
@@ -35,21 +38,21 @@ Check the diff rigorously against the project's standards defined in `doc/howwew
 **General & Go Idioms:**
 - "Clear is better than clever." "Write simple, boring, readable code."
 - **Naming:** Name length corresponds to scope size. Use singular form for package/folder names (e.g., `image/`, not `images/`).
-- **Comments:** Do not explain standard Go concepts or comment on obvious logic.
+- **Comments:** Do not explain standard Go concepts or comment on obvious logic. Keep implementation details inside function bodies, not in doc comments.
 - **Vertical Density:** Use line breaks only to signal a shift in logic. Avoid unnecessary vertical padding. Group related lines tightly.
-- **Idiomatic Go:** Flag patterns that conflict with `doc/styleguide/go-code-review-comments.md` (e.g., use `errors.Is`/`errors.AsType`, early returns).
+- **Idiomatic Go:** Flag patterns that conflict with `doc/howwewritego.md` and `doc/styleguide/go-code-review-comments.md` (e.g., use `errors.Is`/`errors.AsType`, early returns, capitalization and spelling rules).
 
 **Project-Specific Rules:**
 - `internal/command`: Ensure `command.Run` is used for execution.
 - `internal/testhelper`: Ensure existing utilities are used before creating new test tools.
-- `internal/yaml`: Ensure this package is used instead of `gopkg.in/yaml.v3`.
+- `internal/yaml`: Ensure this package is used instead of `go.yaml.in/yaml/v3`.
 
 **Testing & Documentation:**
-- **Testing Quality:** Ensure tests are added or updated for new logic, following `doc/styleguide/go-test-comments.md`.
+- **Testing Quality:** Ensure tests are added or updated for new logic, following `doc/howwewritego.md` and `doc/styleguide/go-test-comments.md`.
 - **Markdown:** Ensure Markdown changes follow the Google Markdown Style Guide (`doc/styleguide/markdown-style-guide.md`).
-- **Commits and PR Body:** If reviewing an existing PR, evaluate the PR body (which will become the commit message) using the conventions from the `/commit-message` skill. It must follow `CONTRIBUTING.md`, be written in complete sentences, and use the imperative mood.
+- **Commits and PR Body:** If reviewing an existing PR, evaluate the PR title and body (which become the squashed commit message) using the conventions in `CONTRIBUTING.md` and the `/commit-message` skill: the summary line must be `<type>(<package>): <lowercase imperative fragment>` with no trailing period, and the body must be written in complete sentences.
 
-**CRITICAL RULE:** NEVER automatically push commits to GitHub. Always create commits or apply changes locally. ALWAYS use the `ask_user` tool at the end to allow the user to select which specific changes they want applied locally.
+**CRITICAL RULE:** NEVER automatically push commits to GitHub. Always create commits or apply changes locally. Always ask the user which specific findings they want applied locally before making edits.
 
 ## Output Format
 
@@ -65,4 +68,4 @@ Present the findings from the analysis clearly. **ONLY include findings that sug
 2. **File/Line:** [Description of actionable change]
 ```
 
-After presenting the findings, use the `ask_user` tool. Provide a multiple-choice question (`type: 'choice'`, `multiSelect: true`) listing each of the numbered findings as an option. Ask the user: "Which of these changes would you like me to apply locally?"
+After presenting the findings, ask the user which numbered findings they want applied locally (using your environment's interactive multi-select question tool if available, or by listing the numbered findings in plain text).

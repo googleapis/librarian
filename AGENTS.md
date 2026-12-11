@@ -20,12 +20,15 @@ After modifying code, you MUST run these commands:
 - **Format:** `gofmt -s -w .`
 - **Imports:** `go tool goimports -w .`
 - **Lint:** `go tool golangci-lint run`
-- **Tests:** `go test -short ./...` (for fast feedback)
-- **YAML:** `yamlfmt` (if YAML files were touched)
+- **Tests:** `go test -short ./internal/... ./cmd/... ./tool/...` (for fast feedback on uncommitted changes; note that root `all_test.go` runs `TestGoGenerate` which requires a clean `git status`)
+- **Generated docs:** `go generate ./...` (required when editing `internal/config/`, `internal/serviceconfig/`, `cmd/librarian/`, `AGENTS.md`, `doc/howwewritego.md`, or `CONTRIBUTING.md`)
+- **License headers:** `go tool addlicense -c "Google LLC" -l apache -ignore "**/*pom.xml" .`
+- **Dependencies:** `go mod tidy`
+- **YAML:** `go tool yamlfmt -w .` (if YAML files were touched)
 - **Git:** Never use force push (`git push -f` or `git push --force`). 
   If a branch needs updating, always pull/rebase or merge instead.
 
-Before submitting changes, run the full test suite:
+Before submitting changes (on a clean committed tree), run the full test suite:
 - **Full Tests:** `go test -race ./...`
 
 ## Codebase Map
@@ -34,16 +37,16 @@ Before submitting changes, run the full test suite:
 - `cmd/`: Main entrypoint to CLI commands.
 - `internal/command`: Use `command.Run` for execution. `os/exec` is permitted for other tasks.
 - `internal/config`: **Pure data types only.** Structs and constants here are a direct 1:1 mapping with `librarian.yaml`. Do not add functions or methods to this package.
-- `internal/serviceconfig/sdk.yaml`: **Contains exceptions to default behavior.** Governed by principles in `@doc/sdk-yaml-principles.md`.
+- `internal/serviceconfig/sdk.yaml`: **Contains exceptions to default behavior.** Governed by principles in `doc/sdk-yaml-principles.md`.
 - `internal/testhelper`: **ALWAYS** check here for existing utilities before creating new test tools.
 - `internal/yaml`: **ALWAYS** use this package instead of `go.yaml.in/yaml/v3`.
 - `internal/sidekick/parser`: **ALWAYS** check `protobuf_imports_oss.go` for existing bridged types. If they exist, do not import the corresponding protobuf packages (like `"google.golang.org/genproto/googleapis/api/annotations"` or `"cloud.google.com/go/iam/apiv1/iampb"`) directly. Use the centralized aliases in `protobuf_imports_oss.go` and `protobuf_imports_google3.go` to ensure compatibility across environments.
 
 ## Additional Context
 
- @doc/howwewritesoftware.md
- @doc/howwewritego.md
- @doc/styleguide/markdown-style-guide.md
- @CONTRIBUTING.md
-
-1. `doc/decision-records` directory for ADRs to reference for related changes or new designs/features.
+Before writing or reviewing code, read the relevant guides directly from the repository:
+- `doc/howwewritego.md` (REQUIRED before writing or reviewing Go code)
+- `doc/howwewritesoftware.md`
+- `doc/styleguide/markdown-style-guide.md` (when editing or reviewing Markdown)
+- `CONTRIBUTING.md` (PR process and commit message conventions)
+- `doc/decision-records/` (ADRs for related changes or new designs/features)
