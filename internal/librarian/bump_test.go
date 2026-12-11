@@ -1580,10 +1580,12 @@ func TestBump_OffboardedNonTombstone(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			gotVersions := make(map[string]string, len(got.Libraries))
 			for _, lib := range got.Libraries {
-				if want, ok := test.wantVersions[lib.Name]; ok && lib.Version != want {
-					t.Errorf("library %s: got version %q, want %q", lib.Name, lib.Version, want)
-				}
+				gotVersions[lib.Name] = lib.Version
+			}
+			if diff := cmp.Diff(test.wantVersions, gotVersions); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -1636,14 +1638,17 @@ func TestBump_OffboardedUnreleased(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			stubExecutables(t, "cargo")
 			cfg := sample.Config()
 			cfg.Language = test.language
 			cfg.Libraries[0].Version = ""
 			cfg.Libraries[0].Offboarded = true
-			changeFile := filepath.Join(sample.Lib1Output, "src", "lib.rs")
-			tag := sample.InitialLegacyRustTag
-			if test.language == config.LanguageSwift {
+			var changeFile, tag string
+			switch test.language {
+			case config.LanguageRust:
+				stubCargo(t)
+				changeFile = filepath.Join(sample.Lib1Output, "src", "lib.rs")
+				tag = sample.InitialLegacyRustTag
+			case config.LanguageSwift:
 				changeFile = filepath.Join(sample.Lib1Output, "Package.swift")
 				tag = sample.InitialSwiftTag
 			}
@@ -1673,12 +1678,10 @@ func TestBump_OffboardedUnreleased(t *testing.T) {
 	}
 }
 
-func stubExecutables(t *testing.T, names ...string) {
+func stubCargo(t *testing.T) {
 	t.Helper()
 	binDir := t.TempDir()
-	for _, name := range names {
-		testhelper.WriteExecutable(t, filepath.Join(binDir, name), "#!/bin/sh\nexit 0\n")
-	}
+	testhelper.WriteExecutable(t, filepath.Join(binDir, "cargo"), "#!/bin/sh\nexit 0\n")
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
