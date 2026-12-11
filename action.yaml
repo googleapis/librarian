@@ -32,10 +32,21 @@ runs:
         checksum: ${{ inputs.protoc-checksum }}
     - name: Install librarian
       run: |
+        # retry deflakes transient module download failures.
+        retry() {
+          for delay in 5 10; do
+            "$@" && return 0
+            printf 'retrying in %ds:' "$delay" >&2
+            printf ' %q' "$@" >&2
+            printf '\n' >&2
+            sleep "$delay"
+          done
+          "$@"
+        }
         VERSION="latest"
         if [ -f librarian.yaml ]; then
-          VERSION=$(sed -n 's/^version: *//p' librarian.yaml)
+          VERSION=$(sed -n 's/^version:[[:space:]]*\([^[:space:]#]*\).*/\1/p' librarian.yaml)
         fi
-        go install tool
-        go install github.com/googleapis/librarian/cmd/librarian@$VERSION
+        retry go install tool
+        retry go install "github.com/googleapis/librarian/cmd/librarian@$VERSION"
       shell: bash
