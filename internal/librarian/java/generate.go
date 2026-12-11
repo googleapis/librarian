@@ -23,6 +23,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
@@ -123,6 +124,19 @@ func generateAPI(ctx context.Context, params generateAPIParams) error {
 	googleapisDir := params.srcCfg.Root("googleapis")
 	allAdditionalProtosAbs, additionalProtosToGenerateAbs,
 		additionalProtosToCopyRel := processAdditionalProtos(javaAPI, googleapisDir)
+	mixinProtos, err := serviceconfig.ResolveMixinProtos(primaryDir, params.api, config.LanguageJava)
+	if err != nil {
+		return err
+	}
+	for _, p := range mixinProtos {
+		// Skip mixins already listed in additional_protos.
+		// TODO(https://github.com/googleapis/librarian/issues/8052): remove
+		// mixin entries from additional_protos so this skip is no longer needed.
+		absPath := filepath.Join(googleapisDir, filepath.FromSlash(p))
+		if !slices.Contains(allAdditionalProtosAbs, absPath) {
+			allAdditionalProtosAbs = append(allAdditionalProtosAbs, absPath)
+		}
+	}
 
 	postParams := postProcessParams{
 		cfg:            params.cfg,

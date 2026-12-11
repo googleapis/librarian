@@ -23,6 +23,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,19 @@ import (
 var (
 	// ErrReadServiceConfig is returned when a service config file cannot be read or parsed.
 	ErrReadServiceConfig = errors.New("failed to read service config")
+
+	// ErrUnknownMixin is returned when a mixin service name is not recognized.
+	ErrUnknownMixin = errors.New("unknown mixin service name")
+
+	mixinProtoFiles = map[string]string{
+		"google.cloud.location.Locations": "google/cloud/location/locations.proto",
+		"google.iam.v1.IAMPolicy":         "google/iam/v1/iam_policy.proto",
+	}
+
+	mixinOwnerAPIs = map[string]string{
+		"google.cloud.location.Locations": "google/cloud/location",
+		"google.iam.v1.IAMPolicy":         "google/iam/v1",
+	}
 )
 
 // Type aliases for genproto service config types.
@@ -319,9 +333,38 @@ func isStable(v string) bool {
 	return v != "" && !strings.Contains(v, "alpha") && !strings.Contains(v, "beta")
 }
 
+// ResolveMixinProtos returns the googleapis-relative proto files of the mixins
+// for api. An explicit api.Mixins override (including an empty list) is used
+// as is; otherwise the mixins are extracted from the API's service config.
+func ResolveMixinProtos(primaryRoot string, api *config.API, language string) ([]string, error) {
+	if api.Mixins != nil {
+		return mixinProtoFilesFor(*api.Mixins)
+	}
+	mixins, err := extractMixins(primaryRoot, api.Path, language)
+	if err != nil {
+		return nil, err
+	}
+	return mixinProtoFilesFor(mixins)
+}
+
 // ExtractMixinProtos finds the service config for the given API path and language,
 // and returns the paths of the mixin protos configured in it.
+//
+// TODO(https://github.com/googleapis/librarian/issues/8052): remove once
+// librarian add stops writing mixins to additional_protos.
 func ExtractMixinProtos(primaryRoot, apiPath, language string) ([]string, error) {
+	mixins, err := extractMixins(primaryRoot, apiPath, language)
+	if err != nil {
+		return nil, err
+	}
+	return mixinProtoFilesFor(mixins)
+}
+
+// extractMixins finds the service config for the given API path and language,
+// and returns the sorted proto service names of the mixins configured in it
+// (skipping self-owned mixin services such as google/cloud/location or
+// google/iam/v1).
+func extractMixins(primaryRoot, apiPath, language string) ([]string, error) {
 	svcConfig, err := Find(primaryRoot, apiPath, language)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find service config for %s: %w", apiPath, err)
@@ -335,16 +378,32 @@ func ExtractMixinProtos(primaryRoot, apiPath, language string) ([]string, error)
 	}
 	var mixins []string
 	for _, api := range serviceConfig.GetApis() {
-		var mixinProto string
-		switch api.GetName() {
-		case "google.cloud.location.Locations":
-			mixinProto = "google/cloud/location/locations.proto"
-		case "google.iam.v1.IAMPolicy":
-			mixinProto = "google/iam/v1/iam_policy.proto"
-		default:
+		name := api.GetName()
+		if _, ok := mixinProtoFiles[name]; !ok {
 			continue
 		}
-		mixins = append(mixins, mixinProto)
+		if mixinOwnerAPIs[name] == apiPath {
+			continue
+		}
+		if !slices.Contains(mixins, name) {
+			mixins = append(mixins, name)
+		}
 	}
+	slices.Sort(mixins)
 	return mixins, nil
+}
+
+// mixinProtoFilesFor maps mixin service names (e.g.,
+// "google.cloud.location.Locations") to their googleapis-relative proto files
+// (e.g., "google/cloud/location/locations.proto").
+func mixinProtoFilesFor(mixins []string) ([]string, error) {
+	var protos []string
+	for _, name := range mixins {
+		file, ok := mixinProtoFiles[name]
+		if !ok {
+			return nil, fmt.Errorf("%w: %q", ErrUnknownMixin, name)
+		}
+		protos = append(protos, file)
+	}
+	return protos, nil
 }

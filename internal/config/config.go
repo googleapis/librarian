@@ -507,6 +507,8 @@ type API struct {
 	// When omitted (nil), mixins are derived from service.yaml on generate.
 	// When explicitly set (including an empty list to suppress), the configured
 	// value overrides derivation.
+	// Only Java and PHP use this field. Other languages handle mixins from
+	// service.yaml inside their generators.
 	Mixins *[]string `yaml:"mixins,omitempty"`
 
 	// Go contains Go-specific API configuration.
