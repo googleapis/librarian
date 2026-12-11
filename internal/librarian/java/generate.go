@@ -124,13 +124,16 @@ func generateAPI(ctx context.Context, params generateAPIParams) error {
 	googleapisDir := params.srcCfg.Root("googleapis")
 	allAdditionalProtosAbs, additionalProtosToGenerateAbs,
 		additionalProtosToCopyRel := processAdditionalProtos(javaAPI, googleapisDir)
-	mixins, err := serviceconfig.ResolveMixins(primaryDir, params.api, config.LanguageJava)
+	mixinProtos, err := serviceconfig.ResolveMixinProtos(primaryDir, params.api, config.LanguageJava)
 	if err != nil {
 		return err
 	}
-	allAdditionalProtosAbs, err = appendMixinProtos(allAdditionalProtosAbs, mixins, googleapisDir)
-	if err != nil {
-		return err
+	for _, p := range mixinProtos {
+		// Skip mixins already listed in additional_protos.
+		absPath := filepath.Join(googleapisDir, filepath.FromSlash(p))
+		if !slices.Contains(allAdditionalProtosAbs, absPath) {
+			allAdditionalProtosAbs = append(allAdditionalProtosAbs, absPath)
+		}
 	}
 
 	postParams := postProcessParams{
@@ -228,22 +231,6 @@ func processAdditionalProtos(javaAPI *config.JavaAPI, googleapisDir string) (all
 		}
 	}
 	return
-}
-
-// appendMixinProtos resolves mixin service names to absolute proto paths and
-// appends any that are not already present in allAbs.
-func appendMixinProtos(allAbs, mixins []string, googleapisDir string) ([]string, error) {
-	for _, name := range mixins {
-		relPath, err := serviceconfig.MixinProtoFile(name)
-		if err != nil {
-			return nil, err
-		}
-		absPath := filepath.Join(googleapisDir, filepath.FromSlash(relPath))
-		if !slices.Contains(allAbs, absPath) {
-			allAbs = append(allAbs, absPath)
-		}
-	}
-	return allAbs, nil
 }
 
 // deriveProtosToCopy resolves absolute and relative paths for API and additional protos.

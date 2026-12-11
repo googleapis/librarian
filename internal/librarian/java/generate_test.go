@@ -926,56 +926,6 @@ func TestGenerateAPI_Gating(t *testing.T) {
 	}
 }
 
-func TestAppendMixinProtos(t *testing.T) {
-	googleapisDir := "/path/to/googleapis"
-	locAbs := filepath.Join(googleapisDir, "google/cloud/location/locations.proto")
-	iamAbs := filepath.Join(googleapisDir, "google/iam/v1/iam_policy.proto")
-	commonAbs := filepath.Join(googleapisDir, commonResourcesProto)
-
-	for _, test := range []struct {
-		name   string
-		allAbs []string
-		mixins []string
-		want   []string
-	}{
-		{
-			name:   "nil mixins",
-			allAbs: []string{commonAbs},
-			mixins: nil,
-			want:   []string{commonAbs},
-		},
-		{
-			name:   "appends mixins",
-			allAbs: []string{commonAbs},
-			mixins: []string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
-			want:   []string{commonAbs, locAbs, iamAbs},
-		},
-		{
-			name:   "dedupes against existing additional_protos",
-			allAbs: []string{commonAbs, locAbs},
-			mixins: []string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
-			want:   []string{commonAbs, locAbs, iamAbs},
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			got, err := appendMixinProtos(test.allAbs, test.mixins, googleapisDir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if diff := cmp.Diff(test.want, got); diff != "" {
-				t.Errorf("mismatch (-want +got):\n%s", diff)
-			}
-		})
-	}
-}
-
-func TestAppendMixinProtos_Error(t *testing.T) {
-	_, gotErr := appendMixinProtos(nil, []string{"google.example.v1.Unknown"}, "/path/to/googleapis")
-	if !errors.Is(gotErr, serviceconfig.ErrUnknownMixin) {
-		t.Errorf("appendMixinProtos() error = %v, wantErr %v", gotErr, serviceconfig.ErrUnknownMixin)
-	}
-}
-
 func assertDirExists(t *testing.T, path string, want bool, desc string) bool {
 	t.Helper()
 	_, err := os.Stat(path)

@@ -524,42 +524,6 @@ func TestExtractMixinProtos_Error(t *testing.T) {
 	}
 }
 
-func TestMixinProtoFile(t *testing.T) {
-	for _, test := range []struct {
-		name        string
-		serviceName string
-		want        string
-	}{
-		{
-			name:        "locations",
-			serviceName: "google.cloud.location.Locations",
-			want:        "google/cloud/location/locations.proto",
-		},
-		{
-			name:        "iam policy",
-			serviceName: "google.iam.v1.IAMPolicy",
-			want:        "google/iam/v1/iam_policy.proto",
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			got, err := MixinProtoFile(test.serviceName)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got != test.want {
-				t.Errorf("MixinProtoFile(%q) = %q, want %q", test.serviceName, got, test.want)
-			}
-		})
-	}
-}
-
-func TestMixinProtoFile_Error(t *testing.T) {
-	_, gotErr := MixinProtoFile("google.example.v1.Unknown")
-	if !errors.Is(gotErr, ErrUnknownMixin) {
-		t.Errorf("MixinProtoFile() error = %v, wantErr %v", gotErr, ErrUnknownMixin)
-	}
-}
-
 func TestExtractMixins(t *testing.T) {
 	dir := t.TempDir()
 	writeSvcCfg := func(apiPath, filename, body string) {
@@ -621,7 +585,7 @@ apis:
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := ExtractMixins(dir, test.apiPath, config.LanguageJava)
+			got, err := extractMixins(dir, test.apiPath, config.LanguageJava)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -632,7 +596,7 @@ apis:
 	}
 }
 
-func TestResolveMixins(t *testing.T) {
+func TestResolveMixinProtos(t *testing.T) {
 	dir := t.TempDir()
 	apiDir := filepath.Join(dir, "google/example/v1")
 	if err := os.MkdirAll(apiDir, 0o755); err != nil {
@@ -656,22 +620,22 @@ apis:
 	}{
 		{
 			name: "derives from service config when nil",
-			want: []string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
+			want: []string{"google/cloud/location/locations.proto", "google/iam/v1/iam_policy.proto"},
 		},
 		{
 			name:   "explicit empty list suppresses derivation",
 			mixins: &[]string{},
-			want:   []string{},
+			want:   nil,
 		},
 		{
 			name:   "explicit override wins over service config",
 			mixins: &[]string{"google.iam.v1.IAMPolicy"},
-			want:   []string{"google.iam.v1.IAMPolicy"},
+			want:   []string{"google/iam/v1/iam_policy.proto"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			api := &config.API{Path: "google/example/v1", Mixins: test.mixins}
-			got, err := ResolveMixins(dir, api, config.LanguageJava)
+			got, err := ResolveMixinProtos(dir, api, config.LanguageJava)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -679,5 +643,13 @@ apis:
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestResolveMixinProtos_Error(t *testing.T) {
+	api := &config.API{Path: "google/example/v1", Mixins: &[]string{"google.example.v1.Unknown"}}
+	_, gotErr := ResolveMixinProtos(t.TempDir(), api, config.LanguageJava)
+	if !errors.Is(gotErr, ErrUnknownMixin) {
+		t.Errorf("ResolveMixinProtos() error = %v, wantErr %v", gotErr, ErrUnknownMixin)
 	}
 }
