@@ -362,44 +362,25 @@ func TestGenerateOffboarded(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			cargo, err := os.ReadFile(filepath.Join(outDir, "Cargo.toml"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(string(cargo), fmt.Sprintf(`name                   = %q`, lib.Name)) {
-				t.Errorf("Cargo.toml missing package name %q:\n%s", lib.Name, cargo)
-			}
-			if !strings.Contains(string(cargo), "(Decommissioned)") {
-				t.Errorf("Cargo.toml missing decommissioned description:\n%s", cargo)
-			}
-			if strings.Contains(string(cargo), "[dependencies]") {
-				t.Errorf("Cargo.toml should not have [dependencies]:\n%s", cargo)
-			}
+			cargo := testhelper.ReadFile(t, outDir, "Cargo.toml")
+			testhelper.CheckContains(t, "Cargo.toml", cargo,
+				fmt.Sprintf("name                   = %q", lib.Name),
+				"(Decommissioned)",
+			)
+			testhelper.CheckNotContains(t, "Cargo.toml", cargo, "[dependencies]")
 
-			readme, err := os.ReadFile(filepath.Join(outDir, "README.md"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(string(readme), "This service is decommissioned.") {
-				t.Errorf("README.md missing decommissioned notice:\n%s", readme)
-			}
+			readme := testhelper.ReadFile(t, outDir, "README.md")
+			testhelper.CheckContains(t, "README.md", readme, "This service is decommissioned.")
 
-			libRs, err := os.ReadFile(filepath.Join(outDir, "src", "lib.rs"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(string(libRs), "This service has been decommissioned.") {
-				t.Errorf("src/lib.rs missing decommissioned warning:\n%s", libRs)
-			}
+			libRs := testhelper.ReadFile(t, outDir, "src", "lib.rs")
+			testhelper.CheckContains(t, "src/lib.rs", libRs, "This service has been decommissioned.")
 
 			for _, unexpected := range []string{
 				".repo-metadata.json",
 				filepath.Join("src", "client.rs"),
 				filepath.Join("src", "model.rs"),
 			} {
-				if _, err := os.Stat(filepath.Join(outDir, unexpected)); !errors.Is(err, fs.ErrNotExist) {
-					t.Errorf("unexpected file %s exists (err=%v)", unexpected, err)
-				}
+				testhelper.CheckFileNotExist(t, outDir, unexpected)
 			}
 		})
 	}
