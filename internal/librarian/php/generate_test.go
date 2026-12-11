@@ -837,7 +837,7 @@ func TestMergeMixinProtos(t *testing.T) {
 	for _, test := range []struct {
 		name             string
 		additionalProtos []string
-		mixins           *[]string
+		mixins           []string
 		want             []string
 	}{
 		{
@@ -849,7 +849,7 @@ func TestMergeMixinProtos(t *testing.T) {
 		{
 			name:             "appends mixins",
 			additionalProtos: []string{"google/type/expr.proto"},
-			mixins:           &[]string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
+			mixins:           []string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
 			want: []string{
 				"google/type/expr.proto",
 				"google/cloud/location/locations.proto",
@@ -859,7 +859,7 @@ func TestMergeMixinProtos(t *testing.T) {
 		{
 			name:             "dedupes against existing additional_protos",
 			additionalProtos: []string{"google/cloud/location/locations.proto"},
-			mixins:           &[]string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
+			mixins:           []string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
 			want: []string{
 				"google/cloud/location/locations.proto",
 				"google/iam/v1/iam_policy.proto",
@@ -879,7 +879,7 @@ func TestMergeMixinProtos(t *testing.T) {
 }
 
 func TestMergeMixinProtos_Error(t *testing.T) {
-	_, gotErr := mergeMixinProtos(nil, &[]string{"google.example.v1.Unknown"})
+	_, gotErr := mergeMixinProtos(nil, []string{"google.example.v1.Unknown"})
 	if !errors.Is(gotErr, serviceconfig.ErrUnknownMixin) {
 		t.Errorf("mergeMixinProtos() error = %v, wantErr %v", gotErr, serviceconfig.ErrUnknownMixin)
 	}

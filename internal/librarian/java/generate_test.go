@@ -935,7 +935,7 @@ func TestAppendMixinProtos(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		allAbs []string
-		mixins *[]string
+		mixins []string
 		want   []string
 	}{
 		{
@@ -947,13 +947,13 @@ func TestAppendMixinProtos(t *testing.T) {
 		{
 			name:   "appends mixins",
 			allAbs: []string{commonAbs},
-			mixins: &[]string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
+			mixins: []string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
 			want:   []string{commonAbs, locAbs, iamAbs},
 		},
 		{
 			name:   "dedupes against existing additional_protos",
 			allAbs: []string{commonAbs, locAbs},
-			mixins: &[]string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
+			mixins: []string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
 			want:   []string{commonAbs, locAbs, iamAbs},
 		},
 	} {
@@ -970,7 +970,7 @@ func TestAppendMixinProtos(t *testing.T) {
 }
 
 func TestAppendMixinProtos_Error(t *testing.T) {
-	_, gotErr := appendMixinProtos(nil, &[]string{"google.example.v1.Unknown"}, "/path/to/googleapis")
+	_, gotErr := appendMixinProtos(nil, []string{"google.example.v1.Unknown"}, "/path/to/googleapis")
 	if !errors.Is(gotErr, serviceconfig.ErrUnknownMixin) {
 		t.Errorf("appendMixinProtos() error = %v, wantErr %v", gotErr, serviceconfig.ErrUnknownMixin)
 	}

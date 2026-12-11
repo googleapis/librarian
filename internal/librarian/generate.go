@@ -31,7 +31,6 @@ import (
 	"github.com/googleapis/librarian/internal/librarian/ruby"
 	"github.com/googleapis/librarian/internal/librarian/rust"
 	"github.com/googleapis/librarian/internal/librarian/swift"
-	"github.com/googleapis/librarian/internal/serviceconfig"
 	"github.com/googleapis/librarian/internal/sources"
 	"github.com/googleapis/librarian/internal/yaml"
 	"github.com/urfave/cli/v3"
@@ -140,63 +139,10 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 		return fmt.Errorf("%w: %q", ErrLibraryNotFound, libraryName)
 	}
 
-	libraries, err = resolveLibraryMixins(cfg.Language, libraries, sources)
-	if err != nil {
-		return err
-	}
 	if err := cleanLibraries(cfg.Language, libraries); err != nil {
 		return err
 	}
 	return generateLibraries(ctx, cfg, libraries, sources)
-}
-
-// resolveLibraryMixins resolves api.Mixins for languages that pass mixin
-// protos to protoc on generate (Java and PHP).
-// Explicit api.Mixins overrides (including an empty slice) take precedence and
-// skip reading service.yaml. Each library gets its own copy of its APIs so
-// that libraries sharing API pointers (such as a stable library and its
-// preview variant) resolve mixins independently.
-func resolveLibraryMixins(language string, libraries []*config.Library, srcs *sources.Sources) ([]*config.Library, error) {
-	if language != config.LanguageJava && language != config.LanguagePhp {
-		return libraries, nil
-	}
-	for _, lib := range libraries {
-		var primaryRoot string
-		if srcs != nil {
-			srcCfg := sources.NewSourceConfig(srcs, lib.Roots)
-			if len(srcCfg.ActiveRoots) > 0 {
-				primaryRoot = srcCfg.Root(srcCfg.ActiveRoots[0])
-			}
-		}
-		apis := make([]*config.API, len(lib.APIs))
-		for i, api := range lib.APIs {
-			copied := *api
-			apis[i] = &copied
-			if copied.Mixins != nil {
-				// Validate overrides before cleaning so an invalid name fails
-				// without deleting existing generated code.
-				for _, name := range *copied.Mixins {
-					if _, err := serviceconfig.MixinProtoFile(name); err != nil {
-						return nil, fmt.Errorf("library %q api %q: %w", lib.Name, copied.Path, err)
-					}
-				}
-				continue
-			}
-			if primaryRoot == "" {
-				continue
-			}
-			mixins, err := serviceconfig.ExtractMixins(primaryRoot, copied.Path, language)
-			if err != nil {
-				return nil, fmt.Errorf("library %q api %q: %w", lib.Name, copied.Path, err)
-			}
-			if mixins == nil {
-				mixins = []string{}
-			}
-			copied.Mixins = &mixins
-		}
-		lib.APIs = apis
-	}
-	return libraries, nil
 }
 
 // cleanLibraries iterates over all the given libraries sequentially,

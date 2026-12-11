@@ -378,6 +378,16 @@ func ExtractMixins(primaryRoot, apiPath, language string) ([]string, error) {
 	return mixins, nil
 }
 
+// ResolveMixins returns the mixin service names for api. An explicit
+// api.Mixins override (including an empty list) is returned as is; otherwise
+// the mixins are extracted from the API's service config.
+func ResolveMixins(primaryRoot string, api *config.API, language string) ([]string, error) {
+	if api.Mixins != nil {
+		return *api.Mixins, nil
+	}
+	return ExtractMixins(primaryRoot, api.Path, language)
+}
+
 // ExtractMixinProtos finds the service config for the given API path and language,
 // and returns the paths of the mixin protos configured in it.
 //

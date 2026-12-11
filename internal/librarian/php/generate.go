@@ -192,7 +192,11 @@ func generateGAPIC(ctx context.Context, params *generateAPIParams, pc *config.Pr
 		return err
 	}
 	opts := gapicOpts(params.api, apiMetadata, grpcSrvConfigAbsPath, serviceYamlAbsPath, gapicYamlAbsPath)
-	additionalProtos, err := mergeMixinProtos(params.api.PHP.AdditionalProtos, params.api.Mixins)
+	mixins, err := serviceconfig.ResolveMixins(googleapisDir, params.api, config.LanguagePhp)
+	if err != nil {
+		return err
+	}
+	additionalProtos, err := mergeMixinProtos(params.api.PHP.AdditionalProtos, mixins)
 	if err != nil {
 		return err
 	}
@@ -210,12 +214,9 @@ func generateGAPIC(ctx context.Context, params *generateAPIParams, pc *config.Pr
 
 // mergeMixinProtos returns additionalProtos combined with proto paths for any
 // configured mixins, deduplicating entries already present in additionalProtos.
-func mergeMixinProtos(additionalProtos []string, mixins *[]string) ([]string, error) {
+func mergeMixinProtos(additionalProtos, mixins []string) ([]string, error) {
 	result := slices.Clone(additionalProtos)
-	if mixins == nil {
-		return result, nil
-	}
-	for _, name := range *mixins {
+	for _, name := range mixins {
 		relPath, err := serviceconfig.MixinProtoFile(name)
 		if err != nil {
 			return nil, err

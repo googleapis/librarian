@@ -631,3 +631,53 @@ apis:
 		})
 	}
 }
+
+func TestResolveMixins(t *testing.T) {
+	dir := t.TempDir()
+	apiDir := filepath.Join(dir, "google/example/v1")
+	if err := os.MkdirAll(apiDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(apiDir, "example_v1.yaml"), []byte(`type: google.api.Service
+config_version: 3
+name: example.googleapis.com
+apis:
+- name: google.example.v1.ExampleService
+- name: google.cloud.location.Locations
+- name: google.iam.v1.IAMPolicy
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name   string
+		mixins *[]string
+		want   []string
+	}{
+		{
+			name: "derives from service config when nil",
+			want: []string{"google.cloud.location.Locations", "google.iam.v1.IAMPolicy"},
+		},
+		{
+			name:   "explicit empty list suppresses derivation",
+			mixins: &[]string{},
+			want:   []string{},
+		},
+		{
+			name:   "explicit override wins over service config",
+			mixins: &[]string{"google.iam.v1.IAMPolicy"},
+			want:   []string{"google.iam.v1.IAMPolicy"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := &config.API{Path: "google/example/v1", Mixins: test.mixins}
+			got, err := ResolveMixins(dir, api, config.LanguageJava)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

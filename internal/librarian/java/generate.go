@@ -124,7 +124,11 @@ func generateAPI(ctx context.Context, params generateAPIParams) error {
 	googleapisDir := params.srcCfg.Root("googleapis")
 	allAdditionalProtosAbs, additionalProtosToGenerateAbs,
 		additionalProtosToCopyRel := processAdditionalProtos(javaAPI, googleapisDir)
-	allAdditionalProtosAbs, err := appendMixinProtos(allAdditionalProtosAbs, params.api.Mixins, googleapisDir)
+	mixins, err := serviceconfig.ResolveMixins(primaryDir, params.api, config.LanguageJava)
+	if err != nil {
+		return err
+	}
+	allAdditionalProtosAbs, err = appendMixinProtos(allAdditionalProtosAbs, mixins, googleapisDir)
 	if err != nil {
 		return err
 	}
@@ -228,11 +232,8 @@ func processAdditionalProtos(javaAPI *config.JavaAPI, googleapisDir string) (all
 
 // appendMixinProtos resolves mixin service names to absolute proto paths and
 // appends any that are not already present in allAbs.
-func appendMixinProtos(allAbs []string, mixins *[]string, googleapisDir string) ([]string, error) {
-	if mixins == nil {
-		return allAbs, nil
-	}
-	for _, name := range *mixins {
+func appendMixinProtos(allAbs, mixins []string, googleapisDir string) ([]string, error) {
+	for _, name := range mixins {
 		relPath, err := serviceconfig.MixinProtoFile(name)
 		if err != nil {
 			return nil, err
