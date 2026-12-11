@@ -20,6 +20,9 @@ inputs:
   protoc-checksum:
     description: "The SHA512 checksum of the protoc zip file. Required if version is specified."
     required: false
+  version:
+    description: "The librarian version to install (e.g. v0.57.0 or latest). Defaults to the version field in librarian.yaml."
+    required: false
 runs:
   using: composite
   steps:
@@ -32,10 +35,34 @@ runs:
         checksum: ${{ inputs.protoc-checksum }}
     - name: Install librarian
       run: |
-        VERSION="latest"
-        if [ -f librarian.yaml ]; then
-          VERSION=$(sed -n 's/^version: *//p' librarian.yaml)
+        set -euo pipefail
+        if [[ -z "$VERSION" ]]; then
+          if [[ ! -f librarian.yaml ]]; then
+            echo "::error::librarian.yaml not found in $PWD; set the version input to choose a librarian version (e.g. latest)"
+            exit 1
+          fi
+          VERSION=$(awk '/^version:/ {sub(/^version:[[:space:]]*/, ""); sub(/(^|[[:space:]])#.*$/, ""); sub(/[[:space:]]+$/, ""); print}' librarian.yaml)
+          if [[ $VERSION =~ ^\"(.*)\"$ || $VERSION =~ ^\'(.*)\'$ ]]; then
+            VERSION=${BASH_REMATCH[1]}
+          fi
+        fi
+        if [[ ! "$VERSION" =~ ^[A-Za-z0-9._/+-]+$ ]]; then
+          echo "::error::invalid librarian version; set exactly one version in librarian.yaml or the version input, matching ^[A-Za-z0-9._/+-]+\$"
+          printf 'got: %q\n' "$VERSION" >&2
+          exit 1
         fi
         go install tool
-        go install github.com/googleapis/librarian/cmd/librarian@$VERSION
+        echo "Installing librarian $VERSION"
+        go install "github.com/googleapis/librarian/cmd/librarian@$VERSION"
+        INSTALLED=$(librarian version)
+        echo "$INSTALLED ($(command -v librarian))"
+        # Queries such as latest, branches, and commits are only logged, since
+        # they resolve to a version that is not known in advance. Branch names
+        # shaped like prereleases are indistinguishable from prereleases.
+        if [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ && "${INSTALLED##* }" != "$VERSION" ]]; then
+          echo "::error::installed librarian ${INSTALLED##* }, want $VERSION"
+          exit 1
+        fi
       shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
