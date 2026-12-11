@@ -130,6 +130,8 @@ func generateAPI(ctx context.Context, params generateAPIParams) error {
 	}
 	for _, p := range mixinProtos {
 		// Skip mixins already listed in additional_protos.
+		// TODO(https://github.com/googleapis/librarian/issues/8052): remove
+		// mixin entries from additional_protos so this skip is no longer needed.
 		absPath := filepath.Join(googleapisDir, filepath.FromSlash(p))
 		if !slices.Contains(allAdditionalProtosAbs, absPath) {
 			allAdditionalProtosAbs = append(allAdditionalProtosAbs, absPath)

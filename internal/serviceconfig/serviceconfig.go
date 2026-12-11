@@ -37,6 +37,19 @@ import (
 var (
 	// ErrReadServiceConfig is returned when a service config file cannot be read or parsed.
 	ErrReadServiceConfig = errors.New("failed to read service config")
+
+	// ErrUnknownMixin is returned when a mixin service name is not recognized.
+	ErrUnknownMixin = errors.New("unknown mixin service name")
+
+	mixinProtoFiles = map[string]string{
+		"google.cloud.location.Locations": "google/cloud/location/locations.proto",
+		"google.iam.v1.IAMPolicy":         "google/iam/v1/iam_policy.proto",
+	}
+
+	mixinOwnerAPIs = map[string]string{
+		"google.cloud.location.Locations": "google/cloud/location",
+		"google.iam.v1.IAMPolicy":         "google/iam/v1",
+	}
 )
 
 // Type aliases for genproto service config types.
@@ -319,21 +332,6 @@ func SortAPIs(apis []*config.API) {
 func isStable(v string) bool {
 	return v != "" && !strings.Contains(v, "alpha") && !strings.Contains(v, "beta")
 }
-
-var (
-	// ErrUnknownMixin is returned when a mixin service name is not recognized.
-	ErrUnknownMixin = errors.New("unknown mixin service name")
-
-	mixinProtoFiles = map[string]string{
-		"google.cloud.location.Locations": "google/cloud/location/locations.proto",
-		"google.iam.v1.IAMPolicy":         "google/iam/v1/iam_policy.proto",
-	}
-
-	mixinOwnerAPIs = map[string]string{
-		"google.cloud.location.Locations": "google/cloud/location",
-		"google.iam.v1.IAMPolicy":         "google/iam/v1",
-	}
-)
 
 // ResolveMixinProtos returns the googleapis-relative proto files of the mixins
 // for api. An explicit api.Mixins override (including an empty list) is used

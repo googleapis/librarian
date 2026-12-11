@@ -199,6 +199,8 @@ func generateGAPIC(ctx context.Context, params *generateAPIParams, pc *config.Pr
 	additionalProtos := slices.Clone(params.api.PHP.AdditionalProtos)
 	for _, p := range mixinProtos {
 		// Skip mixins already listed in additional_protos.
+		// TODO(https://github.com/googleapis/librarian/issues/8052): remove
+		// mixin entries from additional_protos so this skip is no longer needed.
 		if !slices.Contains(additionalProtos, p) {
 			additionalProtos = append(additionalProtos, p)
 		}
