@@ -17,7 +17,10 @@ package swift
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -420,5 +423,178 @@ func TestLibraryToModelConfig(t *testing.T) {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestGenerate_Offboarded(t *testing.T) {
+	for _, test := range []struct {
+		name           string
+		cfg            *config.Config
+		src            *sources.Sources
+		library        *config.Library
+		wantModuleName string
+		wantVersion    string
+	}{
+		{
+			name: "nil config and sources without protos",
+			cfg:  nil,
+			src:  nil,
+			library: &config.Library{
+				Name:          "google-cloud-tpu-v2",
+				Version:       "0.7.0",
+				CopyrightYear: "2026",
+				Offboarded:    true,
+			},
+			wantModuleName: "GoogleCloudTpuV2",
+			wantVersion:    "0.7.0",
+		},
+		{
+			name: "missing proto sources and bypasses dependency resolution and modules",
+			cfg: &config.Config{
+				Libraries: []*config.Library{
+					{Name: "google-gax", Version: "1.0.0"},
+				},
+			},
+			src: &sources.Sources{
+				Googleapis: filepath.Join(t.TempDir(), "does-not-exist"),
+			},
+			library: &config.Library{
+				Name:          "google-cloud-beyondcorp-appconnections-v1",
+				Version:       "0.8.0",
+				CopyrightYear: "2026",
+				Offboarded:    true,
+				Swift: &config.SwiftPackage{
+					LibraryNameOverride: "GoogleCloudBeyondCorpAppConnectionsV1",
+					Dependencies: []config.SwiftDependency{
+						{Name: "GoogleGax", Path: "pkgs/google-gax"},
+					},
+					Modules: []*config.SwiftModule{
+						{Output: "should/not/run", APIPath: "google/cloud/missing/v1"},
+					},
+				},
+			},
+			wantModuleName: "GoogleCloudBeyondCorpAppConnectionsV1",
+			wantVersion:    "0.8.0",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			outDir := filepath.Join(t.TempDir(), "swift-"+test.library.Name)
+			test.library.Output = outDir
+
+			if err := Generate(t.Context(), test.cfg, test.library, test.src); err != nil {
+				t.Fatal(err)
+			}
+
+			// Verify dependency versions were not resolved onto offboarded libraries.
+			if test.library.Swift != nil && len(test.library.Swift.Dependencies) > 0 {
+				if got := test.library.Swift.Dependencies[0].Version; got != "" {
+					t.Errorf("dependency version = %q, want empty (ResolveDependencyVersions should be skipped)", got)
+				}
+			}
+
+			wantFiles := []string{
+				".spi.yml",
+				"Package.swift",
+				"README.md",
+				filepath.Join("Sources", test.wantModuleName, test.wantModuleName+".docc", "Index.md"),
+				filepath.Join("Sources", test.wantModuleName, "PackageVersion.swift"),
+			}
+			for _, rel := range wantFiles {
+				if _, err := os.Stat(filepath.Join(outDir, rel)); err != nil {
+					t.Errorf("Stat(%s) returned error: %v", rel, err)
+				}
+			}
+			testhelper.CheckFileNotExist(t, outDir, ".repo-metadata.json")
+
+			versionContent := testhelper.ReadFile(t, outDir, "Sources", test.wantModuleName, "PackageVersion.swift")
+			testhelper.CheckContains(t, "PackageVersion.swift", versionContent,
+				`static let version: Swift.String = "`+test.wantVersion+`"`,
+			)
+		})
+	}
+}
+
+func TestGenerate_OffboardedFormatAndBuild(t *testing.T) {
+	testhelper.RequireCommand(t, "swift-format")
+
+	outDir := filepath.Join(t.TempDir(), "swift-google-cloud-beyondcorp-appconnections-v1")
+	library := &config.Library{
+		Name:          "google-cloud-beyondcorp-appconnections-v1",
+		Version:       "0.8.0",
+		CopyrightYear: "2026",
+		Offboarded:    true,
+		Output:        outDir,
+		Swift: &config.SwiftPackage{
+			LibraryNameOverride: "GoogleCloudBeyondCorpAppConnectionsV1",
+		},
+	}
+
+	if err := Generate(t.Context(), nil, library, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := Format(t.Context(), library); err != nil {
+		t.Fatal(err)
+	}
+
+	lintCmd := exec.CommandContext(
+		t.Context(),
+		"swift-format", "lint", "--strict", "-r",
+		filepath.Join(outDir, "Sources"),
+		filepath.Join(outDir, "Package.swift"),
+	)
+	if out, err := lintCmd.CombinedOutput(); err != nil {
+		t.Fatalf("swift-format lint --strict failed: %v\n%s", err, out)
+	}
+
+	t.Run("swift build", func(t *testing.T) {
+		if testing.Short() {
+			t.Skip("slow test: compiles swift tombstone package")
+		}
+		testhelper.RequireCommand(t, "swift")
+
+		args := []string{"build", "--package-path", outDir, "-Xswiftc", "-warnings-as-errors"}
+		if _, err := os.Stat("/usr/bin/gcc"); err == nil {
+			args = append(args, "-Xcc", "--gcc-toolchain=/usr", "-Xcxx", "--gcc-toolchain=/usr")
+		}
+		cmd := exec.CommandContext(t.Context(), "swift", args...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("swift %v failed: %v\n%s", args, err, out)
+		}
+	})
+}
+
+func TestFormat_OffboardedIgnoresModules(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("skipping on windows, shell script stub does not work")
+	}
+	binDir := t.TempDir()
+	argsFile := filepath.Join(t.TempDir(), "args.txt")
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + argsFile + "'\n"
+	testhelper.WriteExecutable(t, filepath.Join(binDir, "swift-format"), stub)
+	t.Setenv("PATH", binDir)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+
+	rootDir := filepath.Join(t.TempDir(), "swift-google-cloud-tpu-v2")
+	staleModuleDir := filepath.Join(rootDir, "Sources", "GoogleCloudTpuV2", "version")
+	library := &config.Library{
+		Name:       "google-cloud-tpu-v2",
+		Offboarded: true,
+		Output:     rootDir,
+		Swift: &config.SwiftPackage{
+			Modules: []*config.SwiftModule{
+				{Output: staleModuleDir},
+			},
+		},
+	}
+
+	if err := Format(t.Context(), library); err != nil {
+		t.Fatal(err)
+	}
+
+	gotArgs := strings.Fields(testhelper.ReadFile(t, argsFile))
+	wantArgs := []string{"format", "--in-place", "--recursive", rootDir}
+	if diff := cmp.Diff(wantArgs, gotArgs); diff != "" {
+		t.Errorf("swift-format args mismatch (-want +got):\n%s", diff)
 	}
 }
