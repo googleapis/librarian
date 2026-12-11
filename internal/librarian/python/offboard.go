@@ -15,7 +15,7 @@
 package python
 
 import (
-	"path/filepath"
+	"path"
 	"slices"
 
 	"github.com/googleapis/librarian/internal/config"
@@ -24,10 +24,11 @@ import (
 )
 
 // OffboardAPI cleans up Python-specific configuration after apiPath is removed
-// from lib.APIs, updating default_version when the removed API supplied it.
-func OffboardAPI(lib *config.Library, apiPath string) error {
+// from lib.APIs, updating default_version when the removed API supplied it and
+// returning the updated library.
+func OffboardAPI(lib *config.Library, apiPath string) (*config.Library, error) {
 	if lib == nil || lib.Python == nil {
-		return nil
+		return lib, nil
 	}
 	py := lib.Python
 	if py.OptArgsByAPI != nil {
@@ -52,13 +53,13 @@ func OffboardAPI(lib *config.Library, apiPath string) error {
 	}
 	var err error
 	if lib.Python, err = yaml.ClearIfEmpty(py); err != nil {
-		return err
+		return nil, err
 	}
-	return nil
+	return lib, nil
 }
 
 func matchesAPIVersion(apiPath, version string) bool {
-	return serviceconfig.ExtractVersion(apiPath) == version || filepath.Base(apiPath) == version
+	return serviceconfig.ExtractVersion(apiPath) == version || path.Base(apiPath) == version
 }
 
 func selectDefaultVersion(lib *config.Library) string {

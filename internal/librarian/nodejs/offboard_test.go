@@ -180,8 +180,8 @@ func TestOffboardAPI(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			OffboardAPI(test.lib, test.apiPath)
-			if diff := cmp.Diff(test.want, test.lib); diff != "" {
+			got := OffboardAPI(test.lib, test.apiPath)
+			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})

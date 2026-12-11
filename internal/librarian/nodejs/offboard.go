@@ -16,7 +16,7 @@ package nodejs
 
 import (
 	"cmp"
-	"path/filepath"
+	"path"
 	"slices"
 
 	"github.com/googleapis/librarian/internal/config"
@@ -24,30 +24,32 @@ import (
 )
 
 // OffboardAPI updates Node.js-specific configuration after apiPath is removed
-// from lib.APIs, updating default_version when the removed API supplied it.
-func OffboardAPI(lib *config.Library, apiPath string) {
+// from lib.APIs, updating default_version when the removed API supplied it and
+// returning the updated library.
+func OffboardAPI(lib *config.Library, apiPath string) *config.Library {
 	if lib == nil || lib.Nodejs == nil || lib.Nodejs.DefaultVersion == "" {
-		return
+		return lib
 	}
 	if !matchesAPIVersion(apiPath, lib.Nodejs.DefaultVersion) {
-		return
+		return lib
 	}
 	hasRemaining := slices.ContainsFunc(lib.APIs, func(api *config.API) bool {
 		return matchesAPIVersion(api.Path, lib.Nodejs.DefaultVersion)
 	})
 	if hasRemaining {
-		return
+		return lib
 	}
 	if len(lib.APIs) == 0 {
 		lib.Nodejs.DefaultVersion = ""
-		return
+		return lib
 	}
 	candidates := slices.Clone(lib.APIs)
 	serviceconfig.SortAPIs(candidates)
 	best := candidates[0].Path
-	lib.Nodejs.DefaultVersion = cmp.Or(serviceconfig.ExtractVersion(best), filepath.Base(best))
+	lib.Nodejs.DefaultVersion = cmp.Or(serviceconfig.ExtractVersion(best), path.Base(best))
+	return lib
 }
 
 func matchesAPIVersion(apiPath, version string) bool {
-	return serviceconfig.ExtractVersion(apiPath) == version || filepath.Base(apiPath) == version
+	return serviceconfig.ExtractVersion(apiPath) == version || path.Base(apiPath) == version
 }

@@ -300,10 +300,11 @@ func TestOffboardAPI(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if err := OffboardAPI(test.lib, test.apiPath); err != nil {
+			got, err := OffboardAPI(test.lib, test.apiPath)
+			if err != nil {
 				t.Fatal(err)
 			}
-			if diff := cmp.Diff(test.want, test.lib); diff != "" {
+			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
