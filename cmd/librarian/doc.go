@@ -103,14 +103,18 @@ A typical librarian workflow for adding a new client library is:
 	librarian add <api>            # onboard a new API into librarian.yaml
 	librarian generate <library>   # generate the client library
 
-# Offboard a decommissioned client library
+# Offboard a decommissioned client library or API version
 
 Usage:
 
-	librarian offboard <library>
+	librarian offboard <library | api>
 
-offboard marks a library (or <library>-preview variant) as offboarded in
-librarian.yaml and removes obsolete API, generation, and skip configuration.
+offboard decommissions an entire client library or removes a single
+decommissioned API version from an existing library in librarian.yaml.
+
+When given a library name (or <library>-preview), offboard marks that
+library (or its preview variant) with offboarded: true and removes obsolete
+API, generation, and skip configuration.
 
 In languages with explicit tombstone support (Rust and Swift), running
 librarian generate after offboarding replaces the library with a minimal
@@ -118,9 +122,19 @@ tombstone package without reading upstream protos, and the next release
 publishes that tombstone once. In all other languages, offboarded libraries
 are skipped during generation and release.
 
+When given an API path (containing "/", or prefixed with "preview/"),
+offboard removes that API path from any matching library (and its preview
+variant). For libraries with other remaining APIs, only that API entry and
+its per-API language settings (such as Python opt_args_by_api,
+proto_only_apis, and Python or Node.js default_version) are updated. When
+the removed API is the library's only configured API, the entire library is
+marked offboarded: true.
+
 Examples:
 
 	librarian offboard google-cloud-beyondcorp-appconnections-v1
+	librarian offboard google/shopping/merchant/accounts/v1beta
+	librarian offboard preview/google/cloud/secretmanager/v1beta
 
 A typical librarian workflow for offboarding a decommissioned library is:
 
