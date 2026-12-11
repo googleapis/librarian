@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.58.0](https://github.com/googleapis/librarian/compare/v0.57.0...v0.58.0) (2026-12-11)
+
+
+### Features
+
+* **internal/librarian:** derive mixins on generate for Java and PHP ([#8061](https://github.com/googleapis/librarian/issues/8061)) ([0133a56](https://github.com/googleapis/librarian/commit/0133a562eb128789ee9755a484aa0da3c8b22382)), refs [#8052](https://github.com/googleapis/librarian/issues/8052)
+* **librarian/ruby:** detect active wrappers ([#8058](https://github.com/googleapis/librarian/issues/8058)) ([1737d94](https://github.com/googleapis/librarian/commit/1737d9425c1423b8e5561699576bbe364bc1bc00))
+* **librarian/swift:** add offboard support ([#8068](https://github.com/googleapis/librarian/issues/8068)) ([8ec074f](https://github.com/googleapis/librarian/commit/8ec074fe770fc31b3aa86f6f6fd47f5fd42c88b4))
+* **librarian:** add API offboard helpers ([#8059](https://github.com/googleapis/librarian/issues/8059)) ([4494a09](https://github.com/googleapis/librarian/commit/4494a09d3af6389bb349abf18333fb0193ae7e03))
+* **librarian:** add offboarded library config ([#8046](https://github.com/googleapis/librarian/issues/8046)) ([63a6e25](https://github.com/googleapis/librarian/commit/63a6e25a34efb039ca4817ab401cf80b087c3da7))
+* **librarian:** handle offboarded in bump ([#8060](https://github.com/googleapis/librarian/issues/8060)) ([3ce9a7e](https://github.com/googleapis/librarian/commit/3ce9a7e21d434ed813f9205ab8c622ca3b2c3145))
+* **rust:** add tombstone crate support ([#8056](https://github.com/googleapis/librarian/issues/8056)) ([f5629e1](https://github.com/googleapis/librarian/commit/f5629e1105bb75fe85de4abbf19acaa0a3cf6c00))
+* **sidekick/swift:** add tombstone templates ([#8057](https://github.com/googleapis/librarian/issues/8057)) ([cfb8ce8](https://github.com/googleapis/librarian/commit/cfb8ce8a2b9b155afe25f9a42d4b0a6f512c1a77))
+
 ## [0.57.0](https://github.com/googleapis/librarian/compare/v0.56.0...v0.57.0) (2026-12-10)
 
 
