@@ -64,6 +64,17 @@ func TestGenerateDocIndex_Rust(t *testing.T) {
 					{Path: "google/cloud/compute/v1"},
 				},
 			},
+			{
+				Name:       "google-cloud-beyondcorp-appconnections-v1",
+				Offboarded: true,
+			},
+			{
+				Name:       "google-cloud-decommissioned-with-apis-v1",
+				Offboarded: true,
+				APIs: []*config.API{
+					{Path: "google/cloud/doesnotexist/v1"},
+				},
+			},
 		},
 	}
 
@@ -153,6 +164,11 @@ func TestGenerateDocIndex_Swift(t *testing.T) {
 				APIs: []*config.API{
 					{Path: "google/cloud/compute/v1"},
 				},
+			},
+			{
+				Name:       "google-cloud-beyondcorp-appconnections-v1",
+				Version:    "0.7.0",
+				Offboarded: true,
 			},
 		},
 	}

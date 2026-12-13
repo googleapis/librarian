@@ -55,7 +55,7 @@ func Fill(library *config.Library) (*config.Library, error) {
 	if library.Java.GroupID == "" {
 		library.Java.GroupID = defaultGroupID
 	}
-	if library.Java.ReleasedVersion == "" && !library.SkipGenerate && library.Version != "" {
+	if library.Java.ReleasedVersion == "" && !library.SkipGenerate && !library.Offboarded && library.Version != "" {
 		derived, err := deriveLastReleasedVersion(library.Version)
 		if err != nil {
 			return nil, fmt.Errorf("library %q: %w", library.Name, err)
@@ -126,7 +126,6 @@ func Tidy(library *config.Library) (*config.Library, error) {
 		}
 		tidyReleasedVersion(library)
 		tidyDocumentation(library)
-		tidyIssueTrackerOverride(library)
 		var err error
 		if library.Java, err = yaml.ClearIfEmpty(library.Java); err != nil {
 			return nil, err
@@ -229,7 +228,7 @@ func Validate(cfg *config.Config) error {
 				errs = append(errs, fmt.Errorf("library %q: invalid version %q: %w", library.Name, library.Version, err))
 			}
 		}
-		if !library.SkipGenerate && library.Java != nil && library.Java.ReleasedVersion != "" {
+		if !library.SkipGenerate && !library.Offboarded && library.Java != nil && library.Java.ReleasedVersion != "" {
 			if _, err := semver.Parse(library.Java.ReleasedVersion); err != nil {
 				errs = append(errs, fmt.Errorf("library %q: invalid released_version %q: %w", library.Name, library.Java.ReleasedVersion, err))
 			}
@@ -333,24 +332,6 @@ func tidyDocumentation(library *config.Library) {
 	}
 	if api.RpcDocumentation != "" && library.Java.RpcDocumentation == api.RpcDocumentation {
 		library.Java.RpcDocumentation = ""
-	}
-}
-
-// tidyIssueTrackerOverride clears the Java module's issue_tracker_override if it
-// matches the new_issue_uri in sdk.yaml for the library's primary API.
-func tidyIssueTrackerOverride(library *config.Library) {
-	if library.Java.IssueTrackerOverride == "" || len(library.APIs) == 0 {
-		return
-	}
-	apis := slices.Clone(library.APIs)
-	serviceconfig.SortAPIs(apis)
-	primaryPath := apis[0].Path
-	if primaryPath == "" {
-		return
-	}
-	api := serviceconfig.FindAPI(primaryPath)
-	if api.NewIssueURI != "" && library.Java.IssueTrackerOverride == api.NewIssueURI {
-		library.Java.IssueTrackerOverride = ""
 	}
 }
 

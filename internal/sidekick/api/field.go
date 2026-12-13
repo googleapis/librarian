@@ -95,6 +95,8 @@ type Field struct {
 	// ResourceNamePattern is a parsed representation of the resource pattern associated
 	// with this field.
 	resourceNamePattern *ResourceNamePattern
+	// model is the API model this field belongs to.
+	model *API
 	// Codec is a placeholder to put language specific annotations.
 	codec any
 }
@@ -167,6 +169,15 @@ func (f *Field) ResourceReference() *ResourceReference { return f.resourceRefere
 
 // ResourceNamePattern returns the parsed resource pattern associated with this field.
 func (f *Field) ResourceNamePattern() *ResourceNamePattern { return f.resourceNamePattern }
+
+// SourceLocation returns the specification file and 1-based line number
+// where the field is declared.
+func (f *Field) SourceLocation() SourceLocation {
+	if f == nil || f.model == nil {
+		return SourceLocation{}
+	}
+	return f.model.SourceLocation(f.id)
+}
 
 // Codec returns the language-specific annotations for the field.
 func (f *Field) Codec() any { return f.codec }

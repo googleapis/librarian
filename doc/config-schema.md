@@ -152,6 +152,7 @@ This document describes the schema for the librarian.yaml.
 | `copyright_year` | string | Is the copyright year for the library. |
 | `title_override` | string | Overrides the title used in README generation. |
 | `keep` | list of string | Lists files and directories to preserve during regeneration. These represent critical custom handwritten files (e.g., package.json, custom configs, and handwritten tests) and semi-handmade documentation files (README.md, CHANGELOG.md, .readme-partials.yaml) that are not natively generated from proto schemas but are strictly required by the post-processor's markdown generation and release tracking passes. |
+| `offboarded` | bool | Indicates that this library's underlying service has been decommissioned. In languages with explicit offboarding support (Rust and Swift), generation produces a tombstone package that can be bumped and published once. In all other languages, offboarded libraries are skipped during generation and release. |
 | `output` | string | Is the directory where code is written. This overrides Default.Output. |
 | `postprocess` | [Postprocess](#postprocess-configuration) (optional) | Contains post-processing operations executed after code generation. |
 | `roots` | list of string | Specifies the source roots to use for generation. Defaults to googleapis. |
@@ -216,6 +217,7 @@ This document describes the schema for the librarian.yaml.
 | Field | Type | Description |
 | :--- | :--- | :--- |
 | `path` | string | Specifies which googleapis Path to generate from (for generated libraries). |
+| `mixins` | []string (optional) | Specifies proto service names of mixin APIs to include during generation (e.g., "google.cloud.location.Locations", "google.iam.v1.IAMPolicy"). When omitted (nil), mixins are derived from service.yaml on generate. When explicitly set (including an empty list to suppress), the configured value overrides derivation. Only Java and PHP use this field. Other languages handle mixins from service.yaml inside their generators. |
 | `go` | [GoAPI](#goapi-configuration) (optional) | Contains Go-specific API configuration. |
 | `java` | [JavaAPI](#javaapi-configuration) (optional) | Contains Java-specific API configuration. |
 | `nodejs` | [NodejsAPI](#nodejsapi-configuration) (optional) | Contains Node.js-specific API configuration. |
@@ -418,7 +420,6 @@ This document describes the schema for the librarian.yaml.
 | `codeowner_team` | string | Is the GitHub team that owns the code. |
 | `excluded_poms` | list of string | Is a list of artifact ids, whose module should be excluded when updating pom.xml and are omitted when counting new modules. |
 | `group_id` | string | Is the Maven group ID, defaults to "com.google.cloud". |
-| `issue_tracker_override` | string | Allows the "issue_tracker" field in .repo-metadata.json to be overridden. |
 | `released_version` | string | Is the last released version of the library. If omitted, it will be derived from the library version. Note: It assumes a minor bump from the previous '.0' version (e.g., '1.2.0-SNAPSHOT' -> '1.1.0') and does not support deriving previous patch releases (e.g., '1.1.1'). |
 | `library_type_override` | string | Allows the "library_type" field in .repo-metadata.json to be overridden. |
 | `name_pretty_override` | string | Allows the "name_pretty" field in .repo-metadata.json to be overridden. |

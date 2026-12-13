@@ -184,6 +184,40 @@ func TestFill(t *testing.T) {
 			},
 		},
 		{
+			name: "do not fill released version if offboarded",
+			lib: &config.Library{
+				Name:       "secretmanager",
+				Version:    "1.2.0-SNAPSHOT",
+				Offboarded: true,
+			},
+			want: &config.Library{
+				Name:       "secretmanager",
+				Version:    "1.2.0-SNAPSHOT",
+				Offboarded: true,
+				Java: &config.JavaModule{
+					ArtifactID: "google-cloud-secretmanager",
+					GroupID:    "com.google.cloud",
+				},
+			},
+		},
+		{
+			name: "do not fail deriving released version for 1.0.0-SNAPSHOT if offboarded",
+			lib: &config.Library{
+				Name:       "secretmanager",
+				Version:    "1.0.0-SNAPSHOT",
+				Offboarded: true,
+			},
+			want: &config.Library{
+				Name:       "secretmanager",
+				Version:    "1.0.0-SNAPSHOT",
+				Offboarded: true,
+				Java: &config.JavaModule{
+					ArtifactID: "google-cloud-secretmanager",
+					GroupID:    "com.google.cloud",
+				},
+			},
+		},
+		{
 			name: "do not overwrite released version",
 			lib: &config.Library{
 				Name:    "secretmanager",
@@ -505,50 +539,18 @@ func TestTidy(t *testing.T) {
 			},
 		},
 		{
-			name: "tidy redundant issue tracker override matching sdk.yaml",
+			name: "tidy minimal offboarded library",
 			lib: &config.Library{
-				Name: "kms",
-				APIs: []*config.API{
-					{
-						Path: "google/cloud/kms/v1",
-					},
-				},
-				Java: &config.JavaModule{
-					IssueTrackerOverride: "https://issuetracker.google.com/savedsearches/5264932",
-				},
+				Name:          "secretmanager",
+				Version:       "1.14.0",
+				CopyrightYear: "2025",
+				Offboarded:    true,
 			},
 			want: &config.Library{
-				Name: "kms",
-				APIs: []*config.API{
-					{
-						Path: "google/cloud/kms/v1",
-					},
-				},
-			},
-		},
-		{
-			name: "do not tidy custom issue tracker override differing from sdk.yaml",
-			lib: &config.Library{
-				Name: "custom",
-				APIs: []*config.API{
-					{
-						Path: "google/cloud/kms/v1",
-					},
-				},
-				Java: &config.JavaModule{
-					IssueTrackerOverride: "https://issuetracker.google.com/custom/tracker",
-				},
-			},
-			want: &config.Library{
-				Name: "custom",
-				APIs: []*config.API{
-					{
-						Path: "google/cloud/kms/v1",
-					},
-				},
-				Java: &config.JavaModule{
-					IssueTrackerOverride: "https://issuetracker.google.com/custom/tracker",
-				},
+				Name:          "secretmanager",
+				Version:       "1.14.0",
+				CopyrightYear: "2025",
+				Offboarded:    true,
 			},
 		},
 	} {
@@ -625,6 +627,34 @@ func TestValidate(t *testing.T) {
 					APIs: []*config.API{
 						{Path: "google/iam/v1"},
 						{Path: "google/iam/v1"},
+					},
+				},
+				{Name: "google-cloud-java", Version: "1.2.3"},
+				{Name: "google-cloud-pom-parent", Version: "1.2.3"},
+			},
+		},
+		{
+			name: "minimal offboarded library",
+			libraries: []*config.Library{
+				{
+					Name:          "secretmanager",
+					Version:       "1.14.0",
+					CopyrightYear: "2025",
+					Offboarded:    true,
+				},
+				{Name: "google-cloud-java", Version: "1.2.3"},
+				{Name: "google-cloud-pom-parent", Version: "1.2.3"},
+			},
+		},
+		{
+			name: "offboarded library skips released_version validation",
+			libraries: []*config.Library{
+				{
+					Name:       "secretmanager",
+					Version:    "1.14.0",
+					Offboarded: true,
+					Java: &config.JavaModule{
+						ReleasedVersion: "invalid-semver",
 					},
 				},
 				{Name: "google-cloud-java", Version: "1.2.3"},

@@ -59,7 +59,7 @@ const (
 // well-known types. In Protobuf these types are automatically defined in the
 // protoc output.
 func (model *API) loadWellKnownTypes() {
-	for _, message := range wellKnownMessages {
+	for _, message := range newWellKnownMessages() {
 		model.addMessage(message)
 	}
 	model.addEnum(NewEnumBuilder().
@@ -69,62 +69,64 @@ func (model *API) loadWellKnownTypes() {
 		Build())
 }
 
-var wellKnownMessages = []*Message{
-	{
-		id:       WktAnyID,
-		name:     "Any",
-		packagez: "google.protobuf",
-	},
-	{
-		id:       WktStructID,
-		name:     "Struct",
-		packagez: "google.protobuf",
-	},
-	{
-		id:       WktValueID,
-		name:     "Value",
-		packagez: "google.protobuf",
-	},
-	{
-		id:       WktListValueID,
-		name:     "ListValue",
-		packagez: "google.protobuf",
-	},
-	{
-		id:       WktEmptyID,
-		name:     "Empty",
-		packagez: "google.protobuf",
-	},
-	{
-		id:       WktFieldMaskID,
-		name:     "FieldMask",
-		packagez: "google.protobuf",
-		fields: []*Field{
-			{
-				name:     "paths",
-				jsonName: "paths",
-				typez:    TypezString,
-				repeated: true,
+func newWellKnownMessages() []*Message {
+	return []*Message{
+		{
+			id:       WktAnyID,
+			name:     "Any",
+			packagez: "google.protobuf",
+		},
+		{
+			id:       WktStructID,
+			name:     "Struct",
+			packagez: "google.protobuf",
+		},
+		{
+			id:       WktValueID,
+			name:     "Value",
+			packagez: "google.protobuf",
+		},
+		{
+			id:       WktListValueID,
+			name:     "ListValue",
+			packagez: "google.protobuf",
+		},
+		{
+			id:       WktEmptyID,
+			name:     "Empty",
+			packagez: "google.protobuf",
+		},
+		{
+			id:       WktFieldMaskID,
+			name:     "FieldMask",
+			packagez: "google.protobuf",
+			fields: []*Field{
+				{
+					name:     "paths",
+					jsonName: "paths",
+					typez:    TypezString,
+					repeated: true,
+				},
 			},
 		},
-	},
-	{
-		id:       WktDurationID,
-		name:     "Duration",
-		packagez: "google.protobuf",
-	},
-	{
-		id:       WktTimestampID,
-		name:     "Timestamp",
-		packagez: "google.protobuf",
-	},
-	{id: WktBytesValueID, name: "BytesValue", packagez: "google.protobuf"},
-	{id: WktUInt64ValueID, name: "UInt64Value", packagez: "google.protobuf"},
-	{id: WktInt64ValueID, name: "Int64Value", packagez: "google.protobuf"},
-	{id: WktUInt32ValueID, name: "UInt32Value", packagez: "google.protobuf"},
-	{id: WktInt32ValueID, name: "Int32Value", packagez: "google.protobuf"},
-	{id: WktFloatValueID, name: "FloatValue", packagez: "google.protobuf"},
-	{id: WktDoubleValueID, name: "DoubleValue", packagez: "google.protobuf"},
-	{id: WktBoolValueID, name: "BoolValue", packagez: "google.protobuf"},
-	{id: WktStringValueID, name: "StringValue", packagez: "google.protobuf"},
+		{
+			id:       WktDurationID,
+			name:     "Duration",
+			packagez: "google.protobuf",
+		},
+		{
+			id:       WktTimestampID,
+			name:     "Timestamp",
+			packagez: "google.protobuf",
+		},
+		{id: WktBytesValueID, name: "BytesValue", packagez: "google.protobuf"},
+		{id: WktUInt64ValueID, name: "UInt64Value", packagez: "google.protobuf"},
+		{id: WktInt64ValueID, name: "Int64Value", packagez: "google.protobuf"},
+		{id: WktUInt32ValueID, name: "UInt32Value", packagez: "google.protobuf"},
+		{id: WktInt32ValueID, name: "Int32Value", packagez: "google.protobuf"},
+		{id: WktFloatValueID, name: "FloatValue", packagez: "google.protobuf"},
+		{id: WktDoubleValueID, name: "DoubleValue", packagez: "google.protobuf"},
+		{id: WktBoolValueID, name: "BoolValue", packagez: "google.protobuf"},
+		{id: WktStringValueID, name: "StringValue", packagez: "google.protobuf"},
+	}
 }

@@ -16,10 +16,14 @@ package swift
 
 import "github.com/googleapis/librarian/internal/config"
 
-// IsMixedLibrary reports whether the library has handwritten code wrapping generated code.
+// IsMixedLibrary reports whether the library has handwritten code wrapping
+// generated code.
 //
-// At the moment, only libraries created for test protos are modules. Such libraries do not have an API and have an
-// explicit output directory.
+// Offboarded libraries are never treated as mixed libraries so tombstone
+// generation can replace the entire package directory.
 func IsMixedLibrary(lib *config.Library) bool {
+	if lib.Offboarded {
+		return false
+	}
 	return lib.Swift != nil && len(lib.Swift.Modules) > 0
 }

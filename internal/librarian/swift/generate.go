@@ -31,6 +31,9 @@ import (
 
 // Generate generates a Swift client library.
 func Generate(ctx context.Context, cfg *config.Config, library *config.Library, src *sources.Sources) error {
+	if library.Offboarded {
+		return sidekickswift.GenerateTombstone(ctx, library.Output, library)
+	}
 	ResolveDependencyVersions(cfg, library)
 	if IsMixedLibrary(library) {
 		return generateModule(ctx, cfg, library, src)
@@ -73,7 +76,7 @@ func Format(ctx context.Context, library *config.Library) error {
 	if library.Output != "" {
 		dirs[library.Output] = struct{}{}
 	}
-	if library.Swift != nil {
+	if !library.Offboarded && library.Swift != nil {
 		for _, module := range library.Swift.Modules {
 			if module.Output != "" {
 				dirs[module.Output] = struct{}{}

@@ -134,6 +134,9 @@ func findConfiguredLibrary(cfg *config.Config, apiPath string) *config.Library {
 		return ruby.FindConfiguredLibrary(cfg.Libraries, apiPath)
 	}
 	for _, library := range cfg.Libraries {
+		if library.Offboarded {
+			continue
+		}
 		if slices.ContainsFunc(defaultAPIs(cfg.Language, library), func(api *config.API) bool {
 			return api.Path != "" && api.Path == apiPath
 		}) {
@@ -146,6 +149,9 @@ func findConfiguredLibrary(cfg *config.Config, apiPath string) *config.Library {
 	// mock crates) that may sort earlier alphabetically.
 	var fallback *config.Library
 	for _, library := range cfg.Libraries {
+		if library.Offboarded {
+			continue
+		}
 		if slices.Contains(moduleAPIPaths(library), apiPath) {
 			if !library.SkipRelease {
 				return library

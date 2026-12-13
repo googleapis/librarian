@@ -15,6 +15,8 @@
 package librarian
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -139,6 +141,71 @@ func TestCheckAndCleanMissingDirectory(t *testing.T) {
 			path := filepath.Join(dir, "does-not-exist")
 			if err := checkAndClean(path, test.keep); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCheckAndClean_PrunesEmptySubdirectories(t *testing.T) {
+	for _, test := range []struct {
+		name           string
+		files          []string
+		keep           []string
+		trailingSlash  bool
+		wantPresent    []string
+		wantRemovedDir []string
+	}{
+		{
+			name:           "prunes all empty subdirectories and preserves root",
+			files:          []string{"Cargo.toml", ".repo-metadata.json", "src/lib.rs", "src/model/types.rs", "src/stub/nested/dynamic.rs"},
+			keep:           nil,
+			wantRemovedDir: []string{"src", "src/model", "src/stub", "src/stub/nested"},
+		},
+		{
+			name:           "preserves ancestor directories of kept files and prunes empty siblings",
+			files:          []string{"Cargo.toml", "src/keep.rs", "src/model/types.rs", "tests/integration/a.rs"},
+			keep:           []string{"src/keep.rs"},
+			wantPresent:    []string{"src", "src/keep.rs"},
+			wantRemovedDir: []string{"src/model", "tests", "tests/integration"},
+		},
+		{
+			name:           "trailing slash on root dir preserves root",
+			files:          []string{"Snippets/Quickstart.swift", "Sources/Mod/version/PackageVersion.swift"},
+			keep:           nil,
+			trailingSlash:  true,
+			wantRemovedDir: []string{"Snippets", "Sources"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, f := range test.files {
+				p := filepath.Join(dir, f)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte("test"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			target := dir
+			if test.trailingSlash {
+				target += string(os.PathSeparator)
+			}
+			if err := checkAndClean(target, test.keep); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(dir); err != nil {
+				t.Fatalf("root dir %q should still exist: %v", dir, err)
+			}
+			for _, p := range test.wantPresent {
+				if _, err := os.Stat(filepath.Join(dir, p)); err != nil {
+					t.Errorf("expected %q to exist: %v", p, err)
+				}
+			}
+			for _, d := range test.wantRemovedDir {
+				if _, err := os.Stat(filepath.Join(dir, d)); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("expected empty subdir %q to be removed, stat err = %v", d, err)
+				}
 			}
 		})
 	}

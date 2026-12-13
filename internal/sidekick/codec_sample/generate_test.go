@@ -17,11 +17,11 @@ package codec_sample
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerate(t *testing.T) {
@@ -59,16 +59,8 @@ func TestGenerate(t *testing.T) {
 			if info.Mode().Perm()&0o111 != 0 {
 				t.Errorf("generated file should not be executable: %s (%o)", filename, info.Mode())
 			}
-			contents, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(contents)
-			for _, want := range test.wantContains {
-				if !strings.Contains(contentStr, want) {
-					t.Errorf("output does not contain %q. Got:\n%s", want, contentStr)
-				}
-			}
+			contentStr := testhelper.ReadFile(t, outDir, "README.md")
+			testhelper.CheckContains(t, "README.md", contentStr, test.wantContains...)
 		})
 	}
 }

@@ -140,3 +140,98 @@ func TestLibraryNameOverrideSilencesConflict(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestDefaultLibraryName(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "standard cloud library",
+			input: "google-cloud-tpu-v2",
+			want:  "GoogleCloudTpuV2",
+		},
+		{
+			name:  "beta version triggers camel case after digit",
+			input: "google-showcase-v1beta1",
+			want:  "GoogleShowcaseV1Beta1",
+		},
+		{
+			name:  "strips swift prefix",
+			input: "swift-google-type",
+			want:  "GoogleType",
+		},
+		{
+			name:  "without swift prefix",
+			input: "google-type",
+			want:  "GoogleType",
+		},
+		{
+			name:  "multi-word compound without override",
+			input: "google-cloud-beyondcorp-appconnections-v1",
+			want:  "GoogleCloudBeyondcorpAppconnectionsV1",
+		},
+		{
+			name:  "empty string",
+			input: "",
+			want:  "",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := DefaultLibraryName(test.input)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestResolveLibraryName(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		library *config.Library
+		want    string
+	}{
+		{
+			name:    "nil library",
+			library: nil,
+			want:    "",
+		},
+		{
+			name:    "default derived from name",
+			library: &config.Library{Name: "google-cloud-tpu-v2"},
+			want:    "GoogleCloudTpuV2",
+		},
+		{
+			name:    "default derived stripping swift prefix",
+			library: &config.Library{Name: "swift-google-type"},
+			want:    "GoogleType",
+		},
+		{
+			name: "empty swift package falls back to default",
+			library: &config.Library{
+				Name:  "google-showcase-v1beta1",
+				Swift: &config.SwiftPackage{},
+			},
+			want: "GoogleShowcaseV1Beta1",
+		},
+		{
+			name: "library name override takes precedence",
+			library: &config.Library{
+				Name: "google-cloud-beyondcorp-appconnections-v1",
+				Swift: &config.SwiftPackage{
+					LibraryNameOverride: "GoogleCloudBeyondCorpAppConnectionsV1",
+				},
+			},
+			want: "GoogleCloudBeyondCorpAppConnectionsV1",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := ResolveLibraryName(test.library)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

@@ -56,6 +56,9 @@ func Validate(cfg *config.Config) error {
 		hasGlobalDefault = true
 	}
 	for _, library := range cfg.Libraries {
+		if library.Offboarded {
+			continue
+		}
 		for _, api := range library.APIs {
 			// If neither API override nor global default is configured, return an error.
 			if !hasGlobalDefault && (api.PHP == nil || api.PHP.CommonResources == nil) {

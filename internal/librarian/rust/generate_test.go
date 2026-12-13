@@ -155,6 +155,38 @@ func TestIsMixedLibrary(t *testing.T) {
 			},
 			want: true,
 		},
+		{
+			name: "offboarded with rust modules",
+			lib: &config.Library{
+				Name:       "google-cloud-storage",
+				Output:     "src/storage",
+				Offboarded: true,
+				Rust: &config.RustCrate{
+					Modules: []*config.RustModule{
+						{Output: "src/storage/src/generated"},
+					},
+				},
+			},
+			want: false,
+		},
+		{
+			name: "offboarded custom output without api",
+			lib: &config.Library{
+				Name:       "google-cloud-showcase-v1beta1",
+				Output:     "src/generated/showcase",
+				Offboarded: true,
+			},
+			want: false,
+		},
+		{
+			name: "offboarded handwritten veneer",
+			lib: &config.Library{
+				Name:       "google-cloud-auth",
+				Output:     "src/auth",
+				Offboarded: true,
+			},
+			want: false,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := IsMixedLibrary(test.lib); got != test.want {
@@ -250,6 +282,107 @@ func TestKeepVeneer(t *testing.T) {
 	want := []string{"Cargo.toml", "src/lib.rs"}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestKeepOffboarded(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{
+		"Cargo.toml",
+		"src/lib.rs",
+		"src/client.rs",
+		".repo-metadata.json",
+	} {
+		path := filepath.Join(dir, f)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte{}, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	library := &config.Library{
+		Name:       "google-cloud-showcase-v1beta1",
+		Output:     dir,
+		Offboarded: true,
+	}
+	got, err := Keep(library)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("Keep() = %v, want empty", got)
+	}
+}
+
+func TestGenerateOffboarded(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		cfg     *config.Config
+		sources *sources.Sources
+		library *config.Library
+		wantSub string
+	}{
+		{
+			name:    "default output with nil config and nil sources",
+			cfg:     nil,
+			sources: nil,
+			library: &config.Library{
+				Name:          "google-cloud-beyondcorp-appconnections-v1",
+				Version:       "1.16.0",
+				CopyrightYear: "2025",
+				Offboarded:    true,
+			},
+			wantSub: "src/generated/cloud/beyondcorp/appconnections/v1",
+		},
+		{
+			name: "custom output with nonexistent googleapis",
+			cfg:  &config.Config{Language: config.LanguageRust, Repo: "googleapis/google-cloud-rust"},
+			sources: &sources.Sources{
+				Googleapis: filepath.Join(t.TempDir(), "does-not-exist"),
+			},
+			library: &config.Library{
+				Name:          "google-cloud-showcase-v1beta1",
+				Version:       "1.0.0",
+				CopyrightYear: "2026",
+				TitleOverride: "Showcase API",
+				Offboarded:    true,
+				SkipRelease:   true,
+			},
+			wantSub: "src/generated/showcase",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			outDir := filepath.Join(t.TempDir(), test.wantSub)
+			lib := *test.library
+			lib.Output = outDir
+
+			if err := Generate(t.Context(), test.cfg, &lib, test.sources); err != nil {
+				t.Fatal(err)
+			}
+
+			cargo := testhelper.ReadFile(t, outDir, "Cargo.toml")
+			testhelper.CheckContains(t, "Cargo.toml", cargo,
+				fmt.Sprintf("name                   = %q", lib.Name),
+				"(Decommissioned)",
+			)
+			testhelper.CheckNotContains(t, "Cargo.toml", cargo, "[dependencies]")
+
+			readme := testhelper.ReadFile(t, outDir, "README.md")
+			testhelper.CheckContains(t, "README.md", readme, "This service is decommissioned.")
+
+			libRs := testhelper.ReadFile(t, outDir, "src", "lib.rs")
+			testhelper.CheckContains(t, "src/lib.rs", libRs, "This service has been decommissioned.")
+
+			for _, unexpected := range []string{
+				".repo-metadata.json",
+				filepath.Join("src", "client.rs"),
+				filepath.Join("src", "model.rs"),
+			} {
+				testhelper.CheckFileNotExist(t, outDir, unexpected)
+			}
+		})
 	}
 }
 

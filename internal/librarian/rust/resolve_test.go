@@ -164,3 +164,81 @@ func TestResolveDependencies_Success(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveExternalPackages_SkipsOffboarded(t *testing.T) {
+	lib := &config.Library{
+		Name: "google-cloud-consumer-v1",
+		APIs: []*config.API{
+			{Path: "google/cloud/consumer/v1"},
+		},
+	}
+	cfg := &config.Config{
+		Language: config.LanguageRust,
+		Libraries: []*config.Library{
+			lib,
+			{
+				Name:       "google-cloud-offboarded-byname-v1",
+				Offboarded: true,
+			},
+			{
+				Name:       "google-cloud-offboarded-byapi-v1",
+				Offboarded: true,
+				APIs: []*config.API{
+					{Path: "google/cloud/offboarded/byapi/v1"},
+				},
+			},
+			{
+				Name: "google-cloud-active-v1",
+				APIs: []*config.API{
+					{Path: "google/cloud/active/v1"},
+				},
+			},
+		},
+	}
+	externalPackages := map[string]bool{
+		"google.cloud.offboarded.byname.v1": true,
+		"google.cloud.offboarded.byapi.v1":  true,
+		"google.cloud.active.v1":            true,
+	}
+
+	resolveExternalPackages(cfg, lib, externalPackages)
+
+	want := []*config.RustPackageDependency{
+		{
+			Name:    "google-cloud-active-v1",
+			Package: "google-cloud-active-v1",
+			Source:  "google.cloud.active.v1",
+		},
+	}
+	var got []*config.RustPackageDependency
+	if lib.Rust != nil {
+		got = lib.Rust.PackageDependencies
+	}
+	if diff := cmp.Diff(want, got, cmpopts.IgnoreUnexported(config.RustPackageDependency{})); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestResolveDependencies_OffboardedLibraryIsNoOp(t *testing.T) {
+	lib := &config.Library{
+		Name:       "google-cloud-offboarded-v1",
+		Offboarded: true,
+		APIs: []*config.API{
+			{Path: "google/cloud/nonexistent/v1"},
+		},
+	}
+	cfg := &config.Config{
+		Language:  config.LanguageRust,
+		Libraries: []*config.Library{lib},
+	}
+	got, err := ResolveDependencies(t.Context(), cfg, lib, &sources.Sources{Googleapis: "/nonexistent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != cfg {
+		t.Errorf("ResolveDependencies() returned different config pointer")
+	}
+	if lib.Rust != nil {
+		t.Errorf("lib.Rust = %+v, want nil", lib.Rust)
+	}
+}

@@ -16,13 +16,12 @@ package swift
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateService_MethodSignatures(t *testing.T) {
@@ -180,16 +179,12 @@ func TestGenerateService_MethodSignatures(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "Test", "TestService.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
+			content := testhelper.ReadFile(t, outDir, "Sources", "Test", "TestService.swift")
 			// We only want to search within the default implementations.
-			contentStr := extractBlock(t, string(content), "// Default implementations\nextension Clients.TestServiceProtocol {", "\n}")
+			contentStr := testhelper.ExtractBlock(t, content, "// Default implementations\nextension Clients.TestServiceProtocol {", "\n}")
 			for i, want := range test.want {
 				t.Run(fmt.Sprintf("block %d", i), func(t *testing.T) {
-					got := extractBlock(t, contentStr, want.start, want.end)
+					got := testhelper.ExtractBlock(t, contentStr, want.start, want.end)
 					if diff := cmp.Diff(want.want, got); diff != "" {
 						t.Errorf("mismatch (-want +got):\n%s", diff)
 					}

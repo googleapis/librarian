@@ -1,6 +1,8 @@
 module github.com/googleapis/librarian
 
-go 1.27.4
+go 1.27.0
+
+toolchain go1.27.4
 
 require (
 	cloud.google.com/go/iam v1.5.3

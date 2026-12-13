@@ -63,7 +63,7 @@ func TestLroAnnotations(t *testing.T) {
 	if got == nil {
 		t.Fatalf("missing method %s in model", want.ID())
 	}
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreMethodFields("documentation")); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreMethodFields("documentation")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
@@ -97,7 +97,7 @@ func TestLroAnnotations(t *testing.T) {
 	if gotMixin == nil {
 		t.Fatalf("missing method %s in model", wantMixin.ID())
 	}
-	if diff := cmp.Diff(wantMixin, gotMixin, apitest.AllowUnexported(), apitest.IgnoreMethodFields("documentation", "service")); diff != "" {
+	if diff := cmp.Diff(wantMixin, gotMixin, apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreMethodFields("documentation", "service")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

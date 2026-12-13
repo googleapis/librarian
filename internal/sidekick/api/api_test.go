@@ -82,7 +82,7 @@ func TestAPI(t *testing.T) {
 		mapByID:             map[string]*Map{},
 		codec:               "api-codec",
 	}
-	if diff := cmp.Diff(want, got, allowUnexported()); diff != "" {
+	if diff := cmp.Diff(want, got, allowUnexported(), ignoreModels()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if got.Name() != want.name || got.PackageName() != want.packageName || got.Title() != want.title || got.Description() != want.description || got.Revision() != want.revision || got.RubyPackage() != want.rubyPackage || got.PhpNamespace() != want.phpNamespace || got.CsharpNamespace() != want.csharpNamespace || got.GoPackage() != want.goPackage || got.QuickstartService() != svc || got.Codec() != "api-codec" {

@@ -15,13 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateMessage_Deprecated(t *testing.T) {
@@ -79,19 +78,14 @@ func TestGenerateMessage_Deprecated(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "TopMessage.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "TopMessage.swift")
 
-			gotTop := extractBlock(t, contentStr, "/// -- top marker --", "public struct TopMessage")
+			gotTop := testhelper.ExtractBlock(t, contentStr, "/// -- top marker --", "public struct TopMessage")
 			if diff := cmp.Diff(test.wantTop, gotTop); diff != "" {
 				t.Errorf("mismatch top (-want +got):\n%s", diff)
 			}
 
-			gotNested := extractBlock(t, contentStr, "  /// -- nested marker --", "public struct NestedMessage")
+			gotNested := testhelper.ExtractBlock(t, contentStr, "  /// -- nested marker --", "public struct NestedMessage")
 			if diff := cmp.Diff(test.wantNested, gotNested); diff != "" {
 				t.Errorf("mismatch nested (-want +got):\n%s", diff)
 			}
@@ -155,12 +149,7 @@ func TestGenerateMessage_Diagnose(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
 
 			checkDiagnose(t, contentStr, "  ", "public init(from decoder: any Decoder) throws {", test.want)
 			checkDiagnose(t, contentStr, "  ", "public func encode(to encoder: any Encoder) throws {", test.want)
@@ -240,12 +229,7 @@ func TestGenerateMessage_DiagnosePagination(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "ListItemsResponse.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "ListItemsResponse.swift")
 
 			checkDiagnose(t, contentStr, "  ", "public func _getPaginatedItems()", test.want)
 			checkDiagnose(t, contentStr, "  ", "public func _nextPageToken()", test.want)

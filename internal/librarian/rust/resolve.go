@@ -28,7 +28,7 @@ import (
 
 // ResolveDependencies automatically resolves Protobuf dependencies for a Rust library.
 func ResolveDependencies(ctx context.Context, cfg *config.Config, lib *config.Library, sources *sources.Sources) (*config.Config, error) {
-	if len(lib.APIs) == 0 {
+	if lib.Offboarded || len(lib.APIs) == 0 {
 		return cfg, nil
 	}
 	var pc *config.Protoc
@@ -122,7 +122,7 @@ func resolveExternalPackages(cfg *config.Config, lib *config.Library, externalPa
 		}
 		// Check other libraries in the config.
 		for _, other := range cfg.Libraries {
-			if other == lib {
+			if other == lib || other.Offboarded {
 				continue
 			}
 			// Check if either the library name or the

@@ -18,6 +18,7 @@ import (
 	"cmp"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"github.com/googleapis/librarian/internal/sidekick/api"
@@ -53,7 +54,8 @@ type lroAnyType struct {
 }
 
 // lroAnyTypes returns the payload types that the package's long-running
-// operations can carry, sorted by type URL and deduplicated.
+// operations can carry, sorted by type URL and deduplicated, along with the
+// corresponding payload messages included in the table.
 //
 // A long-running operation carries its metadata and its response in an `Any`.
 // The services declare both types up front, so the set is closed and the
@@ -62,9 +64,10 @@ type lroAnyType struct {
 //
 // The methods are those of every service in the package, not one service:
 // there is a single converter, so its table has to cover all of them.
-func (c *codec) lroAnyTypes(methods []*api.Method) ([]*lroAnyType, error) {
+func (c *codec) lroAnyTypes(methods []*api.Method) ([]*lroAnyType, []*api.Message, error) {
 	seen := map[string]bool{}
 	var types []*lroAnyType
+	var messages []*api.Message
 	for _, method := range methods {
 		if method.OperationInfo() == nil {
 			continue
@@ -79,7 +82,7 @@ func (c *codec) lroAnyTypes(methods []*api.Method) ([]*lroAnyType, error) {
 			seen[id] = true
 			message, err := lookupMessage(c.Model, id)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			annotations, ok := message.Codec().(*messageAnnotations)
 			if !ok {
@@ -97,12 +100,13 @@ func (c *codec) lroAnyTypes(methods []*api.Method) ([]*lroAnyType, error) {
 				ParameterTypeName: annotations.ParameterTypeName,
 				ProtoTypeName:     c.lroAnyProtoTypeName(message, annotations),
 			})
+			messages = append(messages, message)
 		}
 	}
 	slices.SortFunc(types, func(a, b *lroAnyType) int {
 		return cmp.Compare(a.TypeURL, b.TypeURL)
 	})
-	return types, nil
+	return types, messages, nil
 }
 
 // lroAnyProtoTypeName returns the SwiftProtobuf type that a payload decodes
@@ -151,8 +155,47 @@ func (c *codec) annotateLROAnyFields() {
 	}
 }
 
-// annotateLROAnyConverter collects the payload types for the package's
-// long-running operation `Any` converter.
+// lroAnyImports returns the sorted list of external Swift modules referenced by
+// the generated LRO `Any` converter.
+func (c *codec) lroAnyImports(annotations *modelAnnotations, messages []*api.Message) ([]string, error) {
+	if _, err := c.addApiPackageDependency(wellKnownProtobufPackage); err != nil {
+		return nil, err
+	}
+	imports := map[string]bool{}
+	addImport := func(name string) {
+		if name == "" || name == "GoogleGax" || name == "GoogleWKTConvert" || name == swiftProtobufModule || name == c.ModulePath || name == c.TargetLibraryName {
+			return
+		}
+		imports[name] = true
+	}
+	if c.Model.PackageName() != wellKnownProtobufPackage {
+		addImport(annotations.WktPackage)
+	}
+	for _, message := range messages {
+		root := message
+		for root.Parent() != nil {
+			root = root.Parent()
+		}
+		prefix, err := c.externalTypePrefix(root.Package())
+		if err != nil {
+			return nil, err
+		}
+		if prefix == "" {
+			continue
+		}
+		dep, err := c.addApiPackageDependency(root.Package())
+		if err != nil {
+			return nil, err
+		}
+		if dep != nil {
+			addImport(dep.Name)
+		}
+	}
+	return slices.Sorted(maps.Keys(imports)), nil
+}
+
+// annotateLROAnyConverter collects the payload types and scoped imports for the
+// package's long-running operation `Any` converter.
 //
 // There is one converter per package. The `Operation` fields annotated by
 // `annotateLROAnyFields` name a single converter, so the payload types of
@@ -165,14 +208,19 @@ func (c *codec) annotateLROAnyConverter(annotations *modelAnnotations, methods [
 	if c.LROAnyConverter == "" {
 		return nil
 	}
-	types, err := c.lroAnyTypes(methods)
+	types, messages, err := c.lroAnyTypes(methods)
 	if err != nil {
 		return err
 	}
 	if len(types) == 0 {
 		return nil
 	}
+	imports, err := c.lroAnyImports(annotations, messages)
+	if err != nil {
+		return err
+	}
 	annotations.LROAnyTypes = types
 	annotations.LROAnyConverterName = c.LROAnyConverter
+	annotations.LROAnyImports = imports
 	return nil
 }

@@ -15,14 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateStub_GRPCClient_RoutingFieldTypes(t *testing.T) {
@@ -48,17 +46,9 @@ func TestGenerateStub_GRPCClient_RoutingFieldTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	transportContent, err := os.ReadFile(filepath.Join(outDir, "RoutingTestService+Transport.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	transportStr := string(transportContent)
+	transportStr := testhelper.ReadFile(t, outDir, "RoutingTestService+Transport.swift")
 
-	for _, wantImport := range []string{"import GoogleType", "import GoogleWKT"} {
-		if !strings.Contains(transportStr, wantImport) {
-			t.Errorf("transport missing %q:\n%s", wantImport, transportStr)
-		}
-	}
+	testhelper.CheckContains(t, "RoutingTestService+Transport.swift", transportStr, "import GoogleType", "import GoogleWKT")
 
 	for _, test := range []struct {
 		method string
@@ -291,7 +281,7 @@ func TestGenerateStub_GRPCClient_RoutingFieldTypes(t *testing.T) {
 		},
 	} {
 		t.Run(test.method, func(t *testing.T) {
-			got := extractBlock(t, transportStr, "    public func "+test.method+"(", "\n    }")
+			got := testhelper.ExtractBlock(t, transportStr, "    public func "+test.method+"(", "\n    }")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -341,11 +331,8 @@ func TestGenerateStub_GRPCClient_StringEnumsRouting(t *testing.T) {
 	if err := Generate(t.Context(), model, outDir, library, module); err != nil {
 		t.Fatal(err)
 	}
-	transportContent, err := os.ReadFile(filepath.Join(outDir, "StringEnumService+Transport.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := extractBlock(t, string(transportContent), "    public func checkMode(", "\n    }")
+	transportContent := testhelper.ReadFile(t, outDir, "StringEnumService+Transport.swift")
+	got := testhelper.ExtractBlock(t, transportContent, "    public func checkMode(", "\n    }")
 	want := `    public func checkMode(
     request: StringEnumRequest, options: GoogleGax.RequestOptions
 ) async throws -> StringEnumResponse

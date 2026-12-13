@@ -173,7 +173,7 @@ func TestDeprecatedField(t *testing.T) {
 				WithTypezID("int32").
 				WithOptional(),
 		).Fields()[0]
-	if diff := cmp.Diff(wantField, gotField, apitest.AllowUnexported(), apitest.IgnoreFieldNames("parent")); diff != "" {
+	if diff := cmp.Diff(wantField, gotField, apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreFieldNames("parent")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

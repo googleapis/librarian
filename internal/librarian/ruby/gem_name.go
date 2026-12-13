@@ -92,6 +92,9 @@ func versionedLibraryName(libraries []*config.Library, googleapisDir, apiPath st
 // so they never match.
 func existingBaseGemName(libraries []*config.Library, match func(*config.API) bool) string {
 	for _, lib := range libraries {
+		if lib.Offboarded {
+			continue
+		}
 		for _, api := range lib.APIs {
 			if !match(api) {
 				continue

@@ -15,13 +15,12 @@
 package swift
 
 import (
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateStorage_MultiModel(t *testing.T) {
@@ -176,125 +175,36 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 	}
 
 	// 1. Verify StorageControlProtocol.swift in Control/
-	protocolPath := filepath.Join(outDir, "Control", "StorageControlProtocol.swift")
-	protocolContent, err := os.ReadFile(protocolPath)
-	if err != nil {
-		t.Fatalf("StorageControlProtocol.swift not generated: %v", err)
-	}
-	protocolStr := string(protocolContent)
+	protocolStr := testhelper.ReadFile(t, outDir, "Control", "StorageControlProtocol.swift")
 
-	if !strings.Contains(protocolStr, "// Copyright 2026 Google LLC") {
-		t.Errorf("StorageControlProtocol.swift missing Copyright header:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "public protocol StorageControlProtocol: Sendable {") {
-		t.Errorf("StorageControlProtocol.swift missing StorageControlProtocol declaration:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "func createBucket(") ||
-		!strings.Contains(protocolStr, "func listBuckets(") ||
-		!strings.Contains(protocolStr, "func createFolder(") ||
-		!strings.Contains(protocolStr, "func getIamPolicy(") {
-		t.Errorf("StorageControlProtocol.swift missing unified methods:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "request: ListBucketsRequest, options: GoogleGax.RequestOptions") ||
-		!strings.Contains(protocolStr, "some AsyncSequence<Bucket, any Swift.Error> & Sendable") ||
-		!strings.Contains(protocolStr, "return GoogleGax.PaginatedResponseSequence(listRpc: listRpc, initialPageToken: request.pageToken)") {
-		t.Errorf("StorageControlProtocol.swift missing paginated helper method:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "public import GoogleIAMV1") {
-		t.Errorf("StorageControlProtocol.swift missing public import GoogleIAMV1:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "public import GoogleGax") {
-		t.Errorf("StorageControlProtocol.swift missing public import GoogleGax:\n%s", protocolStr)
-	}
-	if strings.Contains(protocolStr, "import GoogleAuth") {
-		t.Errorf("StorageControlProtocol.swift unexpectedly contains import GoogleAuth:\n%s", protocolStr)
-	}
-	if strings.Contains(protocolStr, "Foundation") {
-		t.Errorf("StorageControlProtocol.swift unexpectedly contains Foundation:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "func createBucket(request: CreateBucketRequest) async throws") {
-		t.Errorf("StorageControlProtocol.swift missing convenience overload without options:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "func listBucketsByItems(\n  request: ListBucketsRequest\n)") ||
-		!strings.Contains(protocolStr, "self.listBucketsByItems(request: request, options: .init())") {
-		t.Errorf("StorageControlProtocol.swift missing paginated convenience overload without options:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "func renameFolderPollingUntilDone(request: RenameFolderRequest) async throws -> Folder") {
-		t.Errorf("StorageControlProtocol.swift missing LRO method requirement:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "renameFolderPollingUntilDone(") ||
-		!strings.Contains(protocolStr, "request: RenameFolderRequest, options: GoogleGax.RequestOptions") ||
-		!strings.Contains(protocolStr, ") async throws -> Folder") {
-		t.Errorf("StorageControlProtocol.swift missing LRO method with options requirement:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "extension StorageControlProtocol {") {
-		t.Errorf("StorageControlProtocol.swift missing StorageControlProtocol extension:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "try await self.createBucket(request: request, options: .init())") {
-		t.Errorf("StorageControlProtocol.swift missing default implementation forwarding to options:\n%s", protocolStr)
-	}
-	if !strings.Contains(protocolStr, "return try await self.renameFolderPollingUntilDone(request: request, options: .init())") {
-		t.Errorf("StorageControlProtocol.swift missing LRO default implementation forwarding to options:\n%s", protocolStr)
-	}
+	testhelper.CheckContains(t, "StorageControlProtocol.swift", protocolStr,
+		"// Copyright 2026 Google LLC",
+		"public protocol StorageControlProtocol: Sendable {",
+		"func createBucket(",
+		"func listBuckets(",
+		"func createFolder(",
+		"func getIamPolicy(",
+		"request: ListBucketsRequest, options: GoogleGax.RequestOptions",
+		"some AsyncSequence<Bucket, any Swift.Error> & Sendable",
+		"return GoogleGax.PaginatedResponseSequence(listRpc: listRpc, initialPageToken: request.pageToken)",
+		"public import GoogleIAMV1",
+		"public import GoogleGax",
+		"func createBucket(request: CreateBucketRequest) async throws",
+		"func listBucketsByItems(\n  request: ListBucketsRequest\n)",
+		"self.listBucketsByItems(request: request, options: .init())",
+		"func renameFolderPollingUntilDone(request: RenameFolderRequest) async throws -> Folder",
+		"renameFolderPollingUntilDone(",
+		"request: RenameFolderRequest, options: GoogleGax.RequestOptions",
+		") async throws -> Folder",
+		"extension StorageControlProtocol {",
+		"try await self.createBucket(request: request, options: .init())",
+		"return try await self.renameFolderPollingUntilDone(request: request, options: .init())",
+	)
+	testhelper.CheckNotContains(t, "StorageControlProtocol.swift", protocolStr, "import GoogleAuth", "Foundation")
 
 	// 2. Verify StorageControlClient.swift in Control/
-	clientPath := filepath.Join(outDir, "Control", "StorageControlClient.swift")
-	clientContent, err := os.ReadFile(clientPath)
-	if err != nil {
-		t.Fatalf("StorageControlClient.swift not generated: %v", err)
-	}
-	clientStr := string(clientContent)
+	clientStr := testhelper.ReadFile(t, outDir, "Control", "StorageControlClient.swift")
 
-	if !strings.Contains(clientStr, "// Copyright 2026 Google LLC") {
-		t.Errorf("StorageControlClient.swift missing Copyright header:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "public final class StorageControlClient: StorageControlProtocol, Sendable {") {
-		t.Errorf("StorageControlClient.swift missing class declaration:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "@_spi(GoogleCloudInternal) public import GoogleGax") {
-		t.Errorf("StorageControlClient.swift missing @_spi(GoogleCloudInternal) public import GoogleGax:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "@_spi(GoogleCloudInternal) public import GoogleIAMV1") {
-		t.Errorf("StorageControlClient.swift missing @_spi(GoogleCloudInternal) public import GoogleIAMV1:\n%s", clientStr)
-	}
-	if strings.Contains(clientStr, "import GoogleAuth") {
-		t.Errorf("StorageControlClient.swift unexpectedly contains import GoogleAuth:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "// limitations under the License.\n\nimport Foundation\n@_spi(GoogleCloudInternal) public import GoogleGax") {
-		t.Errorf("StorageControlClient.swift missing import Foundation with leading blank line for auto-populated fields:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "private let storage: any Clients.StorageStub") ||
-		!strings.Contains(clientStr, "private let control: any Clients.StorageControlStub") {
-		t.Errorf("StorageControlClient.swift missing private stub fields:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "let pollingErrorPolicy: any GoogleGax.PollingErrorPolicy") ||
-		!strings.Contains(clientStr, "let pollingBackoffPolicy: any GoogleGax.PollingBackoffPolicy") {
-		t.Errorf("StorageControlClient.swift missing polling policy fields:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "let sharedGrpcClient = try GoogleGaxGRPC._GRPCClient(") ||
-		!strings.Contains(clientStr, `withDefaultEndpoint: "https://storage.googleapis.com"`) ||
-		!strings.Contains(clientStr, `clientHeader: Clients.clientHeader`) {
-		t.Errorf("StorageControlClient.swift missing shared _GRPCClient initialization:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "options.retryPolicy = StorageBaseRetryPolicy.defaultPolicy") {
-		t.Errorf("StorageControlClient.swift missing StorageBaseRetryPolicy default initialization:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "self.pollingErrorPolicy = options.pollingErrorPolicy") ||
-		!strings.Contains(clientStr, "self.pollingBackoffPolicy = options.pollingBackoffPolicy") {
-		t.Errorf("StorageControlClient.swift missing polling policy initialization:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "var storageStub: any Clients.StorageStub = Clients.StorageTransport(sharedGrpcClient)") ||
-		!strings.Contains(clientStr, "var controlStub: any Clients.StorageControlStub = Clients.StorageControlTransport(sharedGrpcClient)") {
-		t.Errorf("StorageControlClient.swift missing transport initialization with shared gRPC client:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "storageStub = Clients.StorageRetry(storageStub, options: options)") ||
-		!strings.Contains(clientStr, "controlStub = Clients.StorageControlRetry(controlStub, options: options)") {
-		t.Errorf("StorageControlClient.swift missing retry decorators:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "try await self.storage.createBucket(request: request, options: options)") ||
-		!strings.Contains(clientStr, "try await self.control.getIamPolicy(request: request, options: options)") {
-		t.Errorf("StorageControlClient.swift missing method delegation:\n%s", clientStr)
-	}
 	wantCreateFolder := `  public func createFolder(
     request: CreateFolderRequest, options: GoogleGax.RequestOptions
 ) async throws -> Folder
@@ -305,87 +215,63 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
     }
     return try await self.control.createFolder(request: request, options: options)
   }`
-	if !strings.Contains(clientStr, wantCreateFolder) {
-		t.Errorf("StorageControlClient.swift missing auto-populated createFolder:\nwant:\n%s\n\ngot:\n%s", wantCreateFolder, clientStr)
-	}
-	if !strings.Contains(clientStr, "public func renameFolderPollingUntilDone(") ||
-		!strings.Contains(clientStr, "request: RenameFolderRequest, options: GoogleGax.RequestOptions") {
-		t.Errorf("StorageControlClient.swift missing LRO helper method:\n%s", clientStr)
-	}
-	if !strings.Contains(clientStr, "let rawOp = try await self.renameFolder(request: request, options: options)") ||
-		!strings.Contains(clientStr, "let op = try await self.getOperation(request: .init().with { $0.name = rawOp.name }, options: options)") ||
-		!strings.Contains(clientStr, "return try await poller.wait()") {
-		t.Errorf("StorageControlClient.swift missing LRO helper implementation:\n%s", clientStr)
-	}
+	testhelper.CheckContains(t, "StorageControlClient.swift", clientStr,
+		"// Copyright 2026 Google LLC",
+		"public final class StorageControlClient: StorageControlProtocol, Sendable {",
+		"@_spi(GoogleCloudInternal) public import GoogleGax",
+		"@_spi(GoogleCloudInternal) public import GoogleIAMV1",
+		"// limitations under the License.\n\nimport Foundation\n@_spi(GoogleCloudInternal) public import GoogleGax",
+		"private let storage: any Clients.StorageStub",
+		"private let control: any Clients.StorageControlStub",
+		"let pollingErrorPolicy: any GoogleGax.PollingErrorPolicy",
+		"let pollingBackoffPolicy: any GoogleGax.PollingBackoffPolicy",
+		"let sharedGrpcClient = try GoogleGaxGRPC._GRPCClient(",
+		`withDefaultEndpoint: "https://storage.googleapis.com"`,
+		`clientHeader: Clients.clientHeader`,
+		"options.retryPolicy = StorageBaseRetryPolicy.defaultPolicy",
+		"self.pollingErrorPolicy = options.pollingErrorPolicy",
+		"self.pollingBackoffPolicy = options.pollingBackoffPolicy",
+		"var storageStub: any Clients.StorageStub = Clients.StorageTransport(sharedGrpcClient)",
+		"var controlStub: any Clients.StorageControlStub = Clients.StorageControlTransport(sharedGrpcClient)",
+		"storageStub = Clients.StorageRetry(storageStub, options: options)",
+		"controlStub = Clients.StorageControlRetry(controlStub, options: options)",
+		"try await self.storage.createBucket(request: request, options: options)",
+		"try await self.control.getIamPolicy(request: request, options: options)",
+		wantCreateFolder,
+		"public func renameFolderPollingUntilDone(",
+		"request: RenameFolderRequest, options: GoogleGax.RequestOptions",
+		"let rawOp = try await self.renameFolder(request: request, options: options)",
+		"let op = try await self.getOperation(request: .init().with { $0.name = rawOp.name }, options: options)",
+		"return try await poller.wait()",
+	)
+	testhelper.CheckNotContains(t, "StorageControlClient.swift", clientStr, "import GoogleAuth")
 
 	// 3. Verify Storage+Stub.swift, Storage+Transport.swift, and Storage+Retry.swift generated in Storage/
-	storageStubPath := filepath.Join(outDir, "Storage", "Storage+Stub.swift")
-	storageStubContent, err := os.ReadFile(storageStubPath)
-	if err != nil {
-		t.Fatalf("Storage+Stub.swift not generated: %v", err)
-	}
-	storageStubStr := string(storageStubContent)
-	if !strings.Contains(storageStubStr, "protocol StorageStub") {
-		t.Errorf("Storage+Stub.swift missing StorageStub:\n%s", storageStubStr)
-	}
+	storageStubStr := testhelper.ReadFile(t, outDir, "Storage", "Storage+Stub.swift")
+	testhelper.CheckContains(t, "Storage+Stub.swift", storageStubStr, "protocol StorageStub")
 
-	storageTransportPath := filepath.Join(outDir, "Storage", "Storage+Transport.swift")
-	storageTransportContent, err := os.ReadFile(storageTransportPath)
-	if err != nil {
-		t.Fatalf("Storage+Transport.swift not generated: %v", err)
-	}
-	storageTransportStr := string(storageTransportContent)
-	if !strings.Contains(storageTransportStr, "class StorageTransport: StorageStub") ||
-		!strings.Contains(storageTransportStr, `path: "/google.storage.v2.Storage/CreateBucket"`) {
-		t.Errorf("Storage+Transport.swift missing gRPC transport details:\n%s", storageTransportStr)
-	}
-	if strings.Contains(storageTransportStr, "import GoogleAuth") {
-		t.Errorf("Storage+Transport.swift unexpectedly contains import GoogleAuth:\n%s", storageTransportStr)
-	}
+	storageTransportStr := testhelper.ReadFile(t, outDir, "Storage", "Storage+Transport.swift")
+	testhelper.CheckContains(t, "Storage+Transport.swift", storageTransportStr,
+		"class StorageTransport: StorageStub",
+		`path: "/google.storage.v2.Storage/CreateBucket"`,
+	)
+	testhelper.CheckNotContains(t, "Storage+Transport.swift", storageTransportStr, "import GoogleAuth")
 
 	// 4. Verify StorageControl+Stub.swift, StorageControl+Transport.swift, and StorageControl+Retry.swift generated in Control/
-	controlStubPath := filepath.Join(outDir, "Control", "StorageControl+Stub.swift")
-	controlStubContent, err := os.ReadFile(controlStubPath)
-	if err != nil {
-		t.Fatalf("StorageControl+Stub.swift not generated: %v", err)
-	}
-	controlStubStr := string(controlStubContent)
-	if !strings.Contains(controlStubStr, "protocol StorageControlStub") {
-		t.Errorf("StorageControl+Stub.swift missing StorageControlStub:\n%s", controlStubStr)
-	}
+	controlStubStr := testhelper.ReadFile(t, outDir, "Control", "StorageControl+Stub.swift")
+	testhelper.CheckContains(t, "StorageControl+Stub.swift", controlStubStr, "protocol StorageControlStub")
 
-	controlTransportPath := filepath.Join(outDir, "Control", "StorageControl+Transport.swift")
-	controlTransportContent, err := os.ReadFile(controlTransportPath)
-	if err != nil {
-		t.Fatalf("StorageControl+Transport.swift not generated: %v", err)
-	}
-	controlTransportStr := string(controlTransportContent)
-	if strings.Contains(controlTransportStr, "import GoogleAuth") {
-		t.Errorf("StorageControl+Transport.swift unexpectedly contains import GoogleAuth:\n%s", controlTransportStr)
-	}
+	controlTransportStr := testhelper.ReadFile(t, outDir, "Control", "StorageControl+Transport.swift")
+	testhelper.CheckNotContains(t, "StorageControl+Transport.swift", controlTransportStr, "import GoogleAuth")
 
 	// 5. Verify Storage+Retry.swift contains idempotency hook call
-	storageRetryPath := filepath.Join(outDir, "Storage", "Storage+Retry.swift")
-	storageRetryContent, err := os.ReadFile(storageRetryPath)
-	if err != nil {
-		t.Fatalf("Storage+Retry.swift not generated: %v", err)
-	}
-	storageRetryStr := string(storageRetryContent)
+	storageRetryStr := testhelper.ReadFile(t, outDir, "Storage", "Storage+Retry.swift")
 	wantHook := "let options = request.resolveIdempotency(options: options)"
-	if !strings.Contains(storageRetryStr, wantHook) {
-		t.Errorf("Storage+Retry.swift missing idempotency hook call %q:\n%s", wantHook, storageRetryStr)
-	}
+	testhelper.CheckContains(t, "Storage+Retry.swift", storageRetryStr, wantHook)
 
 	// 6. Verify StorageControl+Retry.swift does NOT contain idempotency hook call
-	controlRetryPath := filepath.Join(outDir, "Control", "StorageControl+Retry.swift")
-	controlRetryContent, err := os.ReadFile(controlRetryPath)
-	if err != nil {
-		t.Fatalf("StorageControl+Retry.swift not generated: %v", err)
-	}
-	controlRetryStr := string(controlRetryContent)
-	if strings.Contains(controlRetryStr, wantHook) {
-		t.Errorf("StorageControl+Retry.swift unexpectedly contains idempotency hook call %q:\n%s", wantHook, controlRetryStr)
-	}
+	controlRetryStr := testhelper.ReadFile(t, outDir, "Control", "StorageControl+Retry.swift")
+	testhelper.CheckNotContains(t, "StorageControl+Retry.swift", controlRetryStr, wantHook)
 
 	for _, file := range []struct {
 		name     string
@@ -427,16 +313,8 @@ func TestGenerateStorage_MultiModel(t *testing.T) {
 			unwanted: []string{"GoogleRpc", "GoogleWKT", "GoogleWKTConvert", "SwiftProtobuf"},
 		},
 	} {
-		for _, want := range file.want {
-			if !strings.Contains(file.content, want) {
-				t.Errorf("%s missing %q:\n%s", file.name, want, file.content)
-			}
-		}
-		for _, unwanted := range file.unwanted {
-			if strings.Contains(file.content, unwanted) {
-				t.Errorf("%s unexpectedly contains %q:\n%s", file.name, unwanted, file.content)
-			}
-		}
+		testhelper.CheckContains(t, file.name, file.content, file.want...)
+		testhelper.CheckNotContains(t, file.name, file.content, file.unwanted...)
 	}
 }
 
@@ -500,16 +378,11 @@ func TestGenerateStorage_FoundationImportWithoutAutoPopulatedFields(t *testing.T
 		t.Fatal(err)
 	}
 
-	clientContent, err := os.ReadFile(filepath.Join(outDir, "Control", "StorageControlClient.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(clientContent), "Foundation") {
-		t.Errorf("StorageControlClient.swift unexpectedly contains Foundation:\n%s", string(clientContent))
-	}
-	if !strings.Contains(string(clientContent), "// limitations under the License.\n\n@_spi(GoogleCloudInternal) public import GoogleGax") {
-		t.Errorf("StorageControlClient.swift missing blank line before imports:\n%s", string(clientContent))
-	}
+	clientContent := testhelper.ReadFile(t, outDir, "Control", "StorageControlClient.swift")
+	testhelper.CheckNotContains(t, "StorageControlClient.swift", clientContent, "Foundation")
+	testhelper.CheckContains(t, "StorageControlClient.swift", clientContent,
+		"// limitations under the License.\n\n@_spi(GoogleCloudInternal) public import GoogleGax",
+	)
 }
 
 func TestStorageAnnotations_HasAutoPopulatedFields(t *testing.T) {

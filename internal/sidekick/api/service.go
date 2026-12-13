@@ -66,6 +66,15 @@ func (s *Service) DefaultHost() string { return s.defaultHost }
 // Package returns the Protobuf package this service belongs to.
 func (s *Service) Package() string { return s.packagez }
 
+// SourceLocation returns the specification file and 1-based line number
+// where the service is declared.
+func (s *Service) SourceLocation() SourceLocation {
+	if s == nil || s.model == nil {
+		return SourceLocation{}
+	}
+	return s.model.SourceLocation(s.id)
+}
+
 // Model returns the model this service belongs to.
 func (s *Service) Model() *API { return s.model }
 

@@ -34,6 +34,7 @@ import (
 // codecs need. For example, the `oneof` fields use the containing `OneOf` to
 // reference any types or names of the `OneOf` during their generation.
 func CrossReference(model *API) error {
+	model.bindModel()
 	for m := range model.AllMaps() {
 		if m.Key() != nil {
 			if err := crossReferenceField(model, m.Key()); err != nil {

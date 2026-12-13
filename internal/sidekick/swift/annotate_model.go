@@ -59,6 +59,10 @@ type modelAnnotations struct {
 	// `LROAnyTypes` (e.g. "StorageControlLROAnyConverter").
 	LROAnyConverterName string
 
+	// LROAnyImports holds the sorted external Swift modules imported by the
+	// generated LRO `Any` converter.
+	LROAnyImports []string
+
 	// DocLines holds the package description formatted for DocC (`Index.md`),
 	// including resolved cross-reference link definitions.
 	DocLines []string
@@ -142,25 +146,6 @@ func (ann *modelAnnotations) HasDocLines() bool {
 // HasReadmeDocLines returns true if the package description has formatted README lines.
 func (ann *modelAnnotations) HasReadmeDocLines() bool {
 	return len(ann.ReadmeDocLines) > 0
-}
-
-// PackageImports returns the list of dependencies for the package as a whole.
-//
-// This is the model-level counterpart of `serviceAnnotations.ServiceImports`,
-// for files that are generated once per package rather than once per service.
-// It applies the same filter, and for the same reason: dependencies configured
-// in the librarian.yaml file are needed in some files but not others, and
-// sometimes only a specific type is imported to minimize clashes.
-func (ann *modelAnnotations) PackageImports() []string {
-	result := make([]string, 0, len(ann.DependsOn))
-	for _, dep := range ann.DependsOn {
-		if dep.RequiredByServices {
-			continue
-		}
-		result = append(result, dep.Name)
-	}
-	slices.Sort(result)
-	return result
 }
 
 func (c *codec) annotateModel() error {

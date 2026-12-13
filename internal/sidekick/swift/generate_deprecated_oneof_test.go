@@ -15,13 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateOneOf_Deprecated(t *testing.T) {
@@ -97,26 +96,21 @@ func TestGenerateOneOf_Deprecated(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "TestMessage.swift")
 
 			endStr := "case fieldOne(Swift.String)"
 			if test.isObject {
 				endStr = "indirect case fieldOne(Inner)"
 			}
 
-			got := extractBlock(t, contentStr, "    /// -- case marker --", endStr)
+			got := testhelper.ExtractBlock(t, contentStr, "    /// -- case marker --", endStr)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 
 			// Verify the oneof property in the message.
 			// It should NOT be deprecated because api.OneOf doesn't have Deprecated field.
-			gotProperty := extractBlock(t, contentStr, "  /// -- property marker --", "public var choice: ChoiceOneOf? = nil")
+			gotProperty := testhelper.ExtractBlock(t, contentStr, "  /// -- property marker --", "public var choice: ChoiceOneOf? = nil")
 			wantProperty := "  /// -- property marker --\n  public var choice: ChoiceOneOf? = nil"
 			if diff := cmp.Diff(wantProperty, gotProperty); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)

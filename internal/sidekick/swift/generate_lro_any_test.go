@@ -16,13 +16,13 @@ package swift
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 // lroAnyTestModel builds a model shaped like the storage control API: a service
@@ -80,9 +80,11 @@ func lroAnyTestLibrary(t *testing.T, lroAnyConverter string) *config.Library {
 	swiftPkg := swiftConfig(t, []config.SwiftDependency{
 		{Name: "GoogleGax", RequiredByServices: true},
 		{Name: "GoogleAuth", RequiredByServices: true},
+		{Name: "GoogleIAMV1", ApiPackage: "google.iam.v1"},
 		{Name: "GoogleLongRunning", ApiPackage: "google.longrunning"},
 		{Name: "GoogleWKT", ApiPackage: "google.protobuf"},
 		{Name: "GoogleRpc", ApiPackage: "google.rpc"},
+		{Name: "GoogleType", ApiPackage: "google.type"},
 	})
 	swiftPkg.PackageNameOverride = "GoogleCloudStorage"
 	swiftPkg.LibraryNameOverride = "GoogleCloudStorage"
@@ -108,31 +110,16 @@ func TestGenerateConversions_LROAnyConverter(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "Operation+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
-	for _, want := range []string{
+	gotContent := testhelper.ReadFile(t, outDir, "Operation+Convert.swift")
+	testhelper.CheckContains(t, "Operation+Convert.swift", gotContent,
 		"@_spi(GoogleCloudInternal) import GoogleLongRunning",
 		"@_spi(GoogleCloudInternal) import GoogleWKT",
 		"internal import StorageControlProtos",
 		"internal import SwiftProtobuf",
-	} {
-		if !strings.Contains(gotContent, want) {
-			t.Errorf("Operation+Convert.swift missing %q:\n%s", want, gotContent)
-		}
-	}
-	for _, unwanted := range []string{
-		"GoogleGax",
-		"GoogleWKTConvert",
-	} {
-		if strings.Contains(gotContent, unwanted) {
-			t.Errorf("Operation+Convert.swift unexpectedly contains %q:\n%s", unwanted, gotContent)
-		}
-	}
+	)
+	testhelper.CheckNotContains(t, "Operation+Convert.swift", gotContent, "GoogleGax", "GoogleWKTConvert")
 
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     self.metadata = proto.hasMetadata ? try StorageControlLROAnyConverter.fromProto(proto.metadata) : nil
@@ -148,7 +135,7 @@ func TestGenerateConversions_LROAnyConverter(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     if let metadata = self.metadata { proto.metadata = try StorageControlLROAnyConverter.toProto(metadata) }
@@ -182,24 +169,13 @@ func TestGenerateConversions_LROAnyConverterUnset(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "Operation+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "Operation+Convert.swift")
 
-	if !strings.Contains(gotContent, "@_spi(GoogleCloudInternal) import GoogleWKTConvert") {
-		t.Errorf("expected Operation+Convert.swift to import GoogleWKTConvert, got:\n%s", gotContent)
-	}
-	if strings.Contains(gotContent, "GoogleGax") {
-		t.Errorf("Operation+Convert.swift unexpectedly contains GoogleGax:\n%s", gotContent)
-	}
-	if strings.Contains(gotContent, "LROAnyConverter") {
-		t.Errorf("expected no converter call in generated file, got:\n%s", gotContent)
-	}
-	if !strings.Contains(gotContent, "try .init(proto: proto.metadata)") {
-		t.Errorf("expected generic conversion for metadata, got:\n%s", gotContent)
-	}
+	testhelper.CheckContains(t, "Operation+Convert.swift", gotContent,
+		"@_spi(GoogleCloudInternal) import GoogleWKTConvert",
+		"try .init(proto: proto.metadata)",
+	)
+	testhelper.CheckNotContains(t, "Operation+Convert.swift", gotContent, "GoogleGax", "LROAnyConverter")
 }
 
 // lroAnyTwoServiceTestModel adds a second service with long-running
@@ -252,22 +228,24 @@ func TestGenerateLROAnyConverter(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "StorageControlLROAnyConverter.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
-	if !strings.Contains(gotContent, "@_spi(GoogleCloudInternal) import GoogleGax") {
-		t.Errorf("expected generated LRO converter to import GoogleGax with @_spi(GoogleCloudInternal), got:\n%s", gotContent)
-	}
-	if !strings.Contains(gotContent, "@_spi(GoogleCloudInternal) import GoogleWKTConvert") {
-		t.Errorf("expected generated LRO converter to import GoogleWKTConvert with @_spi(GoogleCloudInternal), got:\n%s", gotContent)
-	}
-	if strings.Contains(gotContent, "Foundation") {
-		t.Errorf("StorageControlLROAnyConverter.swift unexpectedly contains Foundation:\n%s", gotContent)
-	}
+	gotContent := testhelper.ReadFile(t, outDir, "StorageControlLROAnyConverter.swift")
+	testhelper.CheckContains(t, "StorageControlLROAnyConverter.swift", gotContent,
+		"@_spi(GoogleCloudInternal) import GoogleGax",
+		"\nimport GoogleWKT\n",
+		"internal import StorageControlProtos",
+		"@_spi(GoogleCloudInternal) import GoogleWKTConvert",
+		"internal import SwiftProtobuf",
+	)
+	testhelper.CheckNotContains(t, "StorageControlLROAnyConverter.swift", gotContent,
+		"Foundation",
+		"GoogleAuth",
+		"GoogleIAMV1",
+		"GoogleLongRunning",
+		"GoogleRpc",
+		"GoogleType",
+	)
 
-	got := extractBlock(t, gotContent, "  internal static func fromProto(", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal static func fromProto(", "\n  }")
 	wantFromProto := `  internal static func fromProto(
     _ proto: SwiftProtobuf.Google_Protobuf_Any
   ) throws -> GoogleWKT.WKTAny {
@@ -296,7 +274,7 @@ func TestGenerateLROAnyConverter(t *testing.T) {
 		t.Errorf("fromProto mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal static func toProto(", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal static func toProto(", "\n  }")
 	wantToProto := `  internal static func toProto(
     _ any: GoogleWKT.WKTAny
   ) throws -> SwiftProtobuf.Google_Protobuf_Any {
@@ -350,22 +328,14 @@ func TestGenerateLROAnyConverter_UnionsServices(t *testing.T) {
 		t.Errorf("converter files mismatch (-want +got):\n%s", diff)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "StorageControlLROAnyConverter.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "StorageControlLROAnyConverter.swift")
 
-	for _, want := range []string{
+	testhelper.CheckContains(t, "StorageControlLROAnyConverter.swift", gotContent,
 		`case "type.googleapis.com/google.protobuf.Empty":`,
 		`case "type.googleapis.com/google.storage.control.v2.Folder":`,
 		`case "type.googleapis.com/google.storage.control.v2.ManagedFolder":`,
 		`case "type.googleapis.com/google.storage.control.v2.RenameFolderMetadata":`,
-	} {
-		if !strings.Contains(gotContent, want) {
-			t.Errorf("expected generated converter to contain %q, got:\n%s", want, gotContent)
-		}
-	}
+	)
 
 	// Both services declare this metadata type. Each conversion direction
 	// names it once, and a repeated `case` would be unreachable code.
@@ -390,10 +360,7 @@ func TestGenerateLROAnyConverter_Unset(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	path := filepath.Join(outDir, "StorageControlLROAnyConverter.swift")
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("expected no converter file at %s", path)
-	}
+	testhelper.CheckFileNotExist(t, outDir, "StorageControlLROAnyConverter.swift")
 }
 
 // Services without long-running operations get no converter, so the generated
@@ -424,10 +391,7 @@ func TestGenerateLROAnyConverter_NoLROs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	path := filepath.Join(outDir, "StorageControlLROAnyConverter.swift")
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("expected no converter file at %s", path)
-	}
+	testhelper.CheckFileNotExist(t, outDir, "StorageControlLROAnyConverter.swift")
 }
 
 // The converter decodes the Protobuf stubs directly, which only the gRPC
@@ -445,10 +409,7 @@ func TestGenerateLROAnyConverter_NotGrpc(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	path := filepath.Join(outDir, "StorageControlLROAnyConverter.swift")
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("expected no converter file at %s", path)
-	}
+	testhelper.CheckFileNotExist(t, outDir, "StorageControlLROAnyConverter.swift")
 }
 
 // One converter cannot be gated on the trait of any one service, so the two
@@ -471,4 +432,51 @@ func TestGenerateLROAnyConverter_PerServiceTraits(t *testing.T) {
 	if !strings.Contains(err.Error(), "per_service_traits") {
 		t.Errorf("expected the error to name the conflicting setting, got: %v", err)
 	}
+}
+
+func TestGenerateLROAnyConverter_ExternalPayloadImports(t *testing.T) {
+	outDir := t.TempDir()
+	extPayload := api.NewTestMessage("ExternalPayload").WithPackage("example.ext")
+	folder := api.NewTestMessage("Folder").WithPackage("google.storage.control.v2")
+	metadata := api.NewTestMessage("RenameFolderMetadata").WithPackage("google.storage.control.v2")
+	op := api.NewTestMessage("Operation").WithPackage("google.longrunning")
+	method := api.NewTestMethod("ImportFolder").
+		WithInput(folder).
+		WithOutput(op).
+		WithPathInfo(nil).
+		WithOperationInfo(api.NewTestOperationInfo(extPayload.ID(), metadata.ID()))
+	service := api.NewTestService("StorageControl").
+		WithPackage("google.storage.control.v2").
+		WithMethods(method)
+	model := api.NewTestAPI([]*api.Message{folder, metadata, op}, nil, []*api.Service{service}).
+		WithPackageName("google.storage.control.v2").
+		WithRegisteredMessages(extPayload)
+	if err := api.CrossReference(model); err != nil {
+		t.Fatal(err)
+	}
+
+	library := lroAnyTestLibrary(t, "StorageControlLROAnyConverter")
+	library.Swift.Dependencies = append(library.Swift.Dependencies, config.SwiftDependency{
+		Name:       "GoogleExt",
+		ApiPackage: "example.ext",
+	})
+	module := &config.SwiftModule{
+		ModuleType: "grpc-client",
+		ModulePath: "StorageControlProtos",
+	}
+	if err := Generate(t.Context(), model, outDir, library, module); err != nil {
+		t.Fatal(err)
+	}
+
+	gotContent := testhelper.ReadFile(t, outDir, "StorageControlLROAnyConverter.swift")
+	testhelper.CheckContains(t, "StorageControlLROAnyConverter.swift", gotContent,
+		"\nimport GoogleExt\nimport GoogleWKT\n",
+	)
+	testhelper.CheckNotContains(t, "StorageControlLROAnyConverter.swift", gotContent,
+		"GoogleAuth",
+		"GoogleIAMV1",
+		"GoogleLongRunning",
+		"GoogleRpc",
+		"GoogleType",
+	)
 }

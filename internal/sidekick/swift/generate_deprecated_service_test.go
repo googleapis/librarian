@@ -15,13 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateService_Deprecated(t *testing.T) {
@@ -58,18 +57,13 @@ func TestGenerateService_Deprecated(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "Test", "DeprecatedService.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "Test", "DeprecatedService.swift")
 
-			got := extractBlock(t, contentStr, `/// @Snippet(path: "DeprecatedServiceQuickstart")`, "public final class DeprecatedServiceClient: ")
+			got := testhelper.ExtractBlock(t, contentStr, `/// @Snippet(path: "DeprecatedServiceQuickstart")`, "public final class DeprecatedServiceClient: ")
 			if diff := cmp.Diff(test.wantClient, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
-			got = extractBlock(t, contentStr, `/// and pass a mock implementation in your tests.`, "public protocol DeprecatedServiceProtocol: ")
+			got = testhelper.ExtractBlock(t, contentStr, `/// and pass a mock implementation in your tests.`, "public protocol DeprecatedServiceProtocol: ")
 			if diff := cmp.Diff(test.wantProtocol, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

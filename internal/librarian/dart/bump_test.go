@@ -18,12 +18,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/command"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/git"
@@ -609,6 +613,172 @@ func TestUpdateLibraryVersion_NoMatch(t *testing.T) {
 	err := updateLibraryVersion(tempDir, "1.1.0")
 	if err == nil {
 		t.Fatal("expected error, got nil")
+	}
+}
+
+func TestMaybeBumpLibrary_Offboarded(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected pub.dev request: %s", r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(ts.Close)
+	oldPubdevAPIURL := pubdevAPIURL
+	pubdevAPIURL = ts.URL + "/"
+	t.Cleanup(func() {
+		pubdevAPIURL = oldPubdevAPIURL
+	})
+
+	lib := &config.Library{
+		Name:       "offboarded_pkg",
+		Version:    "1.2.3",
+		Offboarded: true,
+	}
+	got, err := maybeBumpLibrary(t.Context(), []string{"dep"}, map[string]string{"dep": "2.0.0"}, lib, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff("1.2.3", got); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestBump_OffboardedLibrary(t *testing.T) {
+	testhelper.RequireCommand(t, "git")
+
+	const offboardedPubspecContent = "name: b\nversion: 1.0.0\ndependencies:\n  a: ^1.0.0\n"
+
+	for _, test := range []struct {
+		name              string
+		offboardedPubspec string
+	}{
+		{
+			name:              "offboarded dependent is not bumped or mutated",
+			offboardedPubspec: offboardedPubspecContent,
+		},
+		{
+			name: "offboarded dependent with missing output directory does not fail",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			testhelper.ContinueInNewGitRepository(t, tempDir)
+			t.Chdir(tempDir)
+
+			for _, pkg := range []struct {
+				name    string
+				pubspec string
+			}{
+				{
+					name:    "a",
+					pubspec: "name: a\nversion: 1.0.0\n",
+				},
+				{
+					name:    "d",
+					pubspec: "name: d\nversion: 1.0.0\ndependencies:\n  a: ^1.0.0\n",
+				},
+			} {
+				pkgDir := filepath.Join("generated", pkg.name)
+				if err := os.MkdirAll(filepath.Join(pkgDir, "lib", "src"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(pkgDir, "pubspec.yaml"), []byte(pkg.pubspec), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(pkgDir, "lib", "src", "version.dart"), []byte("const packageVersion = '1.0.0';\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(pkgDir, "lib.dart"), []byte("// initial\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if test.offboardedPubspec != "" {
+				if err := os.MkdirAll(filepath.Join("generated", "b"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join("generated", "b", "pubspec.yaml"), []byte(test.offboardedPubspec), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			testhelper.RunGit(t, "add", ".")
+			testhelper.RunGit(t, "commit", "-m", "chore: initial release")
+			testhelper.RunGit(t, "tag", "a-v1.0.0")
+			testhelper.RunGit(t, "tag", "d-v1.0.0")
+
+			appendToFile(t, filepath.Join("generated", "a", "lib.dart"), []byte("const a = 5;\n"))
+			testhelper.RunGit(t, "add", ".")
+			testhelper.RunGit(t, "commit", "-m", "feat: add constant")
+
+			setupMockPubdevServer(t, map[string]string{"a": "1.0.0", "d": "1.0.0"})
+			setupFakeScript(t, "dart", `#!/bin/bash
+if [ "$1" == "pub" ] && [ "$2" == "deps" ] && [ "$3" == "--json" ]; then
+	echo '{"packages":[{"name":"a","version":"1.0.0","dependencies":[]},{"name":"b","version":"1.0.0","dependencies":["a"]},{"name":"d","version":"1.0.0","dependencies":["a"]}]}'
+fi
+`)
+			setupFakeApitool(t, map[string]packageVersion{
+				"a": {needed: "1.1.0", old: "1.0.0"},
+				"d": {needed: "1.0.0", old: "1.0.0"},
+			})
+
+			cfg := &config.Config{
+				Default: &config.Default{
+					Output:    "generated",
+					TagFormat: "{name}-v{version}",
+					Dart: &config.DartPackage{
+						Packages: map[string]string{
+							"package:a": "^1.0.0",
+						},
+					},
+				},
+				Libraries: []*config.Library{
+					{Name: "a", Version: "1.0.0"},
+					{Name: "b", Version: "1.0.0", Offboarded: true},
+					{Name: "c", Version: "1.0.0", Offboarded: true},
+					{Name: "d", Version: "1.0.0"},
+				},
+			}
+
+			if err := Bump(t.Context(), cfg, true, "", ""); err != nil {
+				t.Fatal(err)
+			}
+
+			gotVersions := make(map[string]string, len(cfg.Libraries))
+			for _, lib := range cfg.Libraries {
+				gotVersions[lib.Name] = lib.Version
+			}
+			wantVersions := map[string]string{
+				"a": "1.1.0",
+				"b": "1.0.0",
+				"c": "1.0.0",
+				"d": "1.0.1",
+			}
+			if diff := cmp.Diff(wantVersions, gotVersions); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+
+			gotDepPubspec, err := os.ReadFile(filepath.Join("generated", "d", "pubspec.yaml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantDepPubspec := "name: d\nversion: 1.0.1\ndependencies:\n  a: ^1.1.0\n"
+			if diff := cmp.Diff(wantDepPubspec, string(gotDepPubspec)); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+
+			if test.offboardedPubspec != "" {
+				gotOffboardedPubspec, err := os.ReadFile(filepath.Join("generated", "b", "pubspec.yaml"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff(test.offboardedPubspec, string(gotOffboardedPubspec)); diff != "" {
+					t.Errorf("mismatch (-want +got):\n%s", diff)
+				}
+				if _, err := os.Stat(filepath.Join("generated", "b", "CHANGELOG.md")); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("expected no CHANGELOG.md for offboarded package b, got err = %v", err)
+				}
+			}
+		})
 	}
 }
 

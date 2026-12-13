@@ -103,6 +103,173 @@ func TestShouldBumpManifestVersionBadDiff(t *testing.T) {
 	}
 }
 
+func TestShouldBumpManifestVersionWhitespaceOnly(t *testing.T) {
+	const tag = "manifest-version-whitespace-only"
+	testhelper.RequireCommand(t, "git")
+	testhelper.SetupForVersionBump(t, tag)
+
+	name := path.Join("src", "storage", "Cargo.toml")
+	contents, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Re-align the version line without changing the version value.
+	updated := strings.Replace(string(contents), `version = "1.0.0"`, `version                = "1.0.0"`, 1)
+	if updated == string(contents) {
+		t.Fatalf("expected initial Cargo.toml to contain version = \"1.0.0\", got:\n%s", contents)
+	}
+	if err := os.WriteFile(name, []byte(updated), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "commit", "-m", "reformat version alignment", ".")
+
+	needsBump, err := shouldBumpManifestVersion(t.Context(), "git", tag, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !needsBump {
+		t.Errorf("shouldBumpManifestVersion() = false, want true for whitespace-only version change")
+	}
+}
+
+func TestShouldBumpManifestVersionMultiSection(t *testing.T) {
+	testhelper.RequireCommand(t, "git")
+	for _, test := range []struct {
+		name     string
+		initial  string
+		modified string
+		wantBump bool
+	}{
+		{
+			name: "package version reformatted and dependency version changed",
+			initial: `[package]
+name    = "google-cloud-storage"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies.foo]
+version = "0.1.0"
+`,
+			modified: `[package]
+name                   = "google-cloud-storage"
+version                = "1.0.0"
+edition                = "2021"
+
+[dependencies.foo]
+version = "0.2.0"
+`,
+			wantBump: true,
+		},
+		{
+			name: "package version untouched and dependency version changed",
+			initial: `[package]
+name    = "google-cloud-storage"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies.foo]
+version = "0.1.0"
+`,
+			modified: `[package]
+name    = "google-cloud-storage"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies.foo]
+version = "0.2.0"
+`,
+			wantBump: true,
+		},
+		{
+			name: "package version untouched and dependency section added",
+			initial: `[package]
+name    = "google-cloud-storage"
+version = "1.0.0"
+edition = "2021"
+`,
+			modified: `[package]
+name    = "google-cloud-storage"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies.bar]
+version = "0.2.0"
+`,
+			wantBump: true,
+		},
+		{
+			name: "package version bumped and dependency version changed",
+			initial: `[package]
+name    = "google-cloud-storage"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies.foo]
+version = "0.1.0"
+`,
+			modified: `[package]
+name                   = "google-cloud-storage"
+version                = "2.0.0"
+edition                = "2021"
+
+[dependencies.foo]
+version = "0.2.0"
+`,
+			wantBump: false,
+		},
+		{
+			name: "tombstone removes dependencies and reformats package without version bump",
+			initial: `[package]
+name    = "google-cloud-storage"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies.foo]
+version = "0.1.0"
+`,
+			modified: `[package]
+name                   = "google-cloud-storage"
+version                = "1.0.0"
+description            = "Google Cloud Client Libraries for Rust - google-cloud-storage (Decommissioned)"
+edition.workspace      = true
+
+[lints]
+workspace = true
+`,
+			wantBump: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			const tag = "v1.0.0"
+			dir := t.TempDir()
+			testhelper.ContinueInNewGitRepository(t, dir)
+			manifest := path.Join("src", "storage", "Cargo.toml")
+			if err := os.MkdirAll(path.Dir(manifest), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(manifest, []byte(test.initial), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			testhelper.RunGit(t, "add", ".")
+			testhelper.RunGit(t, "commit", "-m", "initial")
+			testhelper.RunGit(t, "tag", tag)
+
+			if err := os.WriteFile(manifest, []byte(test.modified), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			testhelper.RunGit(t, "commit", "-am", "update manifest")
+
+			got, err := shouldBumpManifestVersion(t.Context(), "git", tag, manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != test.wantBump {
+				t.Errorf("shouldBumpManifestVersion() = %v, want %v", got, test.wantBump)
+			}
+		})
+	}
+}
+
 func TestUpdateCargoVersion(t *testing.T) {
 	content := "[package]\nname = \"test-crate\"\nversion = \"1.0.0\"\n"
 	filePath := setupTestCargoFile(t, content)

@@ -15,14 +15,12 @@
 package rust
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	libconfig "github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateModel_ReservedRawIdentifiers(t *testing.T) {
@@ -59,55 +57,22 @@ func TestGenerateModel_ReservedRawIdentifiers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	modelRsBytes, err := os.ReadFile(filepath.Join(outDir, "src", "model.rs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	modelRs := string(modelRsBytes)
+	modelRs := testhelper.ReadFile(t, outDir, "src", "model.rs")
 
-	// Verify model.rs doesn't contain invalid raw identifiers
-	for _, invalid := range []string{"r#self", "r#Self", "r#crate", "r#super"} {
-		if strings.Contains(modelRs, invalid) {
-			t.Errorf("model.rs contains invalid raw identifier %q", invalid)
-		}
-	}
+	// Verify model.rs doesn't contain invalid raw identifiers.
+	testhelper.CheckNotContains(t, "src/model.rs", modelRs, "r#self", "r#Self", "r#crate", "r#super")
 
-	// Verify oneof enum variant uses Self_
-	wantEnumVariant := "Self_(bool)"
-	if !strings.Contains(modelRs, wantEnumVariant) {
-		t.Errorf("model.rs missing oneof variant %q", wantEnumVariant)
-	}
-
-	// Verify oneof branch accessor methods use self_, crate_, super_
-	for _, wantAccessor := range []string{
+	// Verify oneof enum variant, branch accessors, setters, and struct field definitions.
+	testhelper.CheckContains(t, "src/model.rs", modelRs,
+		"Self_(bool)",
 		"pub fn self_(&self) -> std::option::Option<&bool>",
 		"pub fn crate_(&self) -> std::option::Option<&std::string::String>",
 		"pub fn super_(&self) -> std::option::Option<&i32>",
-	} {
-		if !strings.Contains(modelRs, wantAccessor) {
-			t.Errorf("model.rs missing accessor %q", wantAccessor)
-		}
-	}
-
-	// Verify setters
-	for _, wantSetter := range []string{
 		"pub fn set_self<",
 		"pub fn set_crate<",
 		"pub fn set_super<",
-	} {
-		if !strings.Contains(modelRs, wantSetter) {
-			t.Errorf("model.rs missing setter %q", wantSetter)
-		}
-	}
-
-	// Verify struct field definitions use self_, crate_, super_
-	for _, wantField := range []string{
 		"pub self_: bool",
 		"pub crate_: std::string::String",
 		"pub super_: i32",
-	} {
-		if !strings.Contains(modelRs, wantField) {
-			t.Errorf("model.rs missing field %q", wantField)
-		}
-	}
+	)
 }

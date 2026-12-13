@@ -15,14 +15,18 @@
 package librarian
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
-// checkAndClean removes all files in dir except those in keep. The keep list
+// checkAndClean removes all files in dir except those in keep, then prunes any
+// empty subdirectories inside dir without removing dir itself. The keep list
 // should contain paths relative to dir. It returns an error if any file
 // in keep does not exist.
 func checkAndClean(dir string, keep []string) error {
@@ -30,11 +34,16 @@ func checkAndClean(dir string, keep []string) error {
 	for _, k := range keep {
 		keepSet[filepath.Clean(k)] = true
 	}
+	cleanDir := filepath.Clean(dir)
+	var dirs []string
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
+			if filepath.Clean(path) != cleanDir {
+				dirs = append(dirs, path)
+			}
 			return nil
 		}
 		rel, err := filepath.Rel(dir, path)
@@ -64,6 +73,16 @@ func checkAndClean(dir string, keep []string) error {
 	}
 	if len(missing) != 0 {
 		return fmt.Errorf("some keep files %q do not exist", keep)
+	}
+	slices.SortFunc(dirs, func(a, b string) int {
+		if c := cmp.Compare(len(b), len(a)); c != 0 {
+			return c
+		}
+		return strings.Compare(b, a)
+	})
+	for _, d := range dirs {
+		// Ignore errors when a directory still contains kept files.
+		_ = os.Remove(d)
 	}
 	return nil
 }

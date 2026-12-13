@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.58.0](https://github.com/googleapis/librarian/compare/v0.57.0...v0.58.0) (2026-12-13)
+
+
+### Features
+
+* **internal/librarian:** derive mixins on generate for Java and PHP ([#8061](https://github.com/googleapis/librarian/issues/8061)) ([0133a56](https://github.com/googleapis/librarian/commit/0133a562eb128789ee9755a484aa0da3c8b22382)), refs [#8052](https://github.com/googleapis/librarian/issues/8052)
+* **librarian/ruby:** detect active wrappers ([#8058](https://github.com/googleapis/librarian/issues/8058)) ([1737d94](https://github.com/googleapis/librarian/commit/1737d9425c1423b8e5561699576bbe364bc1bc00))
+* **librarian/swift:** add offboard support ([#8068](https://github.com/googleapis/librarian/issues/8068)) ([8ec074f](https://github.com/googleapis/librarian/commit/8ec074fe770fc31b3aa86f6f6fd47f5fd42c88b4))
+* **librarian:** add API offboard helpers ([#8059](https://github.com/googleapis/librarian/issues/8059)) ([4494a09](https://github.com/googleapis/librarian/commit/4494a09d3af6389bb349abf18333fb0193ae7e03))
+* **librarian:** add offboarded library config ([#8046](https://github.com/googleapis/librarian/issues/8046)) ([63a6e25](https://github.com/googleapis/librarian/commit/63a6e25a34efb039ca4817ab401cf80b087c3da7))
+* **librarian:** handle offboarded in bump ([#8060](https://github.com/googleapis/librarian/issues/8060)) ([3ce9a7e](https://github.com/googleapis/librarian/commit/3ce9a7e21d434ed813f9205ab8c622ca3b2c3145))
+* **rust:** add tombstone crate support ([#8056](https://github.com/googleapis/librarian/issues/8056)) ([f5629e1](https://github.com/googleapis/librarian/commit/f5629e1105bb75fe85de4abbf19acaa0a3cf6c00))
+* **sidekick/swift:** add tombstone templates ([#8057](https://github.com/googleapis/librarian/issues/8057)) ([cfb8ce8](https://github.com/googleapis/librarian/commit/cfb8ce8a2b9b155afe25f9a42d4b0a6f512c1a77))
+
+## [0.57.0](https://github.com/googleapis/librarian/compare/v0.56.0...v0.57.0) (2026-12-10)
+
+
+### Features
+
+* **internal/config:** add Mixins field to API config ([#8051](https://github.com/googleapis/librarian/issues/8051)) ([0a81dd5](https://github.com/googleapis/librarian/commit/0a81dd597095bf00e7ea4ec82b747360cea7401c))
+
+## [0.56.0](https://github.com/googleapis/librarian/compare/v0.55.0...v0.56.0) (2026-12-10)
+
+
+### Features
+
+* **dart:** add timeout options to methods ([#8047](https://github.com/googleapis/librarian/issues/8047)) ([bec732f](https://github.com/googleapis/librarian/commit/bec732f069c7b174478c6914713015e531cb1ea4))
+* **fetch:** support flat and subdir extraction ([#8033](https://github.com/googleapis/librarian/issues/8033)) ([1831e82](https://github.com/googleapis/librarian/commit/1831e82537abd8e7cfa5933607dc4aa7905caed1))
+* **serviceconfig:** use direct issue_tracker component links in sdk.yaml ([#8044](https://github.com/googleapis/librarian/issues/8044)) ([0bb0333](https://github.com/googleapis/librarian/commit/0bb03333537985487d9908af3c44cbc0df92298c)), refs [#6689](https://github.com/googleapis/librarian/issues/6689)
+* **sidekick/api:** add model backref to elements ([#8036](https://github.com/googleapis/librarian/issues/8036)) ([7ab701e](https://github.com/googleapis/librarian/commit/7ab701e63c4c148aeaa03b04d01c9470fcd2efd3))
+* **sidekick/api:** add source locations ([#8038](https://github.com/googleapis/librarian/issues/8038)) ([35cd67f](https://github.com/googleapis/librarian/commit/35cd67f210c8e036056a8291bc2677812176575e))
+
+
+### Bug Fixes
+
+* **dart:** prefix `protobuf` types with `'Wkt'` ([#8041](https://github.com/googleapis/librarian/issues/8041)) ([1489653](https://github.com/googleapis/librarian/commit/14896532e2715207c0e52ea62af221cd075a317b))
+* **sidekick/swift:** drop Foundation in snippets ([#8040](https://github.com/googleapis/librarian/issues/8040)) ([a56277d](https://github.com/googleapis/librarian/commit/a56277d319243c6e2ea88c414c25fc16657d7cd8))
+* **sidekick/swift:** route oneofs and wrappers ([#8020](https://github.com/googleapis/librarian/issues/8020)) ([40f1a95](https://github.com/googleapis/librarian/commit/40f1a95bd680918c3e18279636fdd748848ad1bc))
+* **sidekick/swift:** scope LRO converter imports ([#8034](https://github.com/googleapis/librarian/issues/8034)) ([f5777ba](https://github.com/googleapis/librarian/commit/f5777baafd1d2534011da048bce180023b9cf236))
+* **sidekick/swift:** tighten conversion imports ([#8019](https://github.com/googleapis/librarian/issues/8019)) ([0fedd5d](https://github.com/googleapis/librarian/commit/0fedd5d8d33cfbbd4dc04f077aece9d73120579f))
+
 ## [0.55.0](https://github.com/googleapis/librarian/compare/v0.54.0...v0.55.0) (2026-12-04)
 
 

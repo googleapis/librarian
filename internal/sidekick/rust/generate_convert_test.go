@@ -15,15 +15,13 @@
 package rust
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	libconfig "github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateConvert(t *testing.T) {
@@ -286,11 +284,8 @@ impl gaxi::prost::FromProto<crate::model::EnumMessage> for EnumMessage {
 				t.Fatal(err)
 			}
 
-			contents, err := os.ReadFile(filepath.Join(outDir, "convert.rs"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			got := extractBlock(t, string(contents), "impl gaxi::prost::ToProto<"+message.Name()+">", "\n        )\n    }\n}")
+			contents := testhelper.ReadFile(t, outDir, "convert.rs")
+			got := testhelper.ExtractBlock(t, contents, "impl gaxi::prost::ToProto<"+message.Name()+">", "\n        )\n    }\n}")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -331,11 +326,7 @@ func TestGenerateConvertOneOf(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contents, err := os.ReadFile(filepath.Join(outDir, "convert.rs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(contents)
+	contentStr := testhelper.ReadFile(t, outDir, "convert.rs")
 
 	t.Run("ToProto", func(t *testing.T) {
 		want := `impl gaxi::prost::ToProto<type_schema::Schema> for crate::model::type_schema::Schema {
@@ -348,7 +339,7 @@ func TestGenerateConvertOneOf(t *testing.T) {
         }
     }
 }`
-		got := extractBlock(t, contentStr, "impl gaxi::prost::ToProto<type_schema::Schema>", "\n        }\n    }\n}")
+		got := testhelper.ExtractBlock(t, contentStr, "impl gaxi::prost::ToProto<type_schema::Schema>", "\n        }\n    }\n}")
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
@@ -365,7 +356,7 @@ func TestGenerateConvertOneOf(t *testing.T) {
         }
     }
 }`
-		got := extractBlock(t, contentStr, "impl gaxi::prost::FromProto<crate::model::type_schema::Schema>", "\n        }\n    }\n}")
+		got := testhelper.ExtractBlock(t, contentStr, "impl gaxi::prost::FromProto<crate::model::type_schema::Schema>", "\n        }\n    }\n}")
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
@@ -434,11 +425,7 @@ func TestGenerateConvertAcronyms(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contents, err := os.ReadFile(filepath.Join(outDir, "convert.rs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(contents)
+	contentStr := testhelper.ReadFile(t, outDir, "convert.rs")
 
 	for _, test := range []struct {
 		name      string
@@ -535,7 +522,7 @@ func TestGenerateConvertAcronyms(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := extractBlock(t, contentStr, test.start, test.end)
+			got := testhelper.ExtractBlock(t, contentStr, test.start, test.end)
 			if diff := cmp.Diff(test.wantBlock, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -568,10 +555,7 @@ func TestGenerateConvertOneOfWithSkippedProtoConversion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contents, err := os.ReadFile(filepath.Join(outDir, "convert.rs"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	contents := testhelper.ReadFile(t, outDir, "convert.rs")
 
 	wantToProto := `impl gaxi::prost::ToProto<type_schema::Schema> for crate::model::type_schema::Schema {
     type Output = type_schema::Schema;
@@ -582,7 +566,7 @@ func TestGenerateConvertOneOfWithSkippedProtoConversion(t *testing.T) {
         }
     }
 }`
-	gotToProto := extractBlock(t, string(contents), "impl gaxi::prost::ToProto<type_schema::Schema>", "\n        }\n    }\n}")
+	gotToProto := testhelper.ExtractBlock(t, contents, "impl gaxi::prost::ToProto<type_schema::Schema>", "\n        }\n    }\n}")
 	if diff := cmp.Diff(wantToProto, gotToProto); diff != "" {
 		t.Errorf("mismatch ToProto (-want +got):\n%s", diff)
 	}
@@ -609,16 +593,9 @@ func TestGenerateConvertImports(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contents, err := os.ReadFile(filepath.Join(outDir, "convert.rs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(contents)
+	contentStr := testhelper.ReadFile(t, outDir, "convert.rs")
 
-	wantImports := "use super::prost::google::cloud::speech::v2::*;"
-	if !strings.Contains(contentStr, wantImports) {
-		t.Errorf("convert.rs missing expected imports %q, got:\n%s", wantImports, contentStr)
-	}
+	testhelper.CheckContains(t, "convert.rs", contentStr, "use super::prost::google::cloud::speech::v2::*;")
 }
 
 func TestGenerateConvertOneOf_ReservedRawIdentifiers(t *testing.T) {
@@ -647,11 +624,7 @@ func TestGenerateConvertOneOf_ReservedRawIdentifiers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contents, err := os.ReadFile(filepath.Join(outDir, "convert.rs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(contents)
+	contentStr := testhelper.ReadFile(t, outDir, "convert.rs")
 
 	wantToProto := `impl gaxi::prost::ToProto<primary_product_data_source::DefaultRule> for crate::model::primary_product_data_source::DefaultRule {
     type Output = primary_product_data_source::DefaultRule;
@@ -664,7 +637,7 @@ func TestGenerateConvertOneOf_ReservedRawIdentifiers(t *testing.T) {
     }
 }`
 	t.Run("ToProto", func(t *testing.T) {
-		gotToProto := extractBlock(t, contentStr, "impl gaxi::prost::ToProto<primary_product_data_source::DefaultRule>", "\n        }\n    }\n}")
+		gotToProto := testhelper.ExtractBlock(t, contentStr, "impl gaxi::prost::ToProto<primary_product_data_source::DefaultRule>", "\n        }\n    }\n}")
 		if diff := cmp.Diff(wantToProto, gotToProto); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
@@ -681,7 +654,7 @@ func TestGenerateConvertOneOf_ReservedRawIdentifiers(t *testing.T) {
     }
 }`
 	t.Run("FromProto", func(t *testing.T) {
-		gotFromProto := extractBlock(t, contentStr, "impl gaxi::prost::FromProto<crate::model::primary_product_data_source::DefaultRule>", "\n        }\n    }\n}")
+		gotFromProto := testhelper.ExtractBlock(t, contentStr, "impl gaxi::prost::FromProto<crate::model::primary_product_data_source::DefaultRule>", "\n        }\n    }\n}")
 		if diff := cmp.Diff(wantFromProto, gotFromProto); diff != "" {
 			t.Errorf("mismatch (-want +got):\n%s", diff)
 		}
