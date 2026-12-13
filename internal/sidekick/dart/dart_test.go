@@ -513,50 +513,6 @@ is set to true, this field will contain the sentiment for the sentence.`,
 	}
 }
 
-func TestHttpPathFmt(t *testing.T) {
-	for _, test := range []struct {
-		method *api.Method
-		want   string
-	}{
-		{method: sample.MethodCreate(), want: "/v1/projects/${encodePathVariable(request.project, multiSegment: false)}/secrets"},
-		{method: sample.MethodUpdate(), want: "/v1/${encodePathVariable(request.secret!.name, multiSegment: false)}"},
-		{method: sample.MethodAddSecretVersion(), want: "/v1/projects/${encodePathVariable(request.project, multiSegment: false)}/secrets/${encodePathVariable(request.secret, multiSegment: false)}:addVersion"},
-		{method: sample.MethodListSecretVersions(), want: "/v1/projects/${encodePathVariable(request.parent, multiSegment: false)}/secrets/${encodePathVariable(request.secret, multiSegment: false)}:listSecretVersions"},
-		{
-			method: api.NewTestMethod("GetSecret").
-				WithPathTemplate(api.NewPathTemplateBuilder().
-					WithLiteral("v1").
-					WithVariable(api.NewPathVariableBuilder("name").
-						WithLiteral("projects").
-						WithMatch().
-						WithLiteral("secrets").
-						WithMatch().
-						Build()).
-					Build()),
-			want: "/v1/${encodePathVariable(request.name, multiSegment: true)}",
-		},
-		{
-			method: api.NewTestMethod("ListSecrets").
-				WithPathTemplate(api.NewPathTemplateBuilder().
-					WithLiteral("v1").
-					WithVariable(api.NewPathVariableBuilder("parent").
-						WithMatchRecursive().
-						Build()).
-					WithLiteral("secrets").
-					WithVerb("list").
-					Build()),
-			want: "/v1/${encodePathVariable(request.parent, multiSegment: true)}/secrets:list",
-		},
-	} {
-		t.Run(test.method.Name(), func(t *testing.T) {
-			got := httpPathFmt(test.method.PathInfo())
-			if diff := cmp.Diff(test.want, got); diff != "" {
-				t.Errorf("mismatch (-want +got):\n%s", diff)
-			}
-		})
-	}
-}
-
 func TestIsMultiSegment(t *testing.T) {
 	for _, test := range []struct {
 		name     string

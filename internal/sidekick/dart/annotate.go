@@ -833,8 +833,16 @@ func (annotate *annotateModel) annotateMethod(method *api.Method) {
 		annotate.annotateMessage(method.OutputType())
 	}
 
+	// For 'GetOperation' mixins, we augment the method generation with
+	// additional generic type parameters.
+	isGetOperation := method.Name() == "GetOperation" &&
+		method.OutputTypeID() == ".google.longrunning.Operation"
+	if method.ID() == ".google.longrunning.Operations.GetOperation" {
+		isGetOperation = false
+	}
+
 	pathInfoAnnotation := &pathInfoAnnotation{
-		PathFmt: httpPathFmt(method.PathInfo()),
+		PathFmt: annotate.httpPathFmt(method, isGetOperation),
 	}
 	method.PathInfo().SetAnnotations(pathInfoAnnotation)
 
@@ -843,14 +851,6 @@ func (annotate *annotateModel) annotateMethod(method *api.Method) {
 		bodyMessageName = "request"
 	} else if bodyMessageName != "" {
 		bodyMessageName = "request." + strcase.ToLowerCamel(bodyMessageName)
-	}
-
-	// For 'GetOperation' mixins, we augment the method generation with
-	// additional generic type parameters.
-	isGetOperation := method.Name() == "GetOperation" &&
-		method.OutputTypeID() == ".google.longrunning.Operation"
-	if method.ID() == ".google.longrunning.Operations.GetOperation" {
-		isGetOperation = false
 	}
 
 	if method.OperationInfo() != nil {
@@ -1398,6 +1398,97 @@ func (annotate *annotateModel) buildQueryLines(
 	default:
 		slog.Error("unhandled query param", "type", field.Typez())
 		return append(result, fmt.Sprintf("/* unhandled query param type: %d */", field.Typez()))
+	}
+}
+
+// httpPathFmt returns the path of the request URL of `method`, as the content
+// of a Dart string literal. Every path variable becomes a call of
+// `encodePathVariable` with its value from `request`, such as
+// `/v1/${encodePathVariable(request.name, multiSegment: true)}`.
+//
+// For the `getOperation` mixin, `request` is the `Operation` to poll rather
+// than the request message.
+func (annotate *annotateModel) httpPathFmt(method *api.Method, isGetOperation bool) string {
+	var builder strings.Builder
+	t := method.PathInfo().Bindings()[0].PathTemplate()
+	for _, segment := range t.Segments() {
+		switch {
+		case segment.Literal() != "":
+			builder.WriteString("/")
+			builder.WriteString(segment.Literal())
+		case segment.Variable() != nil:
+			// `Uri.replace(path:)` expects an encoded path, so the value must
+			// be percent-encoded: otherwise `%2F` or `..` in a value would
+			// address another resource.
+			fmt.Fprintf(&builder, "/${encodePathVariable(%s, multiSegment: %t)}",
+				annotate.pathVariableValue(method, segment.Variable(), isGetOperation),
+				isMultiSegment(segment.Variable()))
+		}
+	}
+	if t.Verb() != "" {
+		builder.WriteString(":")
+		builder.WriteString(t.Verb())
+	}
+
+	return builder.String()
+}
+
+// pathVariableValue returns the Dart expression for the value of a path
+// variable as a `String`, such as `request.name`, `request.secret!.name` or
+// `request.state.value`.
+func (annotate *annotateModel) pathVariableValue(method *api.Method, variable *api.PathVariable, isGetOperation bool) string {
+	fieldPath := variable.FieldPath()
+	ref := "request"
+	message := method.InputType()
+	var field *api.Field
+	for i, name := range fieldPath {
+		if i > 0 {
+			if field.Typez() != api.TypezMessage {
+				slog.Error("path variable field is not a message", "field", field.Name(), "type", field.Typez())
+				return fmt.Sprintf("/* path variable field is not a message: %s */", field.Name())
+			}
+			message = annotate.model.Message(field.TypezID())
+			// Singular message fields are nullable.
+			ref += "!"
+		}
+		idx := slices.IndexFunc(message.Fields(), func(f *api.Field) bool { return f.Name() == name })
+		if idx == -1 {
+			slog.Error("unknown path variable field", "field", name, "message", message.ID())
+			return fmt.Sprintf("/* unknown path variable field: %s */", name)
+		}
+		field = message.Fields()[idx]
+		if field.Codec() == nil {
+			annotate.annotateField(field)
+		}
+		ref += "." + field.Codec().(*fieldAnnotation).Name
+	}
+
+	// In `getOperation`, `request` is the `Operation` to poll, whose `name` is
+	// a `String?`.
+	if field.Codec().(*fieldAnnotation).Nullable || isGetOperation {
+		ref += "!"
+	}
+
+	switch {
+	case field.Repeated() || field.Map():
+		slog.Error("unhandled path variable type", "field", field.Name(), "type", "list or map")
+		return fmt.Sprintf("/* unhandled path variable type: %d */", field.Typez())
+	case field.Typez() == api.TypezString:
+		return ref
+	case field.Typez() == api.TypezEnum:
+		return ref + ".value"
+	case field.Typez() == api.TypezBool ||
+		field.Typez() == api.TypezInt32 ||
+		field.Typez() == api.TypezUint32 || field.Typez() == api.TypezSint32 ||
+		field.Typez() == api.TypezFixed32 || field.Typez() == api.TypezSfixed32 ||
+		field.Typez() == api.TypezInt64 ||
+		field.Typez() == api.TypezUint64 || field.Typez() == api.TypezSint64 ||
+		field.Typez() == api.TypezFixed64 || field.Typez() == api.TypezSfixed64 ||
+		field.Typez() == api.TypezFloat || field.Typez() == api.TypezDouble:
+		return ref + ".toString()"
+	default:
+		slog.Error("unhandled path variable type", "field", field.Name(), "type", field.Typez())
+		return fmt.Sprintf("/* unhandled path variable type: %d */", field.Typez())
 	}
 }
 
