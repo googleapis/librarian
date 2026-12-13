@@ -36,6 +36,17 @@ runs:
     - name: Install librarian
       run: |
         set -euo pipefail
+        # retry deflakes transient module download failures.
+        retry() {
+          for delay in 5 10; do
+            "$@" && return 0
+            printf 'retrying in %ds:' "$delay" >&2
+            printf ' %q' "$@" >&2
+            printf '\n' >&2
+            sleep "$delay"
+          done
+          "$@"
+        }
         if [[ -z "$VERSION" ]]; then
           if [[ ! -f librarian.yaml ]]; then
             echo "::error::librarian.yaml not found in $PWD; set the version input to choose a librarian version (e.g. latest)"
@@ -51,10 +62,12 @@ runs:
           printf 'got: %q\n' "$VERSION" >&2
           exit 1
         fi
-        go install tool
+        retry go install tool
         echo "Installing librarian $VERSION"
-        go install "github.com/googleapis/librarian/cmd/librarian@$VERSION"
+        retry go install "github.com/googleapis/librarian/cmd/librarian@$VERSION"
         INSTALLED=$(librarian version)
+        # Strip CR because $(...) only removes LF; guards against CRLF output on Windows.
+        INSTALLED=${INSTALLED//$'\r'}
         echo "$INSTALLED ($(command -v librarian))"
         # Queries such as latest, branches, and commits are only logged, since
         # they resolve to a version that is not known in advance. Branch names
