@@ -16,6 +16,7 @@ package parser
 
 import (
 	"os"
+	"path/filepath"
 
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser/discovery"
@@ -33,5 +34,5 @@ func ParseDisco(cfg *ModelConfig) (*api.API, error) {
 	if err != nil {
 		return nil, err
 	}
-	return discovery.NewAPI(serviceConfig, contents, cfg.Discovery)
+	return discovery.NewAPI(serviceConfig, filepath.ToSlash(cfg.SpecificationSource), contents, cfg.Discovery)
 }

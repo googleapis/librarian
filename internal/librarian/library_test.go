@@ -1135,7 +1135,6 @@ func TestResolvePreview(t *testing.T) {
 					APIs:                []*config.API{{Path: "preview/api"}},
 					CopyrightYear:       "2025",
 					Keep:                []string{"preview-keep"},
-					Offboarded:          true,
 					Output:              "preview-out",
 					Roots:               []string{"preview-root"},
 					SkipGenerate:        true,
@@ -1152,7 +1151,6 @@ func TestResolvePreview(t *testing.T) {
 				APIs:                []*config.API{{Path: "preview/api"}},
 				CopyrightYear:       "2025",
 				Keep:                []string{"preview-keep"},
-				Offboarded:          true,
 				Output:              "preview-out",
 				Roots:               []string{"preview-root"},
 				SkipGenerate:        true,
@@ -1210,6 +1208,44 @@ func TestResolvePreview(t *testing.T) {
 					IncludeList: []string{"b"},
 				},
 				Preview: nil,
+			},
+		},
+		{
+			name:     "offboarded preview clears inherited APIs and Keep",
+			language: config.LanguageRust,
+			lib: &config.Library{
+				Name: "base-name",
+				APIs: []*config.API{{Path: "google/cloud/speech/v1"}},
+				Keep: []string{"README.md"},
+				Preview: &config.Library{
+					Output:     "preview-out",
+					Offboarded: true,
+				},
+			},
+			want: &config.Library{
+				Name:       "base-name",
+				Output:     "preview-out",
+				Offboarded: true,
+			},
+		},
+		{
+			name:     "offboarded base propagates to preview and clears APIs and Keep",
+			language: config.LanguageRust,
+			lib: &config.Library{
+				Name:       "base-name",
+				Offboarded: true,
+				APIs:       []*config.API{{Path: "google/cloud/speech/v1"}},
+				Keep:       []string{"README.md"},
+				Preview: &config.Library{
+					Output: "preview-out",
+					APIs:   []*config.API{{Path: "google/cloud/speech/v1"}},
+					Keep:   []string{"preview-keep"},
+				},
+			},
+			want: &config.Library{
+				Name:       "base-name",
+				Output:     "preview-out",
+				Offboarded: true,
 			},
 		},
 	} {

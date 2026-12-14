@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/api/apitest"
 	"github.com/googleapis/librarian/internal/sources"
@@ -181,5 +182,39 @@ func TestDisco_ParseBadFiles(t *testing.T) {
 		if got, err := ParseDisco(cfg); err == nil {
 			t.Fatalf("expected error with missing source file, got=%v", got)
 		}
+	}
+}
+
+func TestDisco_SourceLocationPreservesRelativePath(t *testing.T) {
+	cfg := &ModelConfig{
+		SpecificationFormat: config.SpecDiscovery,
+		SpecificationSource: discoSourceFileRelative,
+		ServiceConfig:       secretManagerYamlFullPath,
+		Source: &sources.SourceConfig{
+			Sources: &sources.Sources{
+				Googleapis: mainTestdataDir,
+			},
+			ActiveRoots: []string{"googleapis"},
+		},
+	}
+	model, err := CreateModel(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zone := model.Service(".google.cloud.secretmanager.v1.zones")
+	if zone == nil {
+		t.Fatal("missing service .google.cloud.secretmanager.v1.zones")
+	}
+	loc := zone.SourceLocation()
+	if loc.File != discoSourceFileRelative || loc.Line <= 0 {
+		t.Errorf("zones.SourceLocation() = %+v, want File=%q and Line > 0", loc, discoSourceFileRelative)
+	}
+	meth := model.Method(".google.cloud.secretmanager.v1.zones.get")
+	if meth == nil {
+		t.Fatal("missing method .google.cloud.secretmanager.v1.zones.get")
+	}
+	mLoc := meth.SourceLocation()
+	if mLoc.File != discoSourceFileRelative || mLoc.Line <= loc.Line {
+		t.Errorf("zones.get.SourceLocation() = %+v, want File=%q and Line > %d", mLoc, discoSourceFileRelative, loc.Line)
 	}
 }

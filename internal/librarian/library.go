@@ -410,7 +410,7 @@ func FindLibrary(c *config.Config, name string) (*config.Library, error) {
 
 // resolvePreview returns a library where fields from lib.Preview override
 // those in the base lib, if set. If lib.Preview is not set or lib itself is nil
-// this returns nil.
+// this returns nil. For offboarded previews, inherited APIs and Keep are cleared.
 func resolvePreview(lib *config.Library, language string) *config.Library {
 	if lib == nil || lib.Preview == nil {
 		return nil
@@ -469,6 +469,10 @@ func resolvePreview(lib *config.Library, language string) *config.Library {
 		res.Ruby = mergeRuby(res.Ruby, p.Ruby)
 	case config.LanguageSwift:
 		res.Swift = mergeSwift(res.Swift, p.Swift)
+	}
+	if res.Offboarded {
+		res.APIs = nil
+		res.Keep = nil
 	}
 	res.Preview = nil
 	return &res
