@@ -267,6 +267,8 @@ func PushRefToTag(ctx context.Context, gitExe, remote, localRef, tag string, for
 
 // PushBranchAndTag pushes a local ref to both a branch and a tag on the remote repository atomically.
 func PushBranchAndTag(ctx context.Context, gitExe, remote, localRef, remoteBranch, tag string, force bool) error {
+	// Use --atomic so a rejected branch push (for example, diverged history) does
+	// not leave an orphaned tag behind on the remote.
 	args := []string{"push", "--atomic"}
 	if force {
 		args = append(args, "--force")

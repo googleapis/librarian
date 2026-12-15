@@ -121,6 +121,10 @@ func discoverPackageDirs(ctx context.Context, gitExe, origin, targetDir string) 
 }
 
 func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles []string) (string, error) {
+	// Include rootFiles in rev-list so edits to preserved root files (such as
+	// CONTRIBUTING.md) appear as normal commits in the split history instead of
+	// rewriting prior commit hashes. Commits before the package directory existed
+	// are skipped below when treeOut is empty.
 	revArgs := []string{"-c", "gc.auto=0", "rev-list", "--parents", "--reverse", "--topo-order", origin, "--"}
 	revArgs = append(revArgs, dirs...)
 	revArgs = append(revArgs, rootFiles...)
@@ -178,8 +182,13 @@ func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles []str
 		var rootEntryNames map[string]bool
 		if len(rootFiles) > 0 {
 			var ok bool
-			// Only inherit along single-parent edges that did not modify root files;
-			// root commits, merge commits, and root-file commits always query git directly.
+			// Because rootFiles are in the rev-list pathspec, any single-parent edge
+			// (parents[0] -> c) whose target is not in rootCommits has identical root-file
+			// blobs on both ends, so we can reuse the parent's cached entries. Root commits,
+			// merge commits (whose resolved root files may differ from parents[0]), commits
+			// whose parent was skipped before the package existed, and commits in
+			// rootCommits query git directly. Check ok rather than nil so commits before
+			// any root file existed still cache their empty slice.
 			if len(parents) == 1 && !rootCommits[c] {
 				rootEntries, ok = commitRootEntries[parents[0]]
 			}
@@ -199,6 +208,8 @@ func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles []str
 			}
 		}
 
+		// Drop package-local files that collide with root files present at this commit
+		// so mktree does not receive duplicate entries.
 		var currentEntries []string
 		for entry := range strings.SplitSeq(treeOut, "\n") {
 			entry = strings.TrimSpace(entry)
@@ -293,7 +304,11 @@ func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles []str
 	return lastNewCommit, nil
 }
 
+// getRootCommits returns the set of commits reachable from origin that modified
+// any of rootFiles.
 func getRootCommits(ctx context.Context, gitExe, origin string, rootFiles []string) (map[string]bool, error) {
+	// Use --full-history so merges that modified root files relative to any
+	// parent are not pruned by default TREESAME simplification.
 	args := append([]string{"-c", "gc.auto=0", "rev-list", "--full-history", origin, "--"}, rootFiles...)
 	out, err := command.Output(ctx, gitExe, args...)
 	if err != nil {
@@ -308,6 +323,9 @@ func getRootCommits(ctx context.Context, gitExe, origin string, rootFiles []stri
 	return commits, nil
 }
 
+// getRootEntries returns git tree entries for any rootFiles present at commit.
+// Missing files are omitted without error so commits predating a root file
+// still split cleanly.
 func getRootEntries(ctx context.Context, gitExe, commit string, rootFiles []string) ([]string, error) {
 	args := append([]string{"-c", "gc.auto=0", "ls-tree", commit, "--"}, rootFiles...)
 	out, err := command.Output(ctx, gitExe, args...)
