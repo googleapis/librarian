@@ -221,20 +221,7 @@ func Publish(ctx context.Context, params PublishParams) error {
 	}
 
 	// Phase 2: Parallel Local History Split (swift.Split across unpublished libraries)
-	var rootEntries []string
-	if len(rootFiles) > 0 {
-		var err error
-		rootEntries, err = getRootEntries(ctx, gitExe, origin, rootFiles)
-		if err != nil {
-			if params.DryRunKeepGoing {
-				slog.Error("failed to get root entries, but continuing due to --keep-going", "error", err)
-			} else {
-				return err
-			}
-		}
-	}
-
-	splitSHAs, err := splitCandidateLibraries(ctx, gitExe, origin, rootFiles, rootEntries, toPublish, params.DryRunKeepGoing)
+	splitSHAs, err := splitCandidateLibraries(ctx, gitExe, origin, rootFiles, toPublish, params.DryRunKeepGoing)
 	if err != nil {
 		return err
 	}
@@ -284,7 +271,7 @@ func filterUnpublishedCandidates(ctx context.Context, gitExe string, candidates 
 	return toPublish, nil
 }
 
-func splitCandidateLibraries(ctx context.Context, gitExe, origin string, rootFiles, rootEntries []string, toPublish []publishCandidate, dryRunKeepGoing bool) (map[string]string, error) {
+func splitCandidateLibraries(ctx context.Context, gitExe, origin string, rootFiles []string, toPublish []publishCandidate, dryRunKeepGoing bool) (map[string]string, error) {
 	type splitResult struct {
 		name string
 		sha  string
@@ -298,11 +285,10 @@ func splitCandidateLibraries(ctx context.Context, gitExe, origin string, rootFil
 		splitGroup.Go(func() error {
 			slog.Info("splitting repository for library", "library", c.lib.Name, "path", c.libDir, "version", c.tag, "remote", c.remoteURL)
 			splitSHA, err := Split(splitCtx, SplitParams{
-				TargetDir:   c.libDir,
-				Origin:      origin,
-				RootFiles:   rootFiles,
-				RootEntries: rootEntries,
-				GitExe:      gitExe,
+				TargetDir: c.libDir,
+				Origin:    origin,
+				RootFiles: rootFiles,
+				GitExe:    gitExe,
 			})
 			if err != nil {
 				if dryRunKeepGoing {

@@ -21,6 +21,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/command"
 	"github.com/googleapis/librarian/internal/testhelper"
 )
@@ -208,6 +209,131 @@ func TestSplitTracksHistoryAcrossDirectoryRename(t *testing.T) {
 	}
 	if !slices.Equal(subjects, wantSubjects) {
 		t.Errorf("got commit subjects %v, want %v", subjects, wantSubjects)
+	}
+
+	testhelper.RunGit(t, "fsck", "--full")
+}
+
+func TestSplitPreservesHistoryWhenRootFileChanges(t *testing.T) {
+	testhelper.RequireCommand(t, "git")
+	setupMonorepoWithRootFiles(t)
+
+	beforeSHA, err := Split(t.Context(), SplitParams{
+		TargetDir: "packages/auth",
+		Origin:    "HEAD",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile("CONTRIBUTING.md", []byte("updated contributing guide"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "add", "CONTRIBUTING.md")
+	testhelper.RunGit(t, "commit", "-m", "docs: update CONTRIBUTING.md")
+
+	authFile := filepath.Join("packages", "auth", "Sources", "GoogleAuth", "Auth.swift")
+	if err := os.WriteFile(authFile, []byte("// follow-up auth code"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "add", authFile)
+	testhelper.RunGit(t, "commit", "-m", "feat: follow-up auth change")
+
+	afterSHA, err := Split(t.Context(), SplitParams{
+		TargetDir: "packages/auth",
+		Origin:    "HEAD",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify the pre-update split commit is an exact ancestor (fast-forward safe).
+	if err := command.Run(t.Context(), command.Git, "merge-base", "--is-ancestor", beforeSHA, afterSHA); err != nil {
+		t.Fatalf("expected %s to be an ancestor of %s: %v", beforeSHA, afterSHA, err)
+	}
+
+	subjectsOut, err := command.Output(t.Context(), command.Git, "log", "--pretty=format:%s", afterSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotSubjects := strings.Split(strings.TrimSpace(subjectsOut), "\n")
+	wantSubjects := []string{
+		"feat: follow-up auth change",
+		"docs: update CONTRIBUTING.md",
+		"feat: update auth logic",
+		"feat: initial commit with auth and storage",
+	}
+	if diff := cmp.Diff(wantSubjects, gotSubjects); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+
+	gotBefore, err := command.Output(t.Context(), command.Git, "show", beforeSHA+":CONTRIBUTING.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff("contents of CONTRIBUTING.md", gotBefore); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+
+	gotAfter, err := command.Output(t.Context(), command.Git, "show", afterSHA+":CONTRIBUTING.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff("updated contributing guide", gotAfter); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+
+	testhelper.RunGit(t, "fsck", "--full")
+}
+
+func TestSplitSkipsRootFileCommitsBeforePackageExists(t *testing.T) {
+	testhelper.RequireCommand(t, "git")
+	repoDir := t.TempDir()
+	testhelper.ContinueInNewGitRepository(t, repoDir)
+
+	for _, f := range DefaultRootFiles {
+		if err := os.WriteFile(f, []byte("v1 "+f), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testhelper.RunGit(t, "add", ".")
+	testhelper.RunGit(t, "commit", "-m", "chore: initial root files")
+
+	if err := os.WriteFile("CODE_OF_CONDUCT.md", []byte("v2 CODE_OF_CONDUCT.md"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "add", "CODE_OF_CONDUCT.md")
+	testhelper.RunGit(t, "commit", "-m", "docs: update code of conduct")
+
+	authDir := filepath.Join("packages", "auth")
+	testhelper.AddSwiftPackage(t, authDir, "GoogleAuth")
+	testhelper.RunGit(t, "add", ".")
+	testhelper.RunGit(t, "commit", "-m", "feat: add auth package")
+
+	splitSHA, err := Split(t.Context(), SplitParams{
+		TargetDir: "packages/auth",
+		Origin:    "HEAD",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	subjectsOut, err := command.Output(t.Context(), command.Git, "log", "--pretty=format:%s", splitSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotSubjects := strings.Split(strings.TrimSpace(subjectsOut), "\n")
+	wantSubjects := []string{"feat: add auth package"}
+	if diff := cmp.Diff(wantSubjects, gotSubjects); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+
+	gotCOC, err := command.Output(t.Context(), command.Git, "show", splitSHA+":CODE_OF_CONDUCT.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff("v2 CODE_OF_CONDUCT.md", gotCOC); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
 	testhelper.RunGit(t, "fsck", "--full")

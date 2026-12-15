@@ -794,3 +794,35 @@ func TestPushBranchAndTag(t *testing.T) {
 		t.Errorf("remote branch feature-branch = %q; want %q", strings.TrimSpace(gotBranchSHA), head)
 	}
 }
+
+func TestPushBranchAndTag_AtomicRejection(t *testing.T) {
+	remoteDir := testhelper.SetupRepo(t)
+	bareDir := filepath.Join(t.TempDir(), "remote.git")
+	testhelper.RunGit(t, "clone", "--bare", remoteDir, bareDir)
+
+	// Create an unrelated local repository so pushing to main is rejected.
+	localDir := t.TempDir()
+	testhelper.ContinueInNewGitRepository(t, localDir)
+	if err := os.WriteFile("diverged.txt", []byte("diverged"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "add", ".")
+	testhelper.RunGit(t, "commit", "-m", "diverged commit")
+
+	head, err := GetCommitHash(t.Context(), command.Git, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := PushBranchAndTag(t.Context(), command.Git, bareDir, head, "main", "v9.0.0", false); err == nil {
+		t.Fatal("PushBranchAndTag() = nil, want error for diverged branch")
+	}
+
+	exists, err := RemoteTagExists(t.Context(), command.Git, bareDir, "v9.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exists {
+		t.Errorf("RemoteTagExists(v9.0.0) = true; want false when branch push is rejected")
+	}
+}

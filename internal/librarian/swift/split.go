@@ -38,8 +38,6 @@ type SplitParams struct {
 	Origin string
 	// RootFiles is the list of root files to preserve across every commit.
 	RootFiles []string
-	// RootEntries contains pre-fetched tree entries for root files. If non-nil, getRootEntries is skipped.
-	RootEntries []string
 	// GitExe is the path to the git binary (default: command.Git).
 	GitExe string
 }
@@ -71,16 +69,8 @@ func Split(ctx context.Context, params SplitParams) (string, error) {
 	if rootFiles == nil {
 		rootFiles = DefaultRootFiles
 	}
-	rootEntries := params.RootEntries
-	if rootEntries == nil && len(rootFiles) > 0 {
-		var err error
-		rootEntries, err = getRootEntries(ctx, gitExe, origin, rootFiles)
-		if err != nil {
-			return "", err
-		}
-	}
 
-	return splitDirs(ctx, gitExe, origin, dirs, rootFiles, rootEntries)
+	return splitDirs(ctx, gitExe, origin, dirs, rootFiles)
 }
 
 func discoverPackageDirs(ctx context.Context, gitExe, origin, targetDir string) []string {
@@ -130,9 +120,10 @@ func discoverPackageDirs(ctx context.Context, gitExe, origin, targetDir string) 
 	return dirs
 }
 
-func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles, rootEntries []string) (string, error) {
+func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles []string) (string, error) {
 	revArgs := []string{"-c", "gc.auto=0", "rev-list", "--parents", "--reverse", "--topo-order", origin, "--"}
 	revArgs = append(revArgs, dirs...)
+	revArgs = append(revArgs, rootFiles...)
 	revOutput, err := command.Output(ctx, gitExe, revArgs...)
 	if err != nil {
 		return "", fmt.Errorf("failed to get commit list for %v: %w", dirs, err)
@@ -172,18 +163,30 @@ func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles, root
 			continue
 		}
 
+		var rootEntries []string
+		var rootEntryNames map[string]bool
+		if len(rootFiles) > 0 {
+			var err error
+			rootEntries, err = getRootEntries(ctx, gitExe, c, rootFiles)
+			if err != nil {
+				return "", err
+			}
+			rootEntryNames = make(map[string]bool, len(rootEntries))
+			for _, entry := range rootEntries {
+				if _, filename, ok := strings.Cut(entry, "\t"); ok {
+					rootEntryNames[filename] = true
+				}
+			}
+		}
+
 		var currentEntries []string
 		for entry := range strings.SplitSeq(treeOut, "\n") {
 			entry = strings.TrimSpace(entry)
 			if entry == "" {
 				continue
 			}
-			parts := strings.Split(entry, "\t")
-			if len(parts) >= 2 {
-				filename := parts[len(parts)-1]
-				if slices.Contains(rootFiles, filename) {
-					continue
-				}
+			if _, filename, ok := strings.Cut(entry, "\t"); ok && rootEntryNames[filename] {
+				continue
 			}
 			currentEntries = append(currentEntries, entry)
 		}
@@ -270,18 +273,17 @@ func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles, root
 	return lastNewCommit, nil
 }
 
-func getRootEntries(ctx context.Context, gitExe, origin string, rootFiles []string) ([]string, error) {
+func getRootEntries(ctx context.Context, gitExe, commit string, rootFiles []string) ([]string, error) {
+	args := append([]string{"-c", "gc.auto=0", "ls-tree", commit, "--"}, rootFiles...)
+	out, err := command.Output(ctx, gitExe, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to ls-tree root files at %s: %w", commit, err)
+	}
 	var entries []string
-	for _, f := range rootFiles {
-		out, err := command.Output(ctx, gitExe, "-c", "gc.auto=0", "ls-tree", origin, "--", f)
-		if err != nil {
-			return nil, fmt.Errorf("failed to ls-tree for %s at %s: %w", f, origin, err)
-		}
-		for line := range strings.SplitSeq(out, "\n") {
-			line = strings.TrimSpace(line)
-			if line != "" {
-				entries = append(entries, line)
-			}
+	for line := range strings.SplitSeq(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			entries = append(entries, line)
 		}
 	}
 	return entries, nil
