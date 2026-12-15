@@ -347,19 +347,6 @@ func ResolveMixinProtos(primaryRoot string, api *config.API, language string) ([
 	return mixinProtoFilesFor(mixins)
 }
 
-// ExtractMixinProtos finds the service config for the given API path and language,
-// and returns the paths of the mixin protos configured in it.
-//
-// TODO(https://github.com/googleapis/librarian/issues/8052): remove once
-// librarian add stops writing mixins to additional_protos.
-func ExtractMixinProtos(primaryRoot, apiPath, language string) ([]string, error) {
-	mixins, err := extractMixins(primaryRoot, apiPath, language)
-	if err != nil {
-		return nil, err
-	}
-	return mixinProtoFilesFor(mixins)
-}
-
 // extractMixins finds the service config for the given API path and language,
 // and returns the sorted proto service names of the mixins configured in it
 // (skipping self-owned mixin services such as google/cloud/location or
