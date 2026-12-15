@@ -31,11 +31,19 @@ func TestService(t *testing.T) {
 		WithPackage("test").
 		WithDocumentation("Service docs.").
 		WithDefaultHost("test.googleapis.com").
+		WithOAuthScopes("https://www.googleapis.com/auth/cloud-platform", "https://www.googleapis.com/auth/compute").
 		WithDeprecated(true).
 		WithMethods(m1).
 		AddMethod(m2).
 		WithModel(model).
 		WithQuickstartMethod(m1)
+
+	if diff := cmp.Diff([]string{
+		"https://www.googleapis.com/auth/cloud-platform",
+		"https://www.googleapis.com/auth/compute",
+	}, b.OAuthScopes()); diff != "" {
+		t.Errorf("ServiceBuilder.OAuthScopes() mismatch (-want +got):\n%s", diff)
+	}
 
 	got := b.Build()
 	if got != b.Build() {
@@ -45,11 +53,15 @@ func TestService(t *testing.T) {
 	got.SetAnnotations("svc-codec")
 
 	want := &Service{
-		name:             "BookService",
-		id:               ".test.BookService",
-		packagez:         "test",
-		documentation:    "Service docs.",
-		defaultHost:      "test.googleapis.com",
+		name:          "BookService",
+		id:            ".test.BookService",
+		packagez:      "test",
+		documentation: "Service docs.",
+		defaultHost:   "test.googleapis.com",
+		oauthScopes: []string{
+			"https://www.googleapis.com/auth/cloud-platform",
+			"https://www.googleapis.com/auth/compute",
+		},
 		deprecated:       true,
 		methods:          []*Method{m1, m2},
 		model:            model,
@@ -64,6 +76,14 @@ func TestService(t *testing.T) {
 	}
 	if got.Model() != model || got.QuickstartMethod() != m1 || got.Codec() != "svc-codec" {
 		t.Errorf("unexpected Service pointers: %+v", got)
+	}
+	scopes := got.OAuthScopes()
+	if diff := cmp.Diff(want.oauthScopes, scopes); diff != "" {
+		t.Errorf("Service.OAuthScopes() mismatch (-want +got):\n%s", diff)
+	}
+	scopes[0] = "mutated"
+	if got.OAuthScopes()[0] != want.oauthScopes[0] {
+		t.Errorf("Service.OAuthScopes() getter should return a defensive copy")
 	}
 	methods := got.Methods()
 	if len(methods) != 2 || methods[0] != m1 || methods[1] != m2 {
@@ -91,6 +111,7 @@ func TestService_Clone(t *testing.T) {
 		WithPackage("test").
 		WithDocumentation("Service docs.").
 		WithDefaultHost("test.googleapis.com").
+		WithOAuthScopes("https://www.googleapis.com/auth/cloud-platform").
 		WithDeprecated(true).
 		WithMethods(m1, m2).
 		WithModel(model).
@@ -107,6 +128,13 @@ func TestService_Clone(t *testing.T) {
 	}
 	if cloned.Codec() != nil {
 		t.Errorf("Service.Clone() should clear Codec, got %v", cloned.Codec())
+	}
+	if diff := cmp.Diff(orig.OAuthScopes(), cloned.OAuthScopes()); diff != "" {
+		t.Errorf("Service.Clone() OAuthScopes mismatch (-want +got):\n%s", diff)
+	}
+	orig.oauthScopes[0] = "mutated"
+	if cloned.OAuthScopes()[0] != "https://www.googleapis.com/auth/cloud-platform" {
+		t.Errorf("Service.Clone() should defensively copy OAuthScopes, got %v", cloned.OAuthScopes())
 	}
 	clonedMethods := cloned.Methods()
 	if len(clonedMethods) != 2 {
@@ -135,4 +163,20 @@ func TestServiceSetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
 		}
 	}()
 	s.SetAnnotations("second")
+}
+
+func TestService_WithOAuthScopes(t *testing.T) {
+	in := []string{
+		"https://www.googleapis.com/auth/cloud-platform",
+		"https://www.googleapis.com/auth/compute.readonly",
+	}
+	s := NewTestService("Zones").WithOAuthScopes(in...)
+	in[0] = "mutated-input"
+	want := []string{
+		"https://www.googleapis.com/auth/cloud-platform",
+		"https://www.googleapis.com/auth/compute.readonly",
+	}
+	if diff := cmp.Diff(want, s.OAuthScopes()); diff != "" {
+		t.Errorf("Service.WithOAuthScopes() mismatch (-want +got):\n%s", diff)
+	}
 }
