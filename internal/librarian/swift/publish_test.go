@@ -17,6 +17,7 @@ package swift
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/googleapis/librarian/internal/command"
@@ -229,7 +230,7 @@ func TestPublishForcePush(t *testing.T) {
 	storageBareRepo := filepath.Join(tempDir, "swift-storage.git")
 	testhelper.RunGit(t, "clone", "--bare", storageRemote, storageBareRepo)
 
-	// Without Force, pushing diverged history should fail
+	// Without Force, pushing diverged history should fail atomically without leaking the tag
 	err := Publish(t.Context(), PublishParams{
 		Config:          cfg,
 		RemoteURLFormat: filepath.Join(tempDir, "{name}.git"),
@@ -238,6 +239,14 @@ func TestPublishForcePush(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected Publish() without Force to fail on diverged history, got nil")
+	}
+
+	hasTag, err := git.RemoteTagExists(t.Context(), command.Git, storageBareRepo, "1.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasTag {
+		t.Errorf("tag 1.1.0 was pushed despite rejected branch push")
 	}
 
 	// With Force: true, pushing diverged history should succeed
@@ -251,12 +260,24 @@ func TestPublishForcePush(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	hasTag, err := git.RemoteTagExists(t.Context(), command.Git, storageBareRepo, "1.1.0")
+	hasTag, err = git.RemoteTagExists(t.Context(), command.Git, storageBareRepo, "1.1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !hasTag {
 		t.Errorf("tag 1.1.0 was not pushed to storage remote")
+	}
+
+	mainSHA, err := command.Output(t.Context(), command.Git, "-C", storageBareRepo, "rev-parse", "refs/heads/main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tagSHA, err := command.Output(t.Context(), command.Git, "-C", storageBareRepo, "rev-parse", "refs/tags/1.1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(mainSHA) != strings.TrimSpace(tagSHA) {
+		t.Errorf("remote main = %q, tag 1.1.0 = %q; want equal", strings.TrimSpace(mainSHA), strings.TrimSpace(tagSHA))
 	}
 }
 
