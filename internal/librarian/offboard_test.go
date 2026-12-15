@@ -35,28 +35,6 @@ var offboardTestSources = &config.Sources{
 	},
 }
 
-func writeOffboardConfig(t *testing.T, cfg *config.Config) {
-	t.Helper()
-	t.Chdir(t.TempDir())
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func assertOffboardErrorNoMutation(t *testing.T, cfg *config.Config, target string, wantErr error) {
-	t.Helper()
-	writeOffboardConfig(t, cfg)
-	wantYAML := testhelper.ReadFile(t, config.LibrarianYAML)
-	gotErr := Run(t.Context(), "librarian", "offboard", target)
-	if !errors.Is(gotErr, wantErr) {
-		t.Errorf("Run(offboard %q) error = %v, want %v", target, gotErr, wantErr)
-	}
-	gotYAML := testhelper.ReadFile(t, config.LibrarianYAML)
-	if diff := cmp.Diff(wantYAML, gotYAML); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
-	}
-}
-
 func TestOffboardCommand(t *testing.T) {
 	for _, test := range []struct {
 		name        string
@@ -582,5 +560,27 @@ func TestOffboardCommand_ErrorNoMutation(t *testing.T) {
 			}
 			assertOffboardErrorNoMutation(t, cfg, test.target, test.wantErr)
 		})
+	}
+}
+
+func writeOffboardConfig(t *testing.T, cfg *config.Config) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertOffboardErrorNoMutation(t *testing.T, cfg *config.Config, target string, wantErr error) {
+	t.Helper()
+	writeOffboardConfig(t, cfg)
+	wantYAML := testhelper.ReadFile(t, config.LibrarianYAML)
+	gotErr := Run(t.Context(), "librarian", "offboard", target)
+	if !errors.Is(gotErr, wantErr) {
+		t.Errorf("Run(offboard %q) error = %v, want %v", target, gotErr, wantErr)
+	}
+	gotYAML := testhelper.ReadFile(t, config.LibrarianYAML)
+	if diff := cmp.Diff(wantYAML, gotYAML); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
