@@ -246,15 +246,16 @@ func normalizeReleaseVersion(version string) (ver, tag string, err error) {
 }
 
 func releaseAssetName(pattern, version string) (assetName, cacheKey string, err error) {
-	if strings.TrimSpace(pattern) == "" || strings.ContainsAny(pattern, "/\\") || strings.Contains(pattern, "..") {
+	trimmed := strings.TrimSpace(pattern)
+	if trimmed == "" || !strings.HasSuffix(trimmed, ".tar.gz") || strings.ContainsAny(trimmed, "/\\") || strings.Contains(trimmed, "..") {
 		return "", "", fmt.Errorf("%w: %q", errInvalidAssetPattern, pattern)
 	}
-	assetName = fmt.Sprintf(pattern, version)
-	if assetName == "" || assetName == "." || strings.ContainsAny(assetName, "/\\") || strings.Contains(assetName, "..") {
+	assetName = fmt.Sprintf(trimmed, version)
+	if strings.Contains(assetName, "%!") || strings.ContainsAny(assetName, "/\\") || strings.Contains(assetName, "..") {
 		return "", "", fmt.Errorf("%w: %q", errInvalidAssetPattern, pattern)
 	}
-	cacheKey = strings.TrimSuffix(assetName, ".tar.gz")
-	if cacheKey == "" || cacheKey == "." {
+	cacheKey, ok := strings.CutSuffix(assetName, ".tar.gz")
+	if !ok || cacheKey == "" || cacheKey == "." {
 		return "", "", fmt.Errorf("%w: %q", errInvalidAssetPattern, pattern)
 	}
 	return assetName, cacheKey, nil

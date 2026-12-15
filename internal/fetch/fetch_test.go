@@ -1370,7 +1370,35 @@ func TestReleaseArchive_Errors(t *testing.T) {
 			name:         "dot asset name",
 			version:      ".",
 			sha256:       "abc",
-			assetPattern: "%s",
+			assetPattern: "%s.tar.gz",
+			wantErr:      errInvalidAssetPattern,
+		},
+		{
+			name:         "non-tar.gz asset pattern",
+			version:      "0.45.0",
+			sha256:       "abc",
+			assetPattern: "gapic-showcase-%s-protos.zip",
+			wantErr:      errInvalidAssetPattern,
+		},
+		{
+			name:         "missing format verb in asset pattern",
+			version:      "0.45.0",
+			sha256:       "abc",
+			assetPattern: "gapic-showcase-protos.tar.gz",
+			wantErr:      errInvalidAssetPattern,
+		},
+		{
+			name:         "extra format verb in asset pattern",
+			version:      "0.45.0",
+			sha256:       "abc",
+			assetPattern: "gapic-showcase-%s-%s.tar.gz",
+			wantErr:      errInvalidAssetPattern,
+		},
+		{
+			name:         "wrong format verb in asset pattern",
+			version:      "0.45.0",
+			sha256:       "abc",
+			assetPattern: "gapic-showcase-%d-protos.tar.gz",
 			wantErr:      errInvalidAssetPattern,
 		},
 		{
@@ -1396,6 +1424,19 @@ func TestReleaseArchive_Errors(t *testing.T) {
 				t.Errorf("ReleaseArchive() error = %v, want %v", err, test.wantErr)
 			}
 		})
+	}
+}
+
+func TestReleaseAssetName_TrimWhitespace(t *testing.T) {
+	gotAsset, gotKey, err := releaseAssetName("  gapic-showcase-%s-protos.tar.gz  ", "0.45.0")
+	if err != nil {
+		t.Fatalf("releaseAssetName() error = %v, want nil", err)
+	}
+	if gotAsset != "gapic-showcase-0.45.0-protos.tar.gz" {
+		t.Errorf("assetName = %q, want %q", gotAsset, "gapic-showcase-0.45.0-protos.tar.gz")
+	}
+	if gotKey != "gapic-showcase-0.45.0-protos" {
+		t.Errorf("cacheKey = %q, want %q", gotKey, "gapic-showcase-0.45.0-protos")
 	}
 }
 
