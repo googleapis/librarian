@@ -54,7 +54,7 @@ Supported cases:
   - Library name for a given API path:
     librarian config get libraries [api-path]
 
-  - Source repository field (e.g., commit, sha256, dir, subpath):
+  - Source repository field (e.g., commit, version, sha256, dir, subpath):
     librarian config get sources.[source-name].[field-name]
 
 # Set a configuration value
@@ -172,8 +172,9 @@ Usage:
 	librarian update <version | source>...
 
 update refreshes the upstream source repositories declared in
-librarian.yaml to their latest commits and updates the recorded commit
-SHAs in librarian.yaml accordingly. It also supports updating the librarian version.
+librarian.yaml to their latest commits or releases and updates the recorded
+commit SHAs or release versions in librarian.yaml accordingly. It also supports
+updating the librarian version.
 
 Supported targets:
 
@@ -181,7 +182,7 @@ Supported targets:
   - sources.discovery: googleapis/discovery-artifact-manager
   - sources.googleapis: googleapis/googleapis (the API definitions)
   - sources.protobuf: protocolbuffers/protobuf
-  - sources.showcase: googleapis/gapic-showcase
+  - sources.showcase: googleapis/gapic-showcase (release archive)
   - version: the librarian tool version
 
 At least one target must be specified.

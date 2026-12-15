@@ -16,10 +16,12 @@ package librarian
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/librarian/internal/cache"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sources"
 )
@@ -104,6 +106,78 @@ func TestLoadSources(t *testing.T) {
 			}
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("LoadSources() mismatch (-want +got):%s", diff)
+			}
+		})
+	}
+}
+
+func TestLoadSources_ReleaseVersion(t *testing.T) {
+	cacheDir := t.TempDir()
+	t.Setenv(cache.EnvLibrarianCache, cacheDir)
+
+	googleapisDir := t.TempDir()
+	wantShowcase := filepath.Join(cacheDir, "github.com/googleapis/gapic-showcase@gapic-showcase-0.45.0-protos")
+	schemaDir := filepath.Join(wantShowcase, "schema", "google", "showcase", "v1beta1")
+	if err := os.MkdirAll(schemaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(schemaDir, "echo.proto"), []byte("syntax = \"proto3\";"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := LoadSources(t.Context(), &config.Sources{
+		Googleapis: &config.Source{Dir: googleapisDir},
+		Showcase: &config.Source{
+			Version: "0.45.0",
+			SHA256:  "14d83d8954acdcb9d9ae45e9ef50664f7272e9c4772507843c7d2b2ce06f5b78",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &sources.Sources{
+		Googleapis: googleapisDir,
+		Showcase:   wantShowcase,
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("LoadSources() mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestLoadSources_ReleaseErrors(t *testing.T) {
+	googleapisDir := t.TempDir()
+	for _, test := range []struct {
+		name    string
+		src     *config.Sources
+		wantErr error
+	}{
+		{
+			name: "showcase commit and version both set",
+			src: &config.Sources{
+				Googleapis: &config.Source{Dir: googleapisDir},
+				Showcase: &config.Source{
+					Commit:  "abc123",
+					Version: "0.45.0",
+					SHA256:  "sha",
+				},
+			},
+			wantErr: errConflictingSourceRef,
+		},
+		{
+			name: "version set on non-release source",
+			src: &config.Sources{
+				Googleapis: &config.Source{
+					Version: "1.0.0",
+					SHA256:  "sha",
+				},
+			},
+			wantErr: errUnsupportedSourceVersion,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := LoadSources(t.Context(), test.src)
+			if !errors.Is(err, test.wantErr) {
+				t.Errorf("LoadSources() error = %v, want %v", err, test.wantErr)
 			}
 		})
 	}
