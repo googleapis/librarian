@@ -104,6 +104,12 @@ func (a *API) WithRevision(revision string) *API {
 	return a
 }
 
+// WithVersion changes the version of an API instance.
+func (a *API) WithVersion(version string) *API {
+	a.version = version
+	return a
+}
+
 // WithQuickstartService sets the quickstart service on an API instance.
 func (a *API) WithQuickstartService(service *Service) *API {
 	a.quickstartService = service
