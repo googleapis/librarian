@@ -129,6 +129,17 @@ func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles []str
 		return "", fmt.Errorf("failed to get commit list for %v: %w", dirs, err)
 	}
 
+	var rootCommits map[string]bool
+	var commitRootEntries map[string][]string
+	if len(rootFiles) > 0 {
+		var err error
+		rootCommits, err = getRootCommits(ctx, gitExe, origin, rootFiles)
+		if err != nil {
+			return "", err
+		}
+		commitRootEntries = make(map[string][]string)
+	}
+
 	commitMap := make(map[string]string)
 	commitTree := make(map[string]string)
 	var lastNewCommit string
@@ -166,11 +177,20 @@ func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles []str
 		var rootEntries []string
 		var rootEntryNames map[string]bool
 		if len(rootFiles) > 0 {
-			var err error
-			rootEntries, err = getRootEntries(ctx, gitExe, c, rootFiles)
-			if err != nil {
-				return "", err
+			var ok bool
+			// Only inherit along single-parent edges that did not modify root files;
+			// root commits, merge commits, and root-file commits always query git directly.
+			if len(parents) == 1 && !rootCommits[c] {
+				rootEntries, ok = commitRootEntries[parents[0]]
 			}
+			if !ok {
+				var err error
+				rootEntries, err = getRootEntries(ctx, gitExe, c, rootFiles)
+				if err != nil {
+					return "", err
+				}
+			}
+			commitRootEntries[c] = rootEntries
 			rootEntryNames = make(map[string]bool, len(rootEntries))
 			for _, entry := range rootEntries {
 				if _, filename, ok := strings.Cut(entry, "\t"); ok {
@@ -271,6 +291,21 @@ func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles []str
 		return "", fmt.Errorf("no commits found for directory %s", dirs[0])
 	}
 	return lastNewCommit, nil
+}
+
+func getRootCommits(ctx context.Context, gitExe, origin string, rootFiles []string) (map[string]bool, error) {
+	args := append([]string{"-c", "gc.auto=0", "rev-list", "--full-history", origin, "--"}, rootFiles...)
+	out, err := command.Output(ctx, gitExe, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list root file commits at %s: %w", origin, err)
+	}
+	commits := make(map[string]bool)
+	for line := range strings.SplitSeq(out, "\n") {
+		if sha := strings.TrimSpace(line); sha != "" {
+			commits[sha] = true
+		}
+	}
+	return commits, nil
 }
 
 func getRootEntries(ctx context.Context, gitExe, commit string, rootFiles []string) ([]string, error) {

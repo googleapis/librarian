@@ -338,3 +338,81 @@ func TestSplitSkipsRootFileCommitsBeforePackageExists(t *testing.T) {
 
 	testhelper.RunGit(t, "fsck", "--full")
 }
+
+func TestSplitMergeCommitPreservesResolvedRootFile(t *testing.T) {
+	testhelper.RequireCommand(t, "git")
+	repoDir := t.TempDir()
+	testhelper.ContinueInNewGitRepository(t, repoDir)
+
+	for _, f := range DefaultRootFiles {
+		if err := os.WriteFile(f, []byte("v1 "+f), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	authDir := filepath.Join("packages", "auth")
+	testhelper.AddSwiftPackage(t, authDir, "GoogleAuth")
+	testhelper.RunGit(t, "add", ".")
+	testhelper.RunGit(t, "commit", "-m", "feat: initial auth")
+
+	// Create a side branch that updates CODE_OF_CONDUCT.md and auth code.
+	testhelper.RunGit(t, "checkout", "-b", "side")
+	if err := os.WriteFile("CODE_OF_CONDUCT.md", []byte("v2 CODE_OF_CONDUCT.md"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sideFile := filepath.Join(authDir, "Sources", "GoogleAuth", "Side.swift")
+	if err := os.WriteFile(sideFile, []byte("// side branch"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "add", ".")
+	testhelper.RunGit(t, "commit", "-m", "docs: update code of conduct on side branch")
+
+	// Advance main without changing CODE_OF_CONDUCT.md so parent 1 still has v1.
+	testhelper.RunGit(t, "checkout", "main")
+	mainFile := filepath.Join(authDir, "Sources", "GoogleAuth", "Main.swift")
+	if err := os.WriteFile(mainFile, []byte("// main branch"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "add", ".")
+	testhelper.RunGit(t, "commit", "-m", "feat: main branch change")
+
+	// Merge side into main; merge commit has v2 (matching parent 2, differing from parent 1).
+	testhelper.RunGit(t, "merge", "--no-ff", "side", "-m", "chore: merge side branch")
+
+	// Follow-up single-parent commit on main should inherit v2 from the merge commit.
+	followUpFile := filepath.Join(authDir, "Sources", "GoogleAuth", "FollowUp.swift")
+	if err := os.WriteFile(followUpFile, []byte("// follow-up"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testhelper.RunGit(t, "add", ".")
+	testhelper.RunGit(t, "commit", "-m", "feat: follow-up after merge")
+
+	splitSHA, err := Split(t.Context(), SplitParams{
+		TargetDir: "packages/auth",
+		Origin:    "HEAD",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name string
+		ref  string
+		want string
+	}{
+		{name: "follow-up commit", ref: splitSHA, want: "v2 CODE_OF_CONDUCT.md"},
+		{name: "merge commit", ref: splitSHA + "^", want: "v2 CODE_OF_CONDUCT.md"},
+		{name: "pre-merge main commit", ref: splitSHA + "^^1", want: "v1 CODE_OF_CONDUCT.md"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := command.Output(t.Context(), command.Git, "show", test.ref+":CODE_OF_CONDUCT.md")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+
+	testhelper.RunGit(t, "fsck", "--full")
+}
