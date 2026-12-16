@@ -90,25 +90,42 @@ func TestAPI(t *testing.T) {
 	if diff := cmp.Diff(want, got, allowUnexported(), ignoreModels()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
-	if got.Name() != want.name || got.PackageName() != want.packageName || got.Title() != want.title || got.Description() != want.description || got.Revision() != want.revision || got.Version() != want.version || got.RubyPackage() != want.rubyPackage || got.PhpNamespace() != want.phpNamespace || got.CsharpNamespace() != want.csharpNamespace || got.GoPackage() != want.goPackage || got.QuickstartService() != svc || got.Codec() != "api-codec" {
-		t.Errorf("unexpected API fields: %+v", got)
+	gotViaGetters := &API{
+		name:                got.Name(),
+		packageName:         got.PackageName(),
+		title:               got.Title(),
+		description:         got.Description(),
+		revision:            got.Revision(),
+		version:             got.Version(),
+		rubyPackage:         got.RubyPackage(),
+		phpNamespace:        got.PhpNamespace(),
+		csharpNamespace:     got.CsharpNamespace(),
+		goPackage:           got.GoPackage(),
+		messages:            got.Messages(),
+		externalMessages:    got.ExternalMessages(),
+		enums:               got.Enums(),
+		externalEnums:       got.ExternalEnums(),
+		services:            got.Services(),
+		resourceDefinitions: got.ResourceDefinitions(),
+		quickstartService:   got.QuickstartService(),
+		messageByID:         map[string]*Message{".test.Msg1": got.Message(".test.Msg1")},
+		enumByID:            map[string]*Enum{".test.En": got.Enum(".test.En")},
+		serviceByID:         map[string]*Service{".test.Svc": got.Service(".test.Svc")},
+		methodByID:          map[string]*Method{},
+		resourceByType:      map[string]*Resource{"test.googleapis.com/R1": got.Resource("test.googleapis.com/R1")},
+		mapByID:             map[string]*Map{},
+		codec:               got.Codec(),
 	}
-	msgs := got.Messages()
-	extMsgs := got.ExternalMessages()
-	enums := got.Enums()
-	extEnums := got.ExternalEnums()
-	svcs := got.Services()
-	resDefs := got.ResourceDefinitions()
-	if len(msgs) != 2 || msgs[0] != msg1 || msgs[1] != msg2 || len(extMsgs) != 1 || extMsgs[0] != extMsg || len(enums) != 1 || enums[0] != en || len(extEnums) != 1 || extEnums[0] != extEn || len(svcs) != 1 || svcs[0] != svc || len(resDefs) != 2 || resDefs[0] != r1 || resDefs[1] != r2 {
-		t.Errorf("API slice inputs were not cloned")
+	if diff := cmp.Diff(want, gotViaGetters, allowUnexported(), ignoreModels()); diff != "" {
+		t.Fatalf("mismatch (-want +got):\n%s", diff)
 	}
 
-	msgs[0] = nil
-	extMsgs[0] = nil
-	enums[0] = nil
-	extEnums[0] = nil
-	svcs[0] = nil
-	resDefs[0] = nil
+	gotViaGetters.messages[0] = nil
+	gotViaGetters.externalMessages[0] = nil
+	gotViaGetters.enums[0] = nil
+	gotViaGetters.externalEnums[0] = nil
+	gotViaGetters.services[0] = nil
+	gotViaGetters.resourceDefinitions[0] = nil
 	if got.Messages()[0] != msg1 || got.ExternalMessages()[0] != extMsg || got.Enums()[0] != en || got.ExternalEnums()[0] != extEn || got.Services()[0] != svc || got.ResourceDefinitions()[0] != r1 {
 		t.Errorf("API slice getters should return defensive copies")
 	}
