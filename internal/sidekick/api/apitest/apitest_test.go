@@ -59,3 +59,64 @@ func TestIgnoreSourceLocations(t *testing.T) {
 		t.Errorf("unexpected API diff with IgnoreSourceLocations() (-want +got):\n%s", diff)
 	}
 }
+
+func TestIgnoreProtoMetadata(t *testing.T) {
+	wantMsg := api.NewTestMessage("Widget").WithFields(api.NewTestField("id"))
+	gotMsg := api.NewTestMessage("Widget").WithFields(api.NewTestField("id"))
+
+	wantAPI := api.NewTestAPI([]*api.Message{wantMsg}, nil, nil)
+	gotAPI := api.NewTestAPI([]*api.Message{gotMsg}, nil, nil).
+		WithSourceLocation(".test.Widget", "widget.proto", 12)
+
+	if diff := cmp.Diff(wantAPI, gotAPI, apitest.AllowUnexported(), apitest.IgnoreModels()); diff == "" {
+		t.Fatal("expected diff without IgnoreProtoMetadata()")
+	}
+	if diff := cmp.Diff(wantAPI, gotAPI, apitest.AllowUnexported(), apitest.IgnoreProtoMetadata(), apitest.IgnoreModels()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestCheckHelpers_ExtraOptions(t *testing.T) {
+	ignoreDocumentation := cmp.FilterPath(func(p cmp.Path) bool {
+		return p.Last().String() == ".documentation"
+	}, cmp.Ignore())
+
+	gotMsg := api.NewTestMessage("Book").
+		WithDocumentation("got doc").
+		WithFields(api.NewTestField("name").WithType(api.TypezString).WithDocumentation("got field")).
+		WithOneOfs(api.NewTestOneOf("payload").WithDocumentation("got oneof"))
+	wantMsg := api.NewTestMessage("Book").
+		WithFields(api.NewTestField("name").WithType(api.TypezString)).
+		WithOneOfs(api.NewTestOneOf("payload"))
+	apitest.CheckMessage(t, gotMsg, wantMsg, ignoreDocumentation)
+
+	gotMap := api.NewTestMapWithFields(
+		".test.Book.LabelsEntry",
+		api.NewTestField("key").WithType(api.TypezString).WithDocumentation("got key"),
+		api.NewTestField("value").WithType(api.TypezString).WithDocumentation("got val"),
+	)
+	wantMap := api.NewTestMapWithFields(
+		".test.Book.LabelsEntry",
+		api.NewTestField("key").WithType(api.TypezString),
+		api.NewTestField("value").WithType(api.TypezString),
+	)
+	apitest.CheckMap(t, gotMap, wantMap, ignoreDocumentation)
+
+	gotEnum := api.NewTestEnum("State").
+		WithDocumentation("got enum").
+		WithValues(api.NewTestEnumValue("ACTIVE", 1).WithDocumentation("got val"))
+	wantEnum := api.NewTestEnum("State").
+		WithValues(api.NewTestEnumValue("ACTIVE", 1))
+	apitest.CheckEnum(t, *gotEnum, *wantEnum, ignoreDocumentation)
+
+	gotMethod := api.NewTestMethod("GetBook").WithDocumentation("got method")
+	wantMethod := api.NewTestMethod("GetBook")
+	gotSvc := api.NewTestService("BookService").
+		WithDocumentation("got svc").
+		WithMethods(gotMethod)
+	wantSvc := api.NewTestService("BookService").
+		WithMethods(wantMethod)
+
+	apitest.CheckService(t, gotSvc, wantSvc, ignoreDocumentation)
+	apitest.CheckMethod(t, gotSvc, "GetBook", wantMethod, ignoreDocumentation)
+}
