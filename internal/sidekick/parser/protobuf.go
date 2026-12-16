@@ -16,6 +16,7 @@ package parser
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -86,20 +87,41 @@ func codeGeneratorRequestFromDescriptors(descriptorFiles, generateFiles string) 
 	}, nil
 }
 
-// Create a temporary files to store `protoc`'s output.
+// ParseProtobufDescriptors invokes protoc to compile files using protoPaths as
+// include roots and returns the parsed [descriptorpb.FileDescriptorSet].
+func ParseProtobufDescriptors(files, protoPaths []string, pc *config.Protoc) (*descriptorpb.FileDescriptorSet, error) {
+	if len(files) == 0 {
+		return nil, errors.New("no proto files specified")
+	}
+	contents, err := runProtoc(files, protoPaths, pc)
+	if err != nil {
+		return nil, err
+	}
+	descriptors := &descriptorpb.FileDescriptorSet{}
+	if err := proto.Unmarshal(contents, descriptors); err != nil {
+		return nil, err
+	}
+	return descriptors, nil
+}
+
+// Create a temporary file to store `protoc`'s output.
 func codeGeneratorRequestFromSource(source string, sourceCfg *sources.SourceConfig, pc *config.Protoc) (*pluginpb.CodeGeneratorRequest, error) {
 	files, err := protobuf.DetermineInputFiles(source, sourceCfg)
 	if err != nil {
 		return nil, err
 	}
 
-	contents, err := runProtoc(files, sourceCfg, pc)
-	if err != nil {
-		return nil, err
+	var protoPaths []string
+	if sourceCfg != nil {
+		for _, root := range sourceCfg.ActiveRoots {
+			if path := sourceCfg.Root(root); path != "" {
+				protoPaths = append(protoPaths, path)
+			}
+		}
 	}
 
-	descriptors := &descriptorpb.FileDescriptorSet{}
-	if err := proto.Unmarshal(contents, descriptors); err != nil {
+	descriptors, err := ParseProtobufDescriptors(files, protoPaths, pc)
+	if err != nil {
 		return nil, err
 	}
 
@@ -158,29 +180,33 @@ func filterTargetDescriptors(allFiles []*descriptorpb.FileDescriptorProto, gener
 	return target, nil
 }
 
-func runProtoc(files []string, sourceCfg *sources.SourceConfig, pc *config.Protoc) ([]byte, error) {
+func runProtoc(files, protoPaths []string, pc *config.Protoc) ([]byte, error) {
 	tempFile, err := os.CreateTemp("", "protoc-out-")
 	if err != nil {
 		return nil, err
 	}
+	tempPath := tempFile.Name()
+	if err := tempFile.Close(); err != nil {
+		_ = os.Remove(tempPath)
+		return nil, err
+	}
 	defer func() {
-		_ = tempFile.Close()
-		_ = os.Remove(tempFile.Name())
+		_ = os.Remove(tempPath)
 	}()
 
 	args := []string{
 		"--include_imports",
 		"--include_source_info",
 		"--retain_options",
-		"--descriptor_set_out", tempFile.Name(),
+		"--descriptor_set_out", tempPath,
 	}
-	if sourceCfg != nil {
-		for _, root := range sourceCfg.ActiveRoots {
-			if path := sourceCfg.Root(root); path != "" {
-				args = append(args, "--proto_path")
-				args = append(args, path)
-			}
+	seenRoots := map[string]bool{}
+	for _, path := range protoPaths {
+		if path == "" || seenRoots[path] {
+			continue
 		}
+		seenRoots[path] = true
+		args = append(args, "--proto_path", path)
 	}
 
 	args = append(args, files...)
@@ -198,7 +224,7 @@ func runProtoc(files []string, sourceCfg *sources.SourceConfig, pc *config.Proto
 		return nil, fmt.Errorf("error calling protoc\ndetails:\n%s\nargs:\n%v\n: %w", stderr.String(), args, err)
 	}
 
-	return os.ReadFile(tempFile.Name())
+	return os.ReadFile(tempPath)
 }
 
 func matchDescriptorsToFiles(descriptors []*descriptorpb.FileDescriptorProto, files []string) []*descriptorpb.FileDescriptorProto {
