@@ -38,6 +38,9 @@ import (
 	"google.golang.org/protobuf/types/pluginpb"
 )
 
+// ErrNoProtoFiles indicates that no proto files were passed to ParseProtobufDescriptors.
+var ErrNoProtoFiles = errors.New("no proto files specified")
+
 // ParseProtobuf reads Protobuf specifications and converts them into
 // the `api.API` model.
 func ParseProtobuf(cfg *ModelConfig) (*api.API, error) {
@@ -91,7 +94,7 @@ func codeGeneratorRequestFromDescriptors(descriptorFiles, generateFiles string) 
 // include roots and returns the parsed [descriptorpb.FileDescriptorSet].
 func ParseProtobufDescriptors(files, protoPaths []string, pc *config.Protoc) (*descriptorpb.FileDescriptorSet, error) {
 	if len(files) == 0 {
-		return nil, errors.New("no proto files specified")
+		return nil, ErrNoProtoFiles
 	}
 	contents, err := runProtoc(files, protoPaths, pc)
 	if err != nil {
@@ -104,7 +107,6 @@ func ParseProtobufDescriptors(files, protoPaths []string, pc *config.Protoc) (*d
 	return descriptors, nil
 }
 
-// Create a temporary file to store `protoc`'s output.
 func codeGeneratorRequestFromSource(source string, sourceCfg *sources.SourceConfig, pc *config.Protoc) (*pluginpb.CodeGeneratorRequest, error) {
 	files, err := protobuf.DetermineInputFiles(source, sourceCfg)
 	if err != nil {
@@ -186,13 +188,12 @@ func runProtoc(files, protoPaths []string, pc *config.Protoc) ([]byte, error) {
 		return nil, err
 	}
 	tempPath := tempFile.Name()
-	if err := tempFile.Close(); err != nil {
-		_ = os.Remove(tempPath)
-		return nil, err
-	}
 	defer func() {
 		_ = os.Remove(tempPath)
 	}()
+	if err := tempFile.Close(); err != nil {
+		return nil, err
+	}
 
 	args := []string{
 		"--include_imports",
