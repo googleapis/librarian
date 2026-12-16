@@ -422,20 +422,38 @@ func (b *APIBuilder) AllMaps() iter.Seq[*Map] {
 	return b.a.AllMaps()
 }
 
-// UpdatePackageName sets the package name from the first service, message, or
-// enum if it is not already set.
+// UpdatePackageName sets the package name from the first non-mixin service,
+// message, or enum if it is not already set, falling back to well-known mixin
+// packages when no other package is present.
 func (b *APIBuilder) UpdatePackageName() *APIBuilder {
 	if b.a.packageName != "" {
 		return b
 	}
-	if len(b.a.services) > 0 {
-		b.a.packageName = b.a.services[0].Package()
-	} else if len(b.a.messages) > 0 {
-		b.a.packageName = b.a.messages[0].Package()
-	} else if len(b.a.enums) > 0 {
-		b.a.packageName = b.a.enums[0].Package()
+	if pkg := b.findPackageName(false); pkg != "" {
+		b.a.packageName = pkg
+		return b
 	}
+	b.a.packageName = b.findPackageName(true)
 	return b
+}
+
+func (b *APIBuilder) findPackageName(allowMixin bool) string {
+	for _, s := range b.a.services {
+		if pkg := s.Package(); pkg != "" && (allowMixin || !isWellKnownMixinPackage(pkg)) {
+			return pkg
+		}
+	}
+	for _, m := range b.a.messages {
+		if pkg := m.Package(); pkg != "" && (allowMixin || !isWellKnownMixinPackage(pkg)) {
+			return pkg
+		}
+	}
+	for _, e := range b.a.enums {
+		if pkg := e.Package(); pkg != "" && (allowMixin || !isWellKnownMixinPackage(pkg)) {
+			return pkg
+		}
+	}
+	return ""
 }
 
 // AddDiscoveryLroAnnotations attaches Discovery LRO metadata to LRO-returning

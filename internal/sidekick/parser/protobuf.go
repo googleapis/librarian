@@ -22,6 +22,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -38,8 +39,19 @@ import (
 	"google.golang.org/protobuf/types/pluginpb"
 )
 
-// ErrNoProtoFiles indicates that no proto files were passed to ParseProtobufDescriptors.
-var ErrNoProtoFiles = errors.New("no proto files specified")
+var (
+	// ErrNoProtoFiles indicates that no proto files were passed to ParseProtobufDescriptors.
+	ErrNoProtoFiles = errors.New("no proto files specified")
+	// ErrNoExplicitProtoFiles indicates that ModelConfig.ExplicitProtoFiles
+	// contained no valid non-empty proto file paths.
+	ErrNoExplicitProtoFiles = errors.New("explicit proto files list contains no valid file paths")
+	// ErrExplicitProtoFileNotFound indicates that an explicit proto file path
+	// was not found by exact path match in the protoc FileDescriptorSet output.
+	ErrExplicitProtoFileNotFound = errors.New("explicit proto file not found in protoc descriptor output")
+	// ErrExtraProtoFilesRequiresExplicit indicates that ModelConfig.ExtraProtoFiles
+	// was set without ModelConfig.ExplicitProtoFiles.
+	ErrExtraProtoFilesRequiresExplicit = errors.New("extra proto files require explicit proto files")
+)
 
 // ParseProtobuf reads Protobuf specifications and converts them into
 // the `api.API` model.
@@ -56,8 +68,7 @@ func ParseProtobuf(cfg *ModelConfig) (*api.API, error) {
 			return nil, err
 		}
 	} else {
-		source := cfg.SpecificationSource
-		request, err = codeGeneratorRequestFromSource(source, cfg.Source, cfg.Protoc)
+		request, err = codeGeneratorRequestFromConfig(cfg)
 		if err != nil {
 			return nil, err
 		}
@@ -67,7 +78,7 @@ func ParseProtobuf(cfg *ModelConfig) (*api.API, error) {
 	if err != nil {
 		return nil, err
 	}
-	return makeAPIForProtobuf(serviceConfig, request)
+	return makeAPIForProtobufWithOptions(serviceConfig, request, cfg.DescriptorFiles == "" && len(cfg.ExplicitProtoFiles) > 0)
 }
 
 func codeGeneratorRequestFromDescriptors(descriptorFiles, generateFiles string) (*pluginpb.CodeGeneratorRequest, error) {
@@ -108,11 +119,77 @@ func ParseProtobufDescriptors(files, protoPaths []string, pc *config.Protoc) (*d
 }
 
 func codeGeneratorRequestFromSource(source string, sourceCfg *sources.SourceConfig, pc *config.Protoc) (*pluginpb.CodeGeneratorRequest, error) {
-	files, err := protobuf.DetermineInputFiles(source, sourceCfg)
+	return codeGeneratorRequestFromConfig(&ModelConfig{
+		SpecificationSource: source,
+		Source:              sourceCfg,
+		Protoc:              pc,
+	})
+}
+
+func codeGeneratorRequestFromConfig(cfg *ModelConfig) (*pluginpb.CodeGeneratorRequest, error) {
+	protoPaths := collectProtoPaths(cfg.Source, cfg.ExtraImportPaths)
+	if len(cfg.ExplicitProtoFiles) == 0 {
+		if len(cfg.ExtraProtoFiles) > 0 {
+			return nil, ErrExtraProtoFilesRequiresExplicit
+		}
+		files, err := protobuf.DetermineInputFiles(cfg.SpecificationSource, cfg.Source)
+		if err != nil {
+			return nil, err
+		}
+		descriptors, err := ParseProtobufDescriptors(files, protoPaths, cfg.Protoc)
+		if err != nil {
+			return nil, err
+		}
+		return &pluginpb.CodeGeneratorRequest{
+			FileToGenerate:        files,
+			SourceFileDescriptors: matchDescriptorsToFiles(descriptors.File, files),
+			ProtoFile:             descriptors.File,
+			CompilerVersion:       newCompilerVersion(),
+		}, nil
+	}
+
+	files := make([]string, 0, len(cfg.ExplicitProtoFiles))
+	seen := make(map[string]bool, len(cfg.ExplicitProtoFiles)+len(cfg.ExtraProtoFiles))
+	for _, f := range cfg.ExplicitProtoFiles {
+		nf := normalizeProtoPath(f)
+		if nf == "" || seen[nf] {
+			continue
+		}
+		seen[nf] = true
+		files = append(files, nf)
+	}
+	if len(files) == 0 {
+		return nil, ErrNoExplicitProtoFiles
+	}
+
+	protocFiles := slices.Clone(files)
+	for _, extra := range cfg.ExtraProtoFiles {
+		nf := normalizeProtoPath(extra)
+		if nf == "" || seen[nf] {
+			continue
+		}
+		seen[nf] = true
+		protocFiles = append(protocFiles, nf)
+	}
+
+	descriptors, err := ParseProtobufDescriptors(protocFiles, protoPaths, cfg.Protoc)
+	if err != nil {
+		return nil, err
+	}
+	target, err := matchDescriptorsExact(descriptors.File, files)
 	if err != nil {
 		return nil, err
 	}
 
+	return &pluginpb.CodeGeneratorRequest{
+		FileToGenerate:        files,
+		SourceFileDescriptors: target,
+		ProtoFile:             descriptors.File,
+		CompilerVersion:       newCompilerVersion(),
+	}, nil
+}
+
+func collectProtoPaths(sourceCfg *sources.SourceConfig, extraImportPaths []string) []string {
 	var protoPaths []string
 	if sourceCfg != nil {
 		for _, root := range sourceCfg.ActiveRoots {
@@ -121,20 +198,24 @@ func codeGeneratorRequestFromSource(source string, sourceCfg *sources.SourceConf
 			}
 		}
 	}
-
-	descriptors, err := ParseProtobufDescriptors(files, protoPaths, pc)
-	if err != nil {
-		return nil, err
+	for _, path := range extraImportPaths {
+		if path != "" {
+			protoPaths = append(protoPaths, path)
+		}
 	}
+	return protoPaths
+}
 
-	target := matchDescriptorsToFiles(descriptors.File, files)
-
-	return &pluginpb.CodeGeneratorRequest{
-		FileToGenerate:        files,
-		SourceFileDescriptors: target,
-		ProtoFile:             descriptors.File,
-		CompilerVersion:       newCompilerVersion(),
-	}, nil
+func normalizeProtoPath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	cleaned := filepath.ToSlash(filepath.Clean(p))
+	if cleaned == "." {
+		return ""
+	}
+	return cleaned
 }
 
 func loadDescriptorSet(descriptorFiles string) ([]*descriptorpb.FileDescriptorProto, error) {
@@ -228,6 +309,22 @@ func runProtoc(files, protoPaths []string, pc *config.Protoc) ([]byte, error) {
 	return os.ReadFile(tempPath)
 }
 
+func matchDescriptorsExact(descriptors []*descriptorpb.FileDescriptorProto, files []string) ([]*descriptorpb.FileDescriptorProto, error) {
+	byName := make(map[string]*descriptorpb.FileDescriptorProto, len(descriptors))
+	for _, pb := range descriptors {
+		byName[pb.GetName()] = pb
+	}
+	target := make([]*descriptorpb.FileDescriptorProto, 0, len(files))
+	for _, filename := range files {
+		pb, ok := byName[filename]
+		if !ok {
+			return nil, fmt.Errorf("%w: %q", ErrExplicitProtoFileNotFound, filename)
+		}
+		target = append(target, pb)
+	}
+	return target, nil
+}
+
 func matchDescriptorsToFiles(descriptors []*descriptorpb.FileDescriptorProto, files []string) []*descriptorpb.FileDescriptorProto {
 	var target []*descriptorpb.FileDescriptorProto
 	for _, filename := range files {
@@ -298,9 +395,14 @@ const (
 )
 
 func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.CodeGeneratorRequest) (*api.API, error) {
+	return makeAPIForProtobufWithOptions(serviceConfig, req, false)
+}
+
+func makeAPIForProtobufWithOptions(serviceConfig *serviceconfig.Service, req *pluginpb.CodeGeneratorRequest, preferSourcePackage bool) (*api.API, error) {
 	var (
 		mixinFileDesc       []*descriptorpb.FileDescriptorProto
 		enabledMixinMethods mixinMethods = make(map[string]bool)
+		serviceConfigPkg    string
 	)
 	result := api.NewAPIBuilder()
 	if serviceConfig != nil {
@@ -312,7 +414,10 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		enabledMixinMethods, mixinFileDesc = loadMixins(serviceConfig, withLongrunning)
 		names := svcconfig.ExtractPackageName(serviceConfig)
 		if names != nil {
-			result.WithPackageName(names.PackageName)
+			serviceConfigPkg = names.PackageName
+			if !preferSourcePackage {
+				result.WithPackageName(serviceConfigPkg)
+			}
 		}
 	}
 
@@ -510,6 +615,9 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		result.WithName(strings.TrimSuffix(serviceConfig.Name, ".googleapis.com"))
 	}
 	updatePackageName(result)
+	if result.PackageName() == "" && serviceConfigPkg != "" {
+		result.WithPackageName(serviceConfigPkg)
+	}
 	return result.BuildWithoutValidations(), nil
 }
 
