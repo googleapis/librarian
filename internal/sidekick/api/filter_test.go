@@ -62,7 +62,9 @@ func TestAPI_Filter(t *testing.T) {
 	extE1 := NewTestEnum("ExtE1").WithPackage("google.type")
 	extE2 := NewTestEnum("ExtE2").WithPackage("google.type")
 	meth1 := NewTestMethod("Method1").WithInput(m1).WithOutput(m1)
-	s1 := NewTestService("S1").WithMethods(meth1)
+	s1 := NewTestService("S1").
+		WithOAuthScopes("https://www.googleapis.com/auth/cloud-platform").
+		WithMethods(meth1)
 	s2 := NewTestService("S2")
 	res := NewTestResource("test.googleapis.com/Book")
 	msgRes := NewTestResource("test.googleapis.com/Shelf")
@@ -134,6 +136,9 @@ func TestAPI_Filter(t *testing.T) {
 	}
 	if services[0] == s1 || services[0].Codec() != nil {
 		t.Errorf("cloned service did not preserve Clone() semantics")
+	}
+	if diff := cmp.Diff(s1.OAuthScopes(), services[0].OAuthScopes()); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if filtered.QuickstartService() != services[0] {
 		t.Errorf("filtered.QuickstartService() = %v, want %v", filtered.QuickstartService(), services[0])

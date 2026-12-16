@@ -514,6 +514,12 @@ func (s *Service) WithDefaultHost(host string) *Service {
 	return s
 }
 
+// WithOAuthScopes sets the OAuth 2.0 scopes for the service.
+func (s *Service) WithOAuthScopes(scopes ...string) *Service {
+	s.oauthScopes = slices.Clone(scopes)
+	return s
+}
+
 // WithQuickstartMethod sets the quickstart method for the service.
 func (s *Service) WithQuickstartMethod(method *Method) *Service {
 	s.quickstartMethod = method
