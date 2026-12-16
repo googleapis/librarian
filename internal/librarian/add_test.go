@@ -862,13 +862,6 @@ func TestAddLibraryCommand_Java(t *testing.T) {
 			APIs: []*config.API{
 				{
 					Path: "google/cloud/developerconnect/v1",
-					Java: &config.JavaAPI{
-						AdditionalProtos: []*config.AdditionalProto{
-							{
-								Path: "google/cloud/location/locations.proto",
-							},
-						},
-					},
 				},
 			},
 		},
@@ -920,9 +913,6 @@ func TestAddLibraryCommand_Php(t *testing.T) {
 					Path: "google/cloud/developerconnect/v1",
 					PHP: &config.PHPAPI{
 						StagingSubdir: "v1",
-						AdditionalProtos: []string{
-							"google/cloud/location/locations.proto",
-						},
 					},
 				},
 			},
