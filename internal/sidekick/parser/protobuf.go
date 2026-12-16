@@ -48,6 +48,9 @@ var (
 	// ErrExplicitProtoFileNotFound indicates that an explicit proto file path
 	// was not found by exact path match in the protoc FileDescriptorSet output.
 	ErrExplicitProtoFileNotFound = errors.New("explicit proto file not found in protoc descriptor output")
+	// ErrExtraProtoFilesRequiresExplicit indicates that ModelConfig.ExtraProtoFiles
+	// was set without ModelConfig.ExplicitProtoFiles.
+	ErrExtraProtoFilesRequiresExplicit = errors.New("extra proto files require explicit proto files")
 )
 
 // ParseProtobuf reads Protobuf specifications and converts them into
@@ -124,38 +127,42 @@ func codeGeneratorRequestFromSource(source string, sourceCfg *sources.SourceConf
 }
 
 func codeGeneratorRequestFromConfig(cfg *ModelConfig) (*pluginpb.CodeGeneratorRequest, error) {
-	var (
-		files []string
-		exact bool
-		err   error
-	)
-	if len(cfg.ExplicitProtoFiles) > 0 {
-		exact = true
-		files = make([]string, 0, len(cfg.ExplicitProtoFiles))
-		seenExplicit := make(map[string]bool, len(cfg.ExplicitProtoFiles))
-		for _, f := range cfg.ExplicitProtoFiles {
-			nf := normalizeProtoPath(f)
-			if nf == "" || seenExplicit[nf] {
-				continue
-			}
-			seenExplicit[nf] = true
-			files = append(files, nf)
+	protoPaths := collectProtoPaths(cfg.Source, cfg.ExtraImportPaths)
+	if len(cfg.ExplicitProtoFiles) == 0 {
+		if len(cfg.ExtraProtoFiles) > 0 {
+			return nil, ErrExtraProtoFilesRequiresExplicit
 		}
-		if len(files) == 0 {
-			return nil, ErrNoExplicitProtoFiles
-		}
-	} else {
-		files, err = protobuf.DetermineInputFiles(cfg.SpecificationSource, cfg.Source)
+		files, err := protobuf.DetermineInputFiles(cfg.SpecificationSource, cfg.Source)
 		if err != nil {
 			return nil, err
 		}
+		descriptors, err := ParseProtobufDescriptors(files, protoPaths, cfg.Protoc)
+		if err != nil {
+			return nil, err
+		}
+		return &pluginpb.CodeGeneratorRequest{
+			FileToGenerate:        files,
+			SourceFileDescriptors: matchDescriptorsToFiles(descriptors.File, files),
+			ProtoFile:             descriptors.File,
+			CompilerVersion:       newCompilerVersion(),
+		}, nil
+	}
+
+	files := make([]string, 0, len(cfg.ExplicitProtoFiles))
+	seen := make(map[string]bool, len(cfg.ExplicitProtoFiles)+len(cfg.ExtraProtoFiles))
+	for _, f := range cfg.ExplicitProtoFiles {
+		nf := normalizeProtoPath(f)
+		if nf == "" || seen[nf] {
+			continue
+		}
+		seen[nf] = true
+		files = append(files, nf)
+	}
+	if len(files) == 0 {
+		return nil, ErrNoExplicitProtoFiles
 	}
 
 	protocFiles := slices.Clone(files)
-	seen := make(map[string]bool, len(protocFiles))
-	for _, f := range protocFiles {
-		seen[normalizeProtoPath(f)] = true
-	}
 	for _, extra := range cfg.ExtraProtoFiles {
 		nf := normalizeProtoPath(extra)
 		if nf == "" || seen[nf] {
@@ -165,19 +172,13 @@ func codeGeneratorRequestFromConfig(cfg *ModelConfig) (*pluginpb.CodeGeneratorRe
 		protocFiles = append(protocFiles, nf)
 	}
 
-	descriptors, err := ParseProtobufDescriptors(protocFiles, collectProtoPaths(cfg.Source, cfg.ExtraImportPaths), cfg.Protoc)
+	descriptors, err := ParseProtobufDescriptors(protocFiles, protoPaths, cfg.Protoc)
 	if err != nil {
 		return nil, err
 	}
-
-	var target []*descriptorpb.FileDescriptorProto
-	if exact {
-		target, err = matchDescriptorsExact(descriptors.File, files)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		target = matchDescriptorsToFiles(descriptors.File, files)
+	target, err := matchDescriptorsExact(descriptors.File, files)
+	if err != nil {
+		return nil, err
 	}
 
 	return &pluginpb.CodeGeneratorRequest{

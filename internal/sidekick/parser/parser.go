@@ -57,7 +57,8 @@ type ModelConfig struct {
 	// ExtraProtoFiles lists additional proto file paths (such as
 	// additional_proto_files and mixin protos) passed to protoc so they enter
 	// CodeGeneratorRequest.ProtoFile with full SourceCodeInfo without entering
-	// FileToGenerate or SourceFileDescriptors.
+	// FileToGenerate or SourceFileDescriptors. Requires ExplicitProtoFiles to
+	// be non-empty.
 	ExtraProtoFiles []string
 
 	// ExtraImportPaths lists additional directories passed to protoc via

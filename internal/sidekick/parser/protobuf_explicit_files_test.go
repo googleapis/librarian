@@ -87,21 +87,29 @@ message ExtraRequest {
 	for _, test := range []struct {
 		name               string
 		explicitProtoFiles []string
+		extraProtoFiles    []string
 	}{
 		{
 			name:               "single normalized explicit proto file",
 			explicitProtoFiles: []string{"./a/service.proto"},
+			extraProtoFiles:    []string{"nested/a/service.proto"},
 		},
 		{
 			name:               "duplicate explicit proto files are deduplicated",
 			explicitProtoFiles: []string{"./a/service.proto", "a/service.proto", "a//service.proto"},
+			extraProtoFiles:    []string{"nested/a/service.proto"},
+		},
+		{
+			name:               "overlapping explicit and extra proto files are deduplicated",
+			explicitProtoFiles: []string{"./a/service.proto"},
+			extraProtoFiles:    []string{"./a/service.proto", "nested/a/service.proto"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := &ModelConfig{
 				SpecificationFormat: config.SpecProtobuf,
 				ExplicitProtoFiles:  test.explicitProtoFiles,
-				ExtraProtoFiles:     []string{"nested/a/service.proto"},
+				ExtraProtoFiles:     test.extraProtoFiles,
 				ExtraImportPaths:    []string{tmpDir},
 			}
 			got, err := ParseProtobuf(cfg)
@@ -161,6 +169,16 @@ func TestProtobuf_ExplicitProtoFiles_Error(t *testing.T) {
 		_, gotErr := matchDescriptorsExact(descriptors, []string{"a/service.proto"})
 		if !errors.Is(gotErr, ErrExplicitProtoFileNotFound) {
 			t.Errorf("matchDescriptorsExact() error = %v, want %v", gotErr, ErrExplicitProtoFileNotFound)
+		}
+	})
+
+	t.Run("extra proto files without explicit proto files", func(t *testing.T) {
+		_, gotErr := ParseProtobuf(&ModelConfig{
+			SpecificationSource: "testdata",
+			ExtraProtoFiles:     []string{"nested/a/service.proto"},
+		})
+		if !errors.Is(gotErr, ErrExtraProtoFilesRequiresExplicit) {
+			t.Errorf("ParseProtobuf() error = %v, want %v", gotErr, ErrExtraProtoFilesRequiresExplicit)
 		}
 	})
 }

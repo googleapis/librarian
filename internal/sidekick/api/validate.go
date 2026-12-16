@@ -20,6 +20,14 @@ import (
 	"slices"
 )
 
+// isWellKnownMixinPackage reports whether pkg is one of the well-known
+// mixin packages allowed alongside a service's primary package.
+func isWellKnownMixinPackage(pkg string) bool {
+	return pkg == "google.cloud.location" ||
+		pkg == "google.iam.v1" ||
+		pkg == "google.longrunning"
+}
+
 // Validate verifies the model satisfies the requires to be used by Codecs.
 func Validate(model *API) error {
 	pkgName := model.PackageName()
@@ -27,10 +35,7 @@ func Validate(model *API) error {
 		if pkgName == newPackage {
 			return nil
 		}
-		// Special exceptions for mixin services
-		if newPackage == "google.cloud.location" ||
-			newPackage == "google.iam.v1" ||
-			newPackage == "google.longrunning" {
+		if isWellKnownMixinPackage(newPackage) {
 			return nil
 		}
 		return fmt.Errorf("sidekick requires all top-level elements to be in the same package want=%q, got=%q for %q",

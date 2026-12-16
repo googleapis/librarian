@@ -431,28 +431,71 @@ func TestProtobuf_PreferSourcePackageForExplicitProtoFiles(t *testing.T) {
 		Package: new("grafeas.v1"),
 		Syntax:  new("proto3"),
 	}
+	locationFile := &descriptorpb.FileDescriptorProto{
+		Name:    new("google/cloud/location/locations.proto"),
+		Package: new("google.cloud.location"),
+		Syntax:  new("proto3"),
+		Service: []*descriptorpb.ServiceDescriptorProto{
+			{Name: new("Locations")},
+		},
+	}
+	messageOnlyFile := &descriptorpb.FileDescriptorProto{
+		Name:    new("grafeas/v1/note.proto"),
+		Package: new("grafeas.v1"),
+		Syntax:  new("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{
+			{Name: new("Note")},
+		},
+	}
+	longrunningFile := &descriptorpb.FileDescriptorProto{
+		Name:    new("google/longrunning/operations.proto"),
+		Package: new("google.longrunning"),
+		Syntax:  new("proto3"),
+		Service: []*descriptorpb.ServiceDescriptorProto{
+			{Name: new("Operations")},
+		},
+	}
 
 	for _, test := range []struct {
 		name            string
-		file            *descriptorpb.FileDescriptorProto
+		files           []*descriptorpb.FileDescriptorProto
 		wantPackageName string
 	}{
 		{
 			name:            "explicit proto uses source package and passes validation",
-			file:            grafeasFile,
+			files:           []*descriptorpb.FileDescriptorProto{grafeasFile},
 			wantPackageName: "grafeas.v1",
 		},
 		{
 			name:            "empty explicit proto falls back to service config package",
-			file:            emptyFile,
+			files:           []*descriptorpb.FileDescriptorProto{emptyFile},
 			wantPackageName: "google.devtools.containeranalysis.v1",
+		},
+		{
+			name:            "mixin proto before primary service proto skips mixin package",
+			files:           []*descriptorpb.FileDescriptorProto{locationFile, grafeasFile},
+			wantPackageName: "grafeas.v1",
+		},
+		{
+			name:            "mixin proto with message-only primary proto uses message package",
+			files:           []*descriptorpb.FileDescriptorProto{locationFile, messageOnlyFile},
+			wantPackageName: "grafeas.v1",
+		},
+		{
+			name:            "standalone mixin proto falls back to mixin package",
+			files:           []*descriptorpb.FileDescriptorProto{longrunningFile},
+			wantPackageName: "google.longrunning",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			var fileNames []string
+			for _, f := range test.files {
+				fileNames = append(fileNames, f.GetName())
+			}
 			req := &pluginpb.CodeGeneratorRequest{
-				FileToGenerate:        []string{test.file.GetName()},
-				SourceFileDescriptors: []*descriptorpb.FileDescriptorProto{test.file},
-				ProtoFile:             []*descriptorpb.FileDescriptorProto{test.file},
+				FileToGenerate:        fileNames,
+				SourceFileDescriptors: test.files,
+				ProtoFile:             test.files,
 			}
 			got, err := makeAPIForProtobufWithOptions(serviceConfig, req, true)
 			if err != nil {

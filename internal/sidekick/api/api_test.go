@@ -161,6 +161,85 @@ func TestAPIBuilder_UpdatePackageNameAndBuild(t *testing.T) {
 	}
 }
 
+func TestAPIBuilder_UpdatePackageName_WellKnownMixins(t *testing.T) {
+	mixinLocationSvc := NewTestService("Locations").WithPackage("google.cloud.location")
+	mixinIAMSvc := NewTestService("IAMPolicy").WithPackage("google.iam.v1")
+	mixinLongrunningSvc := NewTestService("Operations").WithPackage("google.longrunning")
+	mixinLongrunningMsg := NewTestMessage("Operation").WithPackage("google.longrunning")
+	primarySvc := NewTestService("Grafeas").WithPackage("grafeas.v1")
+	primaryMsg := NewTestMessage("Note").WithPackage("grafeas.v1")
+	primaryEnum := NewTestEnum("NoteKind").WithPackage("grafeas.v1")
+
+	for _, test := range []struct {
+		name           string
+		presetPkg      string
+		services       []*Service
+		messages       []*Message
+		enums          []*Enum
+		wantPkg        string
+		skipValidation bool
+	}{
+		{
+			name:     "mixin service before primary service selects primary",
+			services: []*Service{mixinLocationSvc, primarySvc},
+			wantPkg:  "grafeas.v1",
+		},
+		{
+			name:     "primary service before mixin service selects primary",
+			services: []*Service{primarySvc, mixinLocationSvc},
+			wantPkg:  "grafeas.v1",
+		},
+		{
+			name:     "mixin service with message-only primary selects message package",
+			services: []*Service{mixinIAMSvc},
+			messages: []*Message{primaryMsg},
+			wantPkg:  "grafeas.v1",
+		},
+		{
+			name:     "mixin service with enum-only primary selects enum package",
+			services: []*Service{mixinLongrunningSvc},
+			enums:    []*Enum{primaryEnum},
+			wantPkg:  "grafeas.v1",
+		},
+		{
+			name:     "standalone mixin service falls back to mixin package",
+			services: []*Service{mixinLongrunningSvc},
+			wantPkg:  "google.longrunning",
+		},
+		{
+			name:     "standalone mixin message falls back to mixin package",
+			messages: []*Message{mixinLongrunningMsg},
+			wantPkg:  "google.longrunning",
+		},
+		{
+			name:      "pre-set mixin package is preserved",
+			presetPkg: "google.longrunning",
+			services:  []*Service{primarySvc},
+			wantPkg:   "google.longrunning",
+			// primarySvc has package grafeas.v1 while packageName is pre-set to google.longrunning.
+			skipValidation: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			built := NewAPIBuilder().
+				WithPackageName(test.presetPkg).
+				WithServices(test.services...).
+				WithMessages(test.messages...).
+				WithEnums(test.enums...).
+				UpdatePackageName().
+				BuildWithoutValidations()
+			if diff := cmp.Diff(test.wantPkg, built.PackageName()); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+			if !test.skipValidation {
+				if err := Validate(built); err != nil {
+					t.Errorf("Validate() = %v, want nil", err)
+				}
+			}
+		})
+	}
+}
+
 func TestAPISetAnnotationsPanicsWhenAlreadySet(t *testing.T) {
 	a := NewAPIBuilder().BuildWithoutValidations()
 	a.SetAnnotations("first")
