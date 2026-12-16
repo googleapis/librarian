@@ -42,6 +42,8 @@ type FieldBuilder struct {
 	resourceReference   *ResourceReference
 	resourceNamePattern *ResourceNamePattern
 	model               *API
+	number              int32
+	formatUUID4         bool
 }
 
 // NewFieldBuilder creates a new [FieldBuilder].
@@ -77,6 +79,8 @@ func NewFieldBuilderFrom(f *Field) *FieldBuilder {
 		resourceReference:   f.resourceReference,
 		resourceNamePattern: f.resourceNamePattern,
 		model:               f.model,
+		number:              f.number,
+		formatUUID4:         f.formatUUID4,
 	}
 }
 
@@ -218,6 +222,18 @@ func (b *FieldBuilder) WithResourceNamePattern(resourceNamePattern *ResourceName
 	return b
 }
 
+// WithNumber sets the protobuf field tag number.
+func (b *FieldBuilder) WithNumber(number int32) *FieldBuilder {
+	b.number = number
+	return b
+}
+
+// WithFormatUUID4 sets whether (google.api.field_info).format is UUID4.
+func (b *FieldBuilder) WithFormatUUID4(formatUUID4 bool) *FieldBuilder {
+	b.formatUUID4 = formatUUID4
+	return b
+}
+
 // Build returns the constructed [Field].
 func (b *FieldBuilder) Build() *Field {
 	return &Field{
@@ -245,5 +261,7 @@ func (b *FieldBuilder) Build() *Field {
 		resourceReference:   b.resourceReference,
 		resourceNamePattern: b.resourceNamePattern,
 		model:               b.model,
+		number:              b.number,
+		formatUUID4:         b.formatUUID4,
 	}
 }

@@ -61,13 +61,69 @@ func TestIgnoreSourceLocations(t *testing.T) {
 }
 
 func TestIgnoreProtoMetadata(t *testing.T) {
-	wantMsg := api.NewTestMessage("Widget").WithFields(api.NewTestField("id"))
-	gotMsg := api.NewTestMessage("Widget").WithFields(api.NewTestField("id"))
+	gotMsg := api.NewTestMessage("Book").
+		WithFields(
+			api.NewTestField("name").
+				WithType(api.TypezString).
+				WithNumber(1).
+				WithFormatUUID4(true),
+		).
+		WithOneOfs(
+			api.NewTestOneOf("payload").
+				WithFields(
+					api.NewTestField("text").
+						WithType(api.TypezString).
+						WithNumber(2),
+				),
+		)
+	wantMsg := api.NewTestMessage("Book").
+		WithFields(api.NewTestField("name").WithType(api.TypezString)).
+		WithOneOfs(
+			api.NewTestOneOf("payload").
+				WithFields(api.NewTestField("text").WithType(api.TypezString)),
+		)
 
-	wantAPI := api.NewTestAPI([]*api.Message{wantMsg}, nil, nil)
-	gotAPI := api.NewTestAPI([]*api.Message{gotMsg}, nil, nil).
-		WithSourceLocation(".test.Widget", "widget.proto", 12)
+	apitest.CheckMessage(t, gotMsg, wantMsg, apitest.IgnoreProtoMetadata())
 
+	gotMap := api.NewTestMapWithFields(
+		".test.Book.LabelsEntry",
+		api.NewTestField("key").
+			WithType(api.TypezString).
+			WithNumber(1),
+		api.NewTestField("value").
+			WithType(api.TypezString).
+			WithNumber(2),
+	)
+	wantMap := api.NewTestMapWithFields(
+		".test.Book.LabelsEntry",
+		api.NewTestField("key").WithType(api.TypezString),
+		api.NewTestField("value").WithType(api.TypezString),
+	)
+	apitest.CheckMap(t, gotMap, wantMap, apitest.IgnoreProtoMetadata())
+
+	gotEnum := api.NewTestEnum("State").
+		WithValues(api.NewTestEnumValue("ACTIVE", 1))
+	wantEnum := api.NewTestEnum("State").
+		WithValues(api.NewTestEnumValue("ACTIVE", 1))
+	apitest.CheckEnum(t, *gotEnum, *wantEnum, apitest.IgnoreProtoMetadata())
+
+	gotMethod := api.NewTestMethod("GetBook").
+		WithOperationService("GlobalOperations").
+		WithConfiguredAutoPopulatedFieldNames("request_id")
+	wantMethod := api.NewTestMethod("GetBook")
+
+	gotSvc := api.NewTestService("BookService").
+		WithAPIVersion("v1").
+		WithMethods(gotMethod)
+	wantSvc := api.NewTestService("BookService").
+		WithMethods(wantMethod)
+
+	apitest.CheckService(t, gotSvc, wantSvc, apitest.IgnoreProtoMetadata())
+	apitest.CheckMethod(t, gotSvc, "GetBook", wantMethod, apitest.IgnoreProtoMetadata())
+
+	gotAPI := api.NewTestAPI([]*api.Message{gotMsg}, []*api.Enum{gotEnum}, []*api.Service{gotSvc}).
+		WithSourceLocation("test.Book", "books.proto", 10)
+	wantAPI := api.NewTestAPI([]*api.Message{wantMsg}, []*api.Enum{wantEnum}, []*api.Service{wantSvc})
 	if diff := cmp.Diff(wantAPI, gotAPI, apitest.AllowUnexported(), apitest.IgnoreModels()); diff == "" {
 		t.Fatal("expected diff without IgnoreProtoMetadata()")
 	}

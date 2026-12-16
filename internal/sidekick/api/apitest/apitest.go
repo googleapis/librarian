@@ -199,9 +199,37 @@ func IgnoreSourceLocations() cmp.Option {
 }
 
 // IgnoreProtoMetadata returns a [cmp.Option] that ignores protobuf source
-// metadata fields across [api] AST types.
+// location and scalar proto option metadata fields across [api] AST types.
 func IgnoreProtoMetadata() cmp.Option {
-	return IgnoreSourceLocations()
+	var (
+		serviceType = reflect.TypeFor[api.Service]()
+		methodType  = reflect.TypeFor[api.Method]()
+		fieldType   = reflect.TypeFor[api.Field]()
+	)
+	return cmp.Options{
+		IgnoreSourceLocations(),
+		cmp.FilterPath(func(p cmp.Path) bool {
+			if len(p) < 2 {
+				return false
+			}
+			field := p.Last().String()
+			switch p.Index(-2).Type() {
+			case serviceType:
+				return field == ".apiVersion"
+			case methodType:
+				switch field {
+				case ".operationService", ".configuredAutoPopulatedFieldNames":
+					return true
+				}
+			case fieldType:
+				switch field {
+				case ".number", ".formatUUID4":
+					return true
+				}
+			}
+			return false
+		}, cmp.Ignore()),
+	}
 }
 
 // CheckMessage compares two `Message` instances ignoring the order of fields, and oneofs and ignoring child messages.

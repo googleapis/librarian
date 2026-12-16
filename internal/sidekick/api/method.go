@@ -113,6 +113,11 @@ type Method struct {
 	sampleInfo *SampleInfo
 	// signatures defines alternative signatures (overloads) for the method.
 	signatures []*MethodSignature
+	// operationService is the google.cloud.operation_service option value, if any.
+	operationService string
+	// configuredAutoPopulatedFieldNames holds the raw auto_populated_fields
+	// names configured in service_config.publishing.method_settings.
+	configuredAutoPopulatedFieldNames []string
 	// codec contains language specific annotations.
 	codec any
 }
@@ -323,6 +328,17 @@ func (m *Method) Signatures() []*MethodSignature {
 	return slices.Clone(m.signatures)
 }
 
+// OperationService returns the google.cloud.operation_service annotation value.
+func (m *Method) OperationService() string {
+	return m.operationService
+}
+
+// ConfiguredAutoPopulatedFieldNames returns a copy of the raw
+// auto_populated_fields configured in service_config.publishing.method_settings.
+func (m *Method) ConfiguredAutoPopulatedFieldNames() []string {
+	return slices.Clone(m.configuredAutoPopulatedFieldNames)
+}
+
 // Codec returns language specific annotations.
 func (m *Method) Codec() any {
 	return m.codec
@@ -356,6 +372,7 @@ func (m *Method) CloneForService(svc *Service) *Method {
 			mCopy.routing[i] = r.Clone()
 		}
 	}
+	mCopy.configuredAutoPopulatedFieldNames = slices.Clone(m.configuredAutoPopulatedFieldNames)
 	return &mCopy
 }
 

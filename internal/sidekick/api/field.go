@@ -97,6 +97,10 @@ type Field struct {
 	resourceNamePattern *ResourceNamePattern
 	// model is the API model this field belongs to.
 	model *API
+	// number is the protobuf field tag number.
+	number int32
+	// formatUUID4 is true when (google.api.field_info).format == UUID4.
+	formatUUID4 bool
 	// Codec is a placeholder to put language specific annotations.
 	codec any
 }
@@ -178,6 +182,12 @@ func (f *Field) SourceLocation() SourceLocation {
 	}
 	return f.model.SourceLocation(f.id)
 }
+
+// Number returns the protobuf field tag number.
+func (f *Field) Number() int32 { return f.number }
+
+// FormatUUID4 returns true when (google.api.field_info).format is UUID4.
+func (f *Field) FormatUUID4() bool { return f.formatUUID4 }
 
 // Codec returns the language-specific annotations for the field.
 func (f *Field) Codec() any { return f.codec }
