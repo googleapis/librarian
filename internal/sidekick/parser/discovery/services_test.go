@@ -172,14 +172,14 @@ func TestServiceOAuthScopes(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			model, err := NewAPI(nil, "", []byte(test.contents), nil)
 			if err != nil {
-				t.Fatalf("NewAPI() failed: %v", err)
+				t.Fatal(err)
 			}
 			svc := model.Service("..widgets")
 			if svc == nil {
 				t.Fatalf("expected service %q in model", "..widgets")
 			}
 			if diff := cmp.Diff(test.want, svc.OAuthScopes()); diff != "" {
-				t.Errorf("OAuthScopes() mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

@@ -138,7 +138,7 @@ func TestAPI_Filter(t *testing.T) {
 		t.Errorf("cloned service did not preserve Clone() semantics")
 	}
 	if diff := cmp.Diff(s1.OAuthScopes(), services[0].OAuthScopes()); diff != "" {
-		t.Errorf("cloned service OAuthScopes mismatch (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if filtered.QuickstartService() != services[0] {
 		t.Errorf("filtered.QuickstartService() = %v, want %v", filtered.QuickstartService(), services[0])

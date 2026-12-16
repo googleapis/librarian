@@ -42,7 +42,7 @@ func TestService(t *testing.T) {
 		"https://www.googleapis.com/auth/cloud-platform",
 		"https://www.googleapis.com/auth/compute",
 	}, b.OAuthScopes()); diff != "" {
-		t.Errorf("ServiceBuilder.OAuthScopes() mismatch (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
 	got := b.Build()
@@ -79,7 +79,7 @@ func TestService(t *testing.T) {
 	}
 	scopes := got.OAuthScopes()
 	if diff := cmp.Diff(want.oauthScopes, scopes); diff != "" {
-		t.Errorf("Service.OAuthScopes() mismatch (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	scopes[0] = "mutated"
 	if got.OAuthScopes()[0] != want.oauthScopes[0] {
@@ -130,7 +130,7 @@ func TestService_Clone(t *testing.T) {
 		t.Errorf("Service.Clone() should clear Codec, got %v", cloned.Codec())
 	}
 	if diff := cmp.Diff(orig.OAuthScopes(), cloned.OAuthScopes()); diff != "" {
-		t.Errorf("Service.Clone() OAuthScopes mismatch (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	orig.oauthScopes[0] = "mutated"
 	if cloned.OAuthScopes()[0] != "https://www.googleapis.com/auth/cloud-platform" {
@@ -177,6 +177,6 @@ func TestService_WithOAuthScopes(t *testing.T) {
 		"https://www.googleapis.com/auth/compute.readonly",
 	}
 	if diff := cmp.Diff(want, s.OAuthScopes()); diff != "" {
-		t.Errorf("Service.WithOAuthScopes() mismatch (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
