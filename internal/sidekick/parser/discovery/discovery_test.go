@@ -56,9 +56,6 @@ func TestInfo(t *testing.T) {
 	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreSourceLocations()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
-	if got.Version() != "v1" {
-		t.Errorf("got.Version() = %q, want %q", got.Version(), "v1")
-	}
 }
 
 func TestVersion(t *testing.T) {
@@ -81,7 +78,7 @@ func TestVersion(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := NewAPI(nil, "", []byte(test.contents), nil)
 			if err != nil {
-				t.Fatalf("NewAPI() failed: %v", err)
+				t.Fatal(err)
 			}
 			if got.Version() != test.want {
 				t.Errorf("got.Version() = %q, want %q", got.Version(), test.want)
