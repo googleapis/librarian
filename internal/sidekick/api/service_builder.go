@@ -131,3 +131,9 @@ func (b *ServiceBuilder) WithQuickstartMethod(method *Method) *ServiceBuilder {
 	b.s.quickstartMethod = method
 	return b
 }
+
+// WithAPIVersion sets the google.api.api_version option for the service.
+func (b *ServiceBuilder) WithAPIVersion(version string) *ServiceBuilder {
+	b.s.apiVersion = version
+	return b
+}

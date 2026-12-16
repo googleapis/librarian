@@ -399,8 +399,8 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 		fFQN := "." + f.GetPackage()
 		for _, mixinProto := range f.Service {
 			sFQN := fFQN + "." + mixinProto.GetName()
-			mixin := processService(result, mixinProto, sFQN, f.GetPackage(), "", nil)
 			apiVersion := parseAPIVersion(sFQN, mixinProto.GetOptions())
+			mixin := processService(result, mixinProto, sFQN, f.GetPackage(), "", apiVersion, nil)
 			for _, m := range mixinProto.Method {
 				originalFQN := sFQN + "." + m.GetName()
 				if !enabledMixinMethods[originalFQN] {
@@ -415,6 +415,8 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 			}
 		}
 	}
+
+	configuredAutoPopulated := autoPopulatedFields(serviceConfig)
 
 	// Then we need to add the messages, enums and services to the list of
 	// elements to be generated.
@@ -473,7 +475,7 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 			for mi, m := range s.Method {
 				mFQN := sFQN + "." + m.GetName()
 				mDoc := lookupComment(comments, append(sPath, serviceDescriptorProtoMethod, int32(mi)))
-				method, err := processMethod(result, m, mFQN, f.GetPackage(), sFQN, apiVersion, mDoc)
+				method, err := processMethod(result, m, mFQN, f.GetPackage(), sFQN, apiVersion, mDoc, configuredAutoPopulated[mFQN])
 				if err != nil {
 					return nil, err
 				}
@@ -488,13 +490,17 @@ func makeAPIForProtobuf(serviceConfig *serviceconfig.Service, req *pluginpb.Code
 					continue
 				}
 				originalFQN := spec.serviceID + "." + spec.proto.GetName()
-				method, err := processMixinMethod(result, spec.proto, mFQN, originalFQN, f.GetPackage(), spec.serviceID, spec.apiVersion, spec.mixin, serviceConfig)
+				autoPopNames := configuredAutoPopulated[originalFQN]
+				if len(autoPopNames) == 0 {
+					autoPopNames = configuredAutoPopulated[mFQN]
+				}
+				method, err := processMixinMethod(result, spec.proto, mFQN, originalFQN, f.GetPackage(), spec.serviceID, spec.apiVersion, autoPopNames, spec.mixin, serviceConfig)
 				if err != nil {
 					return nil, err
 				}
 				methods = append(methods, method)
 			}
-			service := processService(result, s, sFQN, f.GetPackage(), lookupComment(comments, sPath), methods)
+			service := processService(result, s, sFQN, f.GetPackage(), lookupComment(comments, sPath), apiVersion, methods)
 			fileServices = append(fileServices, service)
 		}
 		result.AppendService(fileServices...)
@@ -627,13 +633,14 @@ func normalizeTypes(model *api.APIBuilder, in *descriptorpb.FieldDescriptorProto
 	}
 }
 
-func processService(model *api.APIBuilder, s *descriptorpb.ServiceDescriptorProto, sFQN, packagez, doc string, methods []*api.Method) *api.Service {
+func processService(model *api.APIBuilder, s *descriptorpb.ServiceDescriptorProto, sFQN, packagez, doc, apiVersion string, methods []*api.Method) *api.Service {
 	service := api.NewServiceBuilder().
 		WithName(s.GetName()).
 		WithID(sFQN).
 		WithPackage(packagez).
 		WithDocumentation(doc).
 		WithDefaultHost(parseDefaultHost(s.GetOptions())).
+		WithAPIVersion(apiVersion).
 		WithDeprecated(s.GetOptions().GetDeprecated()).
 		WithMethods(methods...).
 		Build()
@@ -641,15 +648,15 @@ func processService(model *api.APIBuilder, s *descriptorpb.ServiceDescriptorProt
 	return service
 }
 
-func processMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, packagez, serviceID, apiVersion, doc string) (*api.Method, error) {
+func processMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, packagez, serviceID, apiVersion, doc string, configuredAutoPopulated []string) (*api.Method, error) {
 	pathInfo, err := parsePathInfo(m, model)
 	if err != nil {
 		return nil, fmt.Errorf("unsupported http method for %q: %w", mFQN, err)
 	}
-	return buildProtobufMethod(model, m, mFQN, packagez, serviceID, apiVersion, doc, pathInfo)
+	return buildProtobufMethod(model, m, mFQN, packagez, serviceID, apiVersion, doc, pathInfo, configuredAutoPopulated)
 }
 
-func processMixinMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, originalFQN, packagez, serviceID, apiVersion string, mixin *api.Service, serviceConfig *serviceconfig.Service) (*api.Method, error) {
+func processMixinMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, originalFQN, packagez, serviceID, apiVersion string, configuredAutoPopulated []string, mixin *api.Service, serviceConfig *serviceconfig.Service) (*api.Method, error) {
 	defaultPathInfo, err := parsePathInfo(m, model)
 	if err != nil {
 		return nil, fmt.Errorf("unsupported http method for %q: %w", mFQN, err)
@@ -658,10 +665,10 @@ func processMixinMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorP
 	if err != nil {
 		return nil, err
 	}
-	return buildProtobufMethod(model, m, mFQN, packagez, serviceID, apiVersion, doc, pathInfo)
+	return buildProtobufMethod(model, m, mFQN, packagez, serviceID, apiVersion, doc, pathInfo, configuredAutoPopulated)
 }
 
-func buildProtobufMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, packagez, serviceID, apiVersion, doc string, pathInfo *api.PathInfo) (*api.Method, error) {
+func buildProtobufMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptorProto, mFQN, packagez, serviceID, apiVersion, doc string, pathInfo *api.PathInfo, configuredAutoPopulated []string) (*api.Method, error) {
 	routing, err := parseRoutingAnnotations(mFQN, m)
 	if err != nil {
 		return nil, fmt.Errorf("cannot parse routing annotations for %q: %w", mFQN, err)
@@ -683,11 +690,13 @@ func buildProtobufMethod(model *api.APIBuilder, m *descriptorpb.MethodDescriptor
 		WithClientSideStreaming(m.GetClientStreaming()).
 		WithServerSideStreaming(m.GetServerStreaming()).
 		WithOperationInfo(parseOperationInfo(packagez, m)).
+		WithOperationService(parseOperationService(m)).
 		WithRouting(routing).
 		WithReturnsEmpty(outputTypeID == ".google.protobuf.Empty").
 		WithSourceServiceID(serviceID).
 		WithAPIVersion(apiVersion).
 		WithSignatures(signatures).
+		WithConfiguredAutoPopulatedFieldNames(configuredAutoPopulated...).
 		Build()
 	model.AddMethod(method)
 	return method, nil
@@ -777,6 +786,8 @@ func processField(model *api.APIBuilder, mf *descriptorpb.FieldDescriptorProto, 
 		WithOptional(isProtoOptional).
 		WithIsOneOf(isOneOf).
 		WithAutoPopulated(protobufIsAutoPopulated(mf)).
+		WithFormatUUID4(protobufFieldFormatUUID4(mf)).
+		WithNumber(mf.GetNumber()).
 		WithBehavior(protobufFieldBehavior(mf)...)
 	if err := processResourceReference(mf, fieldID, fb); err != nil {
 		return nil, err

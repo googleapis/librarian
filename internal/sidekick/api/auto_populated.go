@@ -14,6 +14,8 @@
 
 package api
 
+import "slices"
+
 // ResolveAutoPopulatedFields resolves and attaches auto-populated fields to
 // methods in the API model. `methodFields` maps a method ID (e.g.
 // ".google.example.v1.Service.Method") to the configured auto-populated field
@@ -24,6 +26,9 @@ func (a *API) ResolveAutoPopulatedFields(methodFields map[string][]string) {
 		method := a.Method(id)
 		if method == nil {
 			continue
+		}
+		if len(method.configuredAutoPopulatedFieldNames) == 0 && len(fieldNames) > 0 {
+			method.configuredAutoPopulatedFieldNames = slices.Clone(fieldNames)
 		}
 		message := a.Message(method.InputTypeID())
 		if message == nil {

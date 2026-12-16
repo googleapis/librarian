@@ -14,6 +14,8 @@
 
 package api
 
+import "slices"
+
 // MethodBuilder builds a [Method] instance.
 type MethodBuilder struct {
 	m Method
@@ -240,8 +242,21 @@ func (b *MethodBuilder) WithIsAIPStandardList(isList bool) *MethodBuilder {
 	return b
 }
 
+// WithOperationService sets the google.cloud.operation_service option value.
+func (b *MethodBuilder) WithOperationService(service string) *MethodBuilder {
+	b.m.operationService = service
+	return b
+}
+
+// WithConfiguredAutoPopulatedFieldNames sets the configured auto_populated_fields names.
+func (b *MethodBuilder) WithConfiguredAutoPopulatedFieldNames(names ...string) *MethodBuilder {
+	b.m.configuredAutoPopulatedFieldNames = slices.Clone(names)
+	return b
+}
+
 // Build returns the constructed [Method].
 func (b *MethodBuilder) Build() *Method {
 	m := b.m
+	m.configuredAutoPopulatedFieldNames = slices.Clone(b.m.configuredAutoPopulatedFieldNames)
 	return &m
 }

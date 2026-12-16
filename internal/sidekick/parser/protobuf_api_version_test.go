@@ -75,6 +75,7 @@ func TestProtobuf_ApiVersion(t *testing.T) {
 		WithPackage("test").
 		WithDocumentation("A service with an API version.").
 		WithDefaultHost("test.googleapis.com").
+		WithAPIVersion("v7_20260206").
 		WithMethods(createMethod, makeMethod)
 	apitest.CheckService(t, service, want)
 }

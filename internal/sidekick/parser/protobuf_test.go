@@ -139,7 +139,7 @@ func TestProtobuf_Scalar(t *testing.T) {
 		api.NewTestField("f_sint64").
 			WithDocumentation("A singular field tag = 18").
 			WithType(api.TypezSint64),
-	))
+	), apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_ScalarArray(t *testing.T) {
@@ -169,7 +169,7 @@ func TestProtobuf_ScalarArray(t *testing.T) {
 			WithDocumentation("A repeated field tag = 12").
 			WithType(api.TypezBytes).
 			WithRepeated(),
-	))
+	), apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_ScalarOptional(t *testing.T) {
@@ -199,7 +199,7 @@ func TestProtobuf_ScalarOptional(t *testing.T) {
 			WithDocumentation("An optional field tag = 12").
 			WithType(api.TypezBytes).
 			WithOptional(),
-	))
+	), apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_Proto2Optional(t *testing.T) {
@@ -255,7 +255,7 @@ func TestProtobuf_Proto2Optional(t *testing.T) {
 		api.NewTestField("result").
 			WithType(api.TypezGroup).
 			WithTypezID(".test.Fake.Result"),
-	).WithOneOfs(choice))
+	).WithOneOfs(choice), apitest.IgnoreProtoMetadata())
 
 	message = test.Message(".test.Fake.Inner")
 	if message == nil {
@@ -270,7 +270,7 @@ func TestProtobuf_Proto2Optional(t *testing.T) {
 				WithDocumentation("An optional field in a nested message.").
 				WithType(api.TypezInt32).
 				WithProto2Optional(),
-		))
+		), apitest.IgnoreProtoMetadata())
 
 	mapEntry := test.Map(".test.Fake.FMapEntry")
 	if mapEntry == nil {
@@ -284,7 +284,7 @@ func TestProtobuf_Proto2Optional(t *testing.T) {
 		api.NewTestField("value").
 			WithType(api.TypezInt32).
 			WithJSONName("value"),
-	))
+	), apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_SkipExternalMessages(t *testing.T) {
@@ -315,7 +315,7 @@ func TestProtobuf_SkipExternalMessages(t *testing.T) {
 				WithType(api.TypezEnum).
 				WithTypezID(".away.ImportedEnum"),
 		)
-	apitest.CheckMessage(t, message, want)
+	apitest.CheckMessage(t, message, want, apitest.IgnoreProtoMetadata())
 	// Only `LocalMessage` should be found in the messages list:
 	for _, msg := range test.Messages() {
 		if msg.ID() == ".test.ImportedMessage" {
@@ -376,7 +376,7 @@ func TestProtobuf_Comments(t *testing.T) {
 				WithDocumentation("A field.\n\nWith a longer description.").
 				WithType(api.TypezString),
 		)
-	apitest.CheckMessage(t, message, wantRequest)
+	apitest.CheckMessage(t, message, wantRequest, apitest.IgnoreProtoMetadata())
 
 	message = test.Message(".test.Response.Nested")
 	if message == nil {
@@ -391,7 +391,7 @@ func TestProtobuf_Comments(t *testing.T) {
 				WithDocumentation("Field in a nested message.\n\n* Bullet 1\n  Bullet 1 continued\n* Bullet 2\n  Bullet 2 continued").
 				WithType(api.TypezString),
 		)
-	apitest.CheckMessage(t, message, wantNested)
+	apitest.CheckMessage(t, message, wantNested, apitest.IgnoreProtoMetadata())
 
 	e := test.Enum(".test.Response.Status")
 	if e == nil {
@@ -514,7 +514,7 @@ func TestProtobuf_OneOfs(t *testing.T) {
 				WithDocumentation("A normal field").
 				WithType(api.TypezInt32),
 		)
-	apitest.CheckMessage(t, message, wantFake)
+	apitest.CheckMessage(t, message, wantFake, apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_ObjectFields(t *testing.T) {
@@ -539,7 +539,7 @@ func TestProtobuf_ObjectFields(t *testing.T) {
 				WithTypezID(".test.Other").
 				WithRepeated(),
 		)
-	apitest.CheckMessage(t, message, wantObjectMessage)
+	apitest.CheckMessage(t, message, wantObjectMessage, apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_WellKnownTypeFields(t *testing.T) {
@@ -580,7 +580,7 @@ func TestProtobuf_WellKnownTypeFields(t *testing.T) {
 				WithTypezID(".google.protobuf.Any").
 				WithRepeated(),
 		)
-	apitest.CheckMessage(t, message, want)
+	apitest.CheckMessage(t, message, want, apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_JsonName(t *testing.T) {
@@ -605,7 +605,7 @@ func TestProtobuf_JsonName(t *testing.T) {
 			api.NewTestField("read_time").
 				WithType(api.TypezInt32),
 		)
-	apitest.CheckMessage(t, message, wantRequest)
+	apitest.CheckMessage(t, message, wantRequest, apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_MapFields(t *testing.T) {
@@ -631,7 +631,7 @@ func TestProtobuf_MapFields(t *testing.T) {
 				WithTypezID(".test.Fake.EnumValueEntry").
 				WithJSONName("enumValue").
 				WithMap(),
-		))
+		), apitest.IgnoreProtoMetadata())
 
 	if diff := cmp.Diff([]*api.Message(nil), message.Messages()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -649,7 +649,7 @@ func TestProtobuf_MapFields(t *testing.T) {
 		api.NewTestField("value").
 			WithType(api.TypezInt32).
 			WithJSONName("value"),
-	))
+	), apitest.IgnoreProtoMetadata())
 
 	enumValueMap := test.Map(".test.Fake.EnumValueEntry")
 	if enumValueMap == nil {
@@ -664,7 +664,7 @@ func TestProtobuf_MapFields(t *testing.T) {
 			WithType(api.TypezEnum).
 			WithTypezID(".test.TestEnum").
 			WithJSONName("value"),
-	))
+	), apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_Service(t *testing.T) {
@@ -963,7 +963,7 @@ func TestProtobuf_Pagination(t *testing.T) {
 			newTestPaginationMethod("ListFooMissingPageToken", "ListFooMissingPageTokenRequest", "", "page_size"),
 			missingRepeatedItem,
 		)
-	apitest.CheckService(t, service, wantService)
+	apitest.CheckService(t, service, wantService, apitest.IgnoreProtoMetadata())
 
 	resp := test.Message(".test.ListFooResponse")
 	if resp == nil {
@@ -983,7 +983,7 @@ func TestProtobuf_Pagination(t *testing.T) {
 				WithType(api.TypezInt32),
 		).
 		WithPagination(nextPageToken, foos)
-	apitest.CheckMessage(t, resp, wantResp)
+	apitest.CheckMessage(t, resp, wantResp, apitest.IgnoreProtoMetadata())
 }
 
 func TestProtobuf_OperationInfo(t *testing.T) {
@@ -1217,14 +1217,14 @@ func TestProtobuf_AutoPopulated(t *testing.T) {
 				WithType(api.TypezString).
 				WithAutoPopulated(),
 		)
-	apitest.CheckMessage(t, message, wantMessage)
+	apitest.CheckMessage(t, message, wantMessage, apitest.IgnoreProtoMetadata())
 
 	method := test.Method(".test.TestService.CreateFoo")
 	if method == nil {
 		t.Fatalf("Cannot find method %s in API State", ".test.TestService.CreateFoo")
 	}
 	want := []*api.Field{requestID, requestIDOptional, requestIDWithFieldBehavior}
-	if diff := cmp.Diff(want, method.AutoPopulated(), apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreFieldNames("parent")); diff != "" {
+	if diff := cmp.Diff(want, method.AutoPopulated(), apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreFieldNames("parent"), apitest.IgnoreProtoMetadata()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -1274,7 +1274,7 @@ func TestProtobuf_Deprecated(t *testing.T) {
 				WithType(api.TypezString).
 				WithDeprecated(true),
 		)
-	apitest.CheckMessage(t, m, wantRequest)
+	apitest.CheckMessage(t, m, wantRequest, apitest.IgnoreProtoMetadata())
 
 	m = test.Message(".test.Response")
 	if m == nil {
@@ -1445,7 +1445,7 @@ func TestProtobuf_ResourceAnnotations(t *testing.T) {
 				api.NewTestField("name").
 					WithType(api.TypezString),
 			)
-		apitest.CheckMessage(t, bookMessage, wantBook)
+		apitest.CheckMessage(t, bookMessage, wantBook, apitest.IgnoreProtoMetadata())
 	})
 
 	t.Run("CreateBookRequest", func(t *testing.T) {
@@ -1467,7 +1467,7 @@ func TestProtobuf_ResourceAnnotations(t *testing.T) {
 					WithTypezID(".test.Book").
 					WithOptional(),
 			)
-		apitest.CheckMessage(t, createBookRequest, wantCreate)
+		apitest.CheckMessage(t, createBookRequest, wantCreate, apitest.IgnoreProtoMetadata())
 	})
 
 	t.Run("ListBooksRequest", func(t *testing.T) {
@@ -1487,7 +1487,7 @@ func TestProtobuf_ResourceAnnotations(t *testing.T) {
 				api.NewTestField("page_token").
 					WithType(api.TypezString),
 			)
-		apitest.CheckMessage(t, listBooksRequest, wantList)
+		apitest.CheckMessage(t, listBooksRequest, wantList, apitest.IgnoreProtoMetadata())
 	})
 
 	t.Run("NoResourceMessage", func(t *testing.T) {

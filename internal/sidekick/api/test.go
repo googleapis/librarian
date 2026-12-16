@@ -538,6 +538,12 @@ func (s *Service) WithModel(model *API) *Service {
 	return s
 }
 
+// WithAPIVersion sets the google.api.api_version option for the service.
+func (s *Service) WithAPIVersion(version string) *Service {
+	s.apiVersion = version
+	return s
+}
+
 // NewTestMethod creates a method with defaults for testing.
 // Default package is "test" (implies ID .test.Name).
 func NewTestMethod(name string) *Method {
@@ -874,6 +880,18 @@ func (m *Method) ReturnEmpty() *Method {
 	return m
 }
 
+// WithOperationService sets the google.cloud.operation_service option value.
+func (m *Method) WithOperationService(service string) *Method {
+	m.operationService = service
+	return m
+}
+
+// WithConfiguredAutoPopulatedFieldNames sets the configured auto_populated_fields names.
+func (m *Method) WithConfiguredAutoPopulatedFieldNames(names ...string) *Method {
+	m.configuredAutoPopulatedFieldNames = slices.Clone(names)
+	return m
+}
+
 // NewTestOneOf creates a OneOf with defaults for testing.
 func NewTestOneOf(name string) *OneOf {
 	return NewOneOfBuilder().
@@ -1076,6 +1094,18 @@ func (f *Field) WithParent(parent *Message) *Field {
 // WithGroup sets the OneOf group for the field.
 func (f *Field) WithGroup(group *OneOf) *Field {
 	f.group = group
+	return f
+}
+
+// WithNumber sets the protobuf field tag number.
+func (f *Field) WithNumber(number int32) *Field {
+	f.number = number
+	return f
+}
+
+// WithFormatUUID4 sets whether (google.api.field_info).format is UUID4.
+func (f *Field) WithFormatUUID4(formatUUID4 bool) *Field {
+	f.formatUUID4 = formatUUID4
 	return f
 }
 
