@@ -72,7 +72,7 @@ func TestIgnoreProtoMetadata(t *testing.T) {
 		t.Fatal("expected diff without IgnoreProtoMetadata()")
 	}
 	if diff := cmp.Diff(wantAPI, gotAPI, apitest.AllowUnexported(), apitest.IgnoreProtoMetadata(), apitest.IgnoreModels()); diff != "" {
-		t.Errorf("unexpected API diff with IgnoreProtoMetadata() (-want +got):\n%s", diff)
+		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
 
