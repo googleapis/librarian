@@ -47,6 +47,23 @@ type ModelConfig struct {
 	DescriptorFilesToGenerate string
 	DescriptorFiles           string
 
+	// ExplicitProtoFiles lists exact proto file paths (relative to proto import
+	// roots, e.g. "google/cloud/secretmanager/v1/service.proto") to compile as
+	// primary FileToGenerate and SourceFileDescriptors. When non-empty, it takes
+	// precedence over discovering files from SpecificationSource and matches
+	// descriptors by exact normalized path equality.
+	ExplicitProtoFiles []string
+
+	// ExtraProtoFiles lists additional proto file paths (such as
+	// additional_proto_files and mixin protos) passed to protoc so they enter
+	// CodeGeneratorRequest.ProtoFile with full SourceCodeInfo without entering
+	// FileToGenerate or SourceFileDescriptors.
+	ExtraProtoFiles []string
+
+	// ExtraImportPaths lists additional directories passed to protoc via
+	// --proto_path after Source.ActiveRoots.
+	ExtraImportPaths []string
+
 	// Service config
 	ServiceConfig string
 
