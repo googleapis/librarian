@@ -41,6 +41,7 @@ func NewAPI(serviceConfig *serviceconfig.Service, sourceFile string, contents []
 		WithTitle(doc.Title).
 		WithDescription(doc.Description).
 		WithRevision(doc.Revision).
+		WithVersion(doc.Version).
 		WithMessages().
 		LoadWellKnownTypes()
 

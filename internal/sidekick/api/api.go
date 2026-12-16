@@ -35,6 +35,9 @@ type API struct {
 	// The API Revision. In discovery-based services this is the "revision"
 	// attribute.
 	revision string
+	// The API Version. In discovery-based services this is the "version"
+	// attribute.
+	version string
 	// Services are a collection of services that make up the API.
 	services []*Service
 	// Messages are a collection of messages used to process request and
@@ -154,6 +157,11 @@ func (a *API) Description() string {
 // Revision returns the API revision.
 func (a *API) Revision() string {
 	return a.revision
+}
+
+// Version returns the API version.
+func (a *API) Version() string {
+	return a.version
 }
 
 // Services returns the collection of services that make up the API.

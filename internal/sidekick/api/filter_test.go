@@ -75,6 +75,7 @@ func TestAPI_Filter(t *testing.T) {
 		WithTitle("Test API").
 		WithDescription("Test API description").
 		WithRevision("2026-01-01").
+		WithVersion("v1").
 		WithRubyPackage("Test::Api").
 		WithPhpNamespace("Test\\Api").
 		WithCsharpNamespace("Test.Api").
@@ -155,6 +156,7 @@ func TestAPI_Filter(t *testing.T) {
 		filtered.Title() != model.Title() ||
 		filtered.Description() != model.Description() ||
 		filtered.Revision() != model.Revision() ||
+		filtered.Version() != model.Version() ||
 		filtered.RubyPackage() != model.RubyPackage() ||
 		filtered.PhpNamespace() != model.PhpNamespace() ||
 		filtered.CsharpNamespace() != model.CsharpNamespace() ||
