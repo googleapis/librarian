@@ -227,7 +227,7 @@ func TestCollectRubyFiles_VersionFile(t *testing.T) {
 				want = []string{versionPath}
 			}
 			if diff := cmp.Diff(want, files); diff != "" {
-				t.Errorf("collectRubyFiles() mismatch (-want +got):\n%s", diff)
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
