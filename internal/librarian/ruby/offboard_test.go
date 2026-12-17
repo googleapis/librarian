@@ -194,3 +194,68 @@ func TestActiveWrappers(t *testing.T) {
 		})
 	}
 }
+
+func TestFilterOutAPI(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		lib     *config.Library
+		apiPath string
+		want    []*config.API
+	}{
+		{
+			name:    "nil library",
+			lib:     nil,
+			apiPath: "google/cloud/secretmanager/v1",
+			want:    nil,
+		},
+		{
+			name: "versioned gem removes exact versioned api",
+			lib: &config.Library{
+				Name: "google-cloud-secret_manager-v1",
+				APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+			},
+			apiPath: "google/cloud/secretmanager/v1",
+			want:    []*config.API{},
+		},
+		{
+			name: "wrapper gem removes unversioned path",
+			lib: &config.Library{
+				Name: "google-cloud-secret_manager",
+				APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+				Ruby: &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+			},
+			apiPath: "google/cloud/secretmanager",
+			want:    []*config.API{},
+		},
+		{
+			name: "wrapper gem keeps apis when given versioned path",
+			lib: &config.Library{
+				Name: "google-cloud-secret_manager",
+				APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+				Ruby: &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+			},
+			apiPath: "google/cloud/secretmanager/v1",
+			want:    []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+		},
+		{
+			name: "multi-wrapper gem removes only matching sub-service",
+			lib: &config.Library{
+				Name: "google-cloud-workflows",
+				APIs: []*config.API{
+					{Path: "google/cloud/workflows/v1"},
+					{Path: "google/cloud/workflows/executions/v1"},
+				},
+				Ruby: &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+			},
+			apiPath: "google/cloud/workflows/executions",
+			want:    []*config.API{{Path: "google/cloud/workflows/v1"}},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := FilterOutAPI(test.lib, test.apiPath)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
