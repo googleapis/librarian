@@ -157,8 +157,12 @@ type routingParam struct {
 // routingFieldStep describes a single hop along a routing parameter field path
 // starting from `request`.
 type routingFieldStep struct {
-	PropertyName  string
-	ChainOptional bool
+	PropertyName    string
+	ChainOptional   bool
+	UnwrapRecursive bool
+	IsOneOf         bool
+	OneOfCaseName   string
+	OneOfValueType  string
 }
 
 // Represents a single candidate field path and pattern rule for extracting a routing
@@ -232,31 +236,58 @@ func (c *codec) resolveRoutingFieldPath(message *api.Message, fieldPath []string
 		if !field.Singular() {
 			return nil, fmt.Errorf("unsupported non-singular routing field %q in message %q", field.Name(), current.ID())
 		}
-		if field.IsOneOf() {
-			return nil, fmt.Errorf("unsupported oneof routing field %q in message %q", field.Name(), current.ID())
-		}
-		if field.Typez() == api.TypezBytes || field.TypezID() == api.WktBytesValueID || field.TypezID() == api.WktNullValueID || isScalarWrapperWKT(field.TypezID()) {
+		if field.Typez() == api.TypezBytes || field.TypezID() == api.WktBytesValueID || field.TypezID() == api.WktNullValueID {
 			return nil, fmt.Errorf("unsupported routing parameter type %q, message=%q, path=%q", unsupportedRoutingTypeName(field), message.ID(), strings.Join(fieldPath, "."))
 		}
-		fieldAnn, err := c.ensureRoutingFieldAnnotated(field, modelAnn)
+		fieldAnn, oneofAnn, err := c.ensureRoutingStepAnnotated(field, modelAnn)
 		if err != nil {
 			return nil, err
 		}
-		if fieldAnn.Recursive {
-			return nil, fmt.Errorf("unsupported recursive routing field %q in message %q", field.Name(), current.ID())
-		}
 		addRequiredPackage(fieldAnn.PackageName)
+		if fieldAnn.Recursive {
+			addRequiredPackage(wellKnownProtobufPackage)
+		}
 
 		chainOptional := tailOptional
 		if chainOptional {
 			inOptionalChain = true
 		}
-		steps = append(steps, &routingFieldStep{
-			PropertyName:  fieldAnn.Name,
-			ChainOptional: chainOptional,
-		})
-		tailOptional = field.Optional()
-		isOptional = isOptional || field.Optional()
+		switch {
+		case field.IsOneOf():
+			steps = append(steps, &routingFieldStep{
+				PropertyName:   oneofAnn.PropertyName,
+				ChainOptional:  chainOptional,
+				IsOneOf:        true,
+				OneOfCaseName:  fieldAnn.Name,
+				OneOfValueType: fieldAnn.BaseFieldType,
+			})
+			isOptional = true
+			tailOptional = true
+		case fieldAnn.Recursive:
+			steps = append(steps, &routingFieldStep{
+				PropertyName:    fieldAnn.Name,
+				ChainOptional:   chainOptional,
+				UnwrapRecursive: true,
+			})
+			inOptionalChain = true
+			isOptional = true
+			tailOptional = false
+		default:
+			steps = append(steps, &routingFieldStep{
+				PropertyName:  fieldAnn.Name,
+				ChainOptional: chainOptional,
+			})
+			tailOptional = field.Optional()
+			isOptional = isOptional || field.Optional()
+		}
+
+		if field.Typez() == api.TypezMessage && isScalarWrapperWKT(field.TypezID()) {
+			if i == len(fieldPath)-1 || (i == len(fieldPath)-2 && fieldPath[i+1] == "value") {
+				convertToString = field.TypezID() != api.WktStringValueID
+				break
+			}
+			return nil, fmt.Errorf("unsupported routing field path %q through wrapper %q in message %q", strings.Join(fieldPath, "."), field.TypezID(), message.ID())
+		}
 
 		if i < len(fieldPath)-1 {
 			if field.Typez() != api.TypezMessage {
@@ -285,6 +316,42 @@ func (c *codec) resolveRoutingFieldPath(message *api.Message, fieldPath []string
 		NeedsParens:      inOptionalChain,
 		RequiredPackages: requiredPackages,
 	}, nil
+}
+
+// ensureRoutingStepAnnotated ensures only the traversed field (and its enclosing
+// oneof group, if any) has Swift annotations, without annotating unrelated
+// sibling fields on external intermediate messages.
+func (c *codec) ensureRoutingStepAnnotated(field *api.Field, modelAnn *modelAnnotations) (*fieldAnnotations, *oneOfAnnotations, error) {
+	var oneofAnn *oneOfAnnotations
+	if field.IsOneOf() {
+		var err error
+		oneofAnn, err = c.ensureRoutingOneOfAnnotated(field)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	fieldAnn, err := c.ensureRoutingFieldAnnotated(field, modelAnn)
+	if err != nil {
+		return nil, nil, err
+	}
+	return fieldAnn, oneofAnn, nil
+}
+
+func (c *codec) ensureRoutingOneOfAnnotated(field *api.Field) (*oneOfAnnotations, error) {
+	group := field.Group()
+	if group == nil {
+		return nil, fmt.Errorf("internal error: oneof field %q has nil group", field.ID())
+	}
+	if oneofAnn, ok := group.Codec().(*oneOfAnnotations); ok {
+		return oneofAnn, nil
+	}
+	if c.Model == nil {
+		return nil, fmt.Errorf("internal error: oneof %q does not have swift oneOfAnnotations", group.ID())
+	}
+	if err := c.annotateOneOf(group); err != nil {
+		return nil, err
+	}
+	return group.Codec().(*oneOfAnnotations), nil
 }
 
 // ensureRoutingFieldAnnotated ensures only the traversed field has Swift
@@ -326,7 +393,7 @@ func (c *codec) classifyRoutingLeaf(field *api.Field, message *api.Message, fiel
 }
 
 func unsupportedRoutingTypeName(field *api.Field) string {
-	if field.TypezID() == api.WktBytesValueID || field.TypezID() == api.WktNullValueID || isScalarWrapperWKT(field.TypezID()) {
+	if field.TypezID() == api.WktBytesValueID || field.TypezID() == api.WktNullValueID {
 		return field.TypezID()
 	}
 	return field.Typez().String()

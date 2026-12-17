@@ -65,3 +65,27 @@ func LibraryName(api *api.API, swiftCfg *config.SwiftPackage) (string, error) {
 
 	return libraryName, nil
 }
+
+// DefaultLibraryName derives the default Swift library (and module) name from a
+// librarian library name (e.g., "google-cloud-tpu-v2" -> "GoogleCloudTpuV2").
+func DefaultLibraryName(name string) string {
+	name = strings.TrimPrefix(name, "swift-")
+	parts := strings.Split(name, "-")
+	for i, p := range parts {
+		parts[i] = strcase.ToCamel(p)
+	}
+	return strings.Join(parts, "")
+}
+
+// ResolveLibraryName returns the Swift library (and module) name for library,
+// preferring swift.library_name_override when set and falling back to
+// DefaultLibraryName(library.Name).
+func ResolveLibraryName(library *config.Library) string {
+	if library == nil {
+		return ""
+	}
+	if library.Swift != nil && library.Swift.LibraryNameOverride != "" {
+		return library.Swift.LibraryNameOverride
+	}
+	return DefaultLibraryName(library.Name)
+}

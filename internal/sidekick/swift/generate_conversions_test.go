@@ -15,14 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateConversions_MissingModulePath(t *testing.T) {
@@ -61,22 +59,16 @@ func TestGenerateConversions_Message(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "Folder+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "Folder+Convert.swift")
 
-	// Check output imports
-	if !strings.Contains(gotContent, "@_spi(GoogleCloudInternal) import GoogleGax") {
-		t.Errorf("expected generated file to import GoogleGax with @_spi(GoogleCloudInternal)")
-	}
-	if !strings.Contains(gotContent, "internal import StorageControlProtos") {
-		t.Errorf("expected generated file to import StorageControlProtos")
-	}
+	testhelper.CheckNotContains(t, "Folder+Convert.swift", gotContent, "GoogleGax", "GoogleWKTConvert")
+	testhelper.CheckContains(t, "Folder+Convert.swift", gotContent,
+		"internal import StorageControlProtos",
+		"internal import SwiftProtobuf",
+	)
 
 	// Check conversion logic
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     self.name = proto.name
@@ -88,7 +80,7 @@ func TestGenerateConversions_Message(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     proto.name = self.name
@@ -133,13 +125,9 @@ func TestGenerateConversions_RecursiveMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "Node+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "Node+Convert.swift")
 
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     self.childNode = proto.hasChildNode ? GoogleWKT.WKTRecursive(value: try .init(proto: proto.childNode)) : nil
@@ -150,7 +138,7 @@ func TestGenerateConversions_RecursiveMessage(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     if let childNode = self.childNode { proto.childNode = try childNode.value.toProto() }
@@ -182,13 +170,9 @@ func TestGenerateConversions_NoConvertedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "EmptyMessage+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "EmptyMessage+Convert.swift")
 
-	got := extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     if !self._unknownFields.proto.isEmpty {
@@ -235,13 +219,9 @@ func TestGenerateConversions_RepeatedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "Container+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "Container+Convert.swift")
 
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     self.names = proto.names
@@ -253,7 +233,7 @@ func TestGenerateConversions_RepeatedFields(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     proto.names = self.names
@@ -296,13 +276,9 @@ func TestGenerateConversions_OneOf(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "Outer+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "Outer+Convert.swift")
 
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     if let oneof = proto.choice {
@@ -319,7 +295,7 @@ func TestGenerateConversions_OneOf(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     if let oneof = self.choice {
@@ -386,13 +362,9 @@ func TestGenerateConversions_MapFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := os.ReadFile(filepath.Join(outDir, "ObjectIndex+Convert.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotContent := string(b)
+	gotContent := testhelper.ReadFile(t, outDir, "ObjectIndex+Convert.swift")
 
-	got := extractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
+	got := testhelper.ExtractBlock(t, gotContent, "  internal init(proto: ProtoType) throws {", "\n  }")
 	wantInit := `  internal init(proto: ProtoType) throws {
     self.init()
     self.labels = proto.labels
@@ -404,7 +376,7 @@ func TestGenerateConversions_MapFields(t *testing.T) {
 		t.Errorf("init(proto:) mismatch (-want +got):\n%s", diff)
 	}
 
-	got = extractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
+	got = testhelper.ExtractBlock(t, gotContent, "  internal func toProto() throws -> ProtoType {", "\n  }")
 	wantToProto := `  internal func toProto() throws -> ProtoType {
     var proto = ProtoType()
     proto.labels = self.labels
@@ -452,32 +424,187 @@ func TestGenerateConversions_Diagnose(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			read := func(basename string) string {
-				t.Helper()
-				content, err := os.ReadFile(filepath.Join(outDir, basename))
-				if err != nil {
-					t.Fatal(err)
-				}
-				return string(content)
-			}
-
-			message := read("Folder+Convert.swift")
-			if strings.Contains(message, "Foundation") {
-				t.Errorf("Folder+Convert.swift unexpectedly contains Foundation:\n%s", message)
-			}
+			message := testhelper.ReadFile(t, outDir, "Folder+Convert.swift")
+			testhelper.CheckNotContains(t, "Folder+Convert.swift", message, "Foundation")
 			checkDiagnose(t, message, "  ", "internal init(proto: ProtoType) throws {", test.deprecated)
 			checkDiagnose(t, message, "  ", "internal func toProto() throws -> ProtoType {", test.deprecated)
 
 			// `toProto()` only pattern matches, which does not warn.
-			statusContent := read("Status+Convert.swift")
-			if strings.Contains(statusContent, "Foundation") {
-				t.Errorf("Status+Convert.swift unexpectedly contains Foundation:\n%s", statusContent)
-			}
+			statusContent := testhelper.ReadFile(t, outDir, "Status+Convert.swift")
+			testhelper.CheckNotContains(t, "Status+Convert.swift", statusContent, "Foundation", "SwiftProtobuf")
 			checkDiagnose(t, statusContent, "  ",
 				"internal init(proto: TestProtos.Test_Status) {", test.deprecated)
-			if !strings.Contains(statusContent, "@_spi(GoogleCloudInternal) import GoogleGax") {
-				t.Errorf("expected Status+Convert.swift to import GoogleGax with @_spi(GoogleCloudInternal), got:\n%s", statusContent)
+			testhelper.CheckContains(t, "Status+Convert.swift", statusContent,
+				"@_spi(GoogleCloudInternal) import GoogleGax",
+				"internal import TestProtos",
+			)
+		})
+	}
+}
+
+func TestGenerateConversions_Imports(t *testing.T) {
+	library := &config.Library{
+		CopyrightYear: "2026",
+		Swift:         swiftConfig(t, nil),
+	}
+	module := &config.SwiftModule{
+		ModulePath: "StorageControlProtos",
+	}
+
+	for _, test := range []struct {
+		name       string
+		buildModel func() *api.API
+		perService bool
+		fileName   string
+		want       []string
+		unwanted   []string
+	}{
+		{
+			name: "plain message omits GoogleGax and GoogleWKTConvert",
+			buildModel: func() *api.API {
+				folder := api.NewTestMessage("Folder").
+					WithPackage("google.storage.control.v2").
+					WithFields(api.NewTestField("name").WithType(api.TypezString))
+				return api.NewTestAPI([]*api.Message{folder}, nil, nil).
+					WithPackageName("google.storage.control.v2")
+			},
+			fileName: "Folder+Convert.swift",
+			want: []string{
+				"// limitations under the License.\n\ninternal import StorageControlProtos\n",
+				"internal import SwiftProtobuf",
+				"@_spi(GoogleCloudInternal) import GoogleWKT",
+			},
+			unwanted: []string{
+				"GoogleGax",
+				"GoogleWKTConvert",
+			},
+		},
+		{
+			name: "message with WKT field omits GoogleGax and emits GoogleWKTConvert",
+			buildModel: func() *api.API {
+				folder := api.NewTestMessage("Folder").
+					WithPackage("google.storage.control.v2").
+					WithFields(
+						api.NewTestField("create_time").
+							WithType(api.TypezMessage).
+							WithTypezID(api.WktTimestampID).
+							WithOptional(),
+					)
+				return api.NewTestAPI([]*api.Message{folder}, nil, nil).
+					WithPackageName("google.storage.control.v2")
+			},
+			fileName: "Folder+Convert.swift",
+			want: []string{
+				"internal import StorageControlProtos",
+				"internal import SwiftProtobuf",
+				"@_spi(GoogleCloudInternal) import GoogleWKT",
+				"@_spi(GoogleCloudInternal) import GoogleWKTConvert",
+			},
+			unwanted: []string{
+				"GoogleGax",
+			},
+		},
+		{
+			name: "message with nested enum emits GoogleGax and omits GoogleWKTConvert",
+			buildModel: func() *api.API {
+				mode := api.NewTestEnum("Mode").
+					WithPackage("google.storage.control.v2").
+					WithValues(api.NewTestEnumValue("MODE_UNSPECIFIED", 0))
+				configMsg := api.NewTestMessage("Config").
+					WithPackage("google.storage.control.v2").
+					WithEnums(mode)
+				return api.NewTestAPI([]*api.Message{configMsg}, nil, nil).
+					WithPackageName("google.storage.control.v2")
+			},
+			fileName: "Config+Convert.swift",
+			want: []string{
+				"@_spi(GoogleCloudInternal) import GoogleGax",
+				"internal import StorageControlProtos",
+				"internal import SwiftProtobuf",
+				"@_spi(GoogleCloudInternal) import GoogleWKT",
+			},
+			unwanted: []string{
+				"GoogleWKTConvert",
+			},
+		},
+		{
+			name: "message with deeply nested enum and nested WKT emits both",
+			buildModel: func() *api.API {
+				resourceType := api.NewTestEnum("ResourceType").
+					WithPackage("google.storage.control.v2").
+					WithValues(api.NewTestEnumValue("RESOURCE_TYPE_UNSPECIFIED", 0))
+				details := api.NewTestMessage("Details").
+					WithPackage("google.storage.control.v2").
+					WithEnums(resourceType).
+					WithFields(
+						api.NewTestField("update_time").
+							WithType(api.TypezMessage).
+							WithTypezID(api.WktTimestampID).
+							WithOptional(),
+					)
+				summary := api.NewTestMessage("Summary").
+					WithPackage("google.storage.control.v2").
+					WithMessages(details)
+				return api.NewTestAPI([]*api.Message{summary}, nil, nil).
+					WithPackageName("google.storage.control.v2")
+			},
+			fileName: "Summary+Convert.swift",
+			want: []string{
+				"@_spi(GoogleCloudInternal) import GoogleGax",
+				"internal import StorageControlProtos",
+				"internal import SwiftProtobuf",
+				"@_spi(GoogleCloudInternal) import GoogleWKT",
+				"@_spi(GoogleCloudInternal) import GoogleWKTConvert",
+			},
+		},
+		{
+			name: "gated message without nested enum places #if cleanly before import",
+			buildModel: func() *api.API {
+				req := api.NewTestMessage("GetFolderRequest").
+					WithPackage("google.storage.control.v2").
+					WithFields(api.NewTestField("name").WithType(api.TypezString))
+				resp := api.NewTestMessage("Folder").
+					WithPackage("google.storage.control.v2")
+				method := api.NewTestMethod("GetFolder").
+					WithInput(req).
+					WithOutput(resp).
+					WithPathInfo(nil)
+				svc := api.NewTestService("StorageControl").
+					WithPackage("google.storage.control.v2").
+					WithMethods(method)
+				return api.NewTestAPI([]*api.Message{req, resp}, nil, []*api.Service{svc}).
+					WithPackageName("google.storage.control.v2")
+			},
+			perService: true,
+			fileName:   "GetFolderRequest+Convert.swift",
+			want: []string{
+				"// limitations under the License.\n\n#if StorageControl\ninternal import StorageControlProtos\n",
+				"internal import SwiftProtobuf",
+				"@_spi(GoogleCloudInternal) import GoogleWKT",
+				"#endif",
+			},
+			unwanted: []string{
+				"GoogleGax",
+				"GoogleWKTConvert",
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			outDir := t.TempDir()
+			model := test.buildModel()
+			if err := api.CrossReference(model); err != nil {
+				t.Fatal(err)
 			}
+			lib := *library
+			swiftPkg := *library.Swift
+			swiftPkg.PerServiceTraits = test.perService
+			lib.Swift = &swiftPkg
+			if err := GenerateConversions(t.Context(), model, outDir, &lib, module); err != nil {
+				t.Fatal(err)
+			}
+			got := testhelper.ReadFile(t, outDir, test.fileName)
+			testhelper.CheckContains(t, test.fileName, got, test.want...)
+			testhelper.CheckNotContains(t, test.fileName, got, test.unwanted...)
 		})
 	}
 }

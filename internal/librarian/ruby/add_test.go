@@ -300,6 +300,85 @@ func TestAdd(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "skips offboarded library with nil APIs",
+			cfg: &config.Config{
+				Libraries: []*config.Library{
+					{
+						Name:       "google-cloud-beyondcorp-v1",
+						Version:    "1.0.0",
+						Offboarded: true,
+					},
+					{
+						Name: "google-cloud-secretmanager-v1",
+						APIs: []*config.API{
+							{
+								Path: "google/cloud/secretmanager/v1",
+								Ruby: &config.RubyAPI{
+									RubyCloudOpts: &config.RubyCloudOpts{
+										GemName: "google-cloud-secret_manager",
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			in: &config.Library{
+				Name: "google-cloud-secretmanager-v1beta1",
+				APIs: []*config.API{
+					{Path: "google/cloud/secretmanager/v1beta1"},
+				},
+			},
+			want: &config.Library{
+				Name:    "google-cloud-secretmanager-v1beta1",
+				Version: "0.0.1",
+				APIs: []*config.API{
+					{
+						Path: "google/cloud/secretmanager/v1beta1",
+						Ruby: &config.RubyAPI{
+							RubyCloudOpts: &config.RubyCloudOpts{
+								GemName: "google-cloud-secret_manager",
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "does not copy ruby_cloud_opts from offboarded sibling",
+			cfg: &config.Config{
+				Libraries: []*config.Library{
+					{
+						Name:       "google-cloud-secretmanager-v1",
+						Offboarded: true,
+						APIs: []*config.API{
+							{
+								Path: "google/cloud/secretmanager/v1",
+								Ruby: &config.RubyAPI{
+									RubyCloudOpts: &config.RubyCloudOpts{
+										GemName: "google-cloud-secret_manager",
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			in: &config.Library{
+				Name: "google-cloud-secretmanager-v1beta1",
+				APIs: []*config.API{
+					{Path: "google/cloud/secretmanager/v1beta1"},
+				},
+			},
+			want: &config.Library{
+				Name:    "google-cloud-secretmanager-v1beta1",
+				Version: "0.0.1",
+				APIs: []*config.API{
+					{Path: "google/cloud/secretmanager/v1beta1"},
+				},
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := Add(test.cfg, test.in)
@@ -431,10 +510,31 @@ func TestAddWrapper_Error(t *testing.T) {
 			},
 			wantErr: errNoVersionedAPI,
 		},
+		{
+			name: "only offboarded versioned API exists for wrapper",
+			in: &config.Library{
+				Name: "google-cloud-offboarded",
+				APIs: []*config.API{
+					{Path: "google/cloud/offboarded"},
+				},
+			},
+			wantErr: errNoVersionedAPI,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := &config.Config{
 				Libraries: []*config.Library{
+					{
+						Name:       "google-cloud-old-v1",
+						Offboarded: true,
+					},
+					{
+						Name:       "google-cloud-offboarded-v1",
+						Offboarded: true,
+						APIs: []*config.API{
+							{Path: "google/cloud/offboarded/v1"},
+						},
+					},
 					{
 						APIs: []*config.API{
 							{Path: "google/cloud/secretmanager/v1"},
@@ -475,6 +575,17 @@ func TestSearchVersionedAPI(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := &config.Config{
 				Libraries: []*config.Library{
+					{
+						Name:       "google-cloud-old-v1",
+						Offboarded: true,
+					},
+					{
+						Name:       "google-cloud-secretmanager-v2",
+						Offboarded: true,
+						APIs: []*config.API{
+							{Path: "google/cloud/secretmanager/v2"},
+						},
+					},
 					{
 						APIs: []*config.API{
 							{Path: "google/cloud/secretmanager/v1"},

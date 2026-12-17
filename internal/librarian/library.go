@@ -262,6 +262,9 @@ func mergePackageDependencies(defaults, lib []*config.RustPackageDependency) []*
 // isMixedLibrary reports whether the library is composed of both handwritten
 // and librarian-generated code.
 func isMixedLibrary(language string, lib *config.Library) bool {
+	if lib.Offboarded {
+		return false
+	}
 	switch language {
 	case config.LanguageRust:
 		return rust.IsMixedLibrary(lib)
@@ -298,6 +301,13 @@ func libraryOutput(language string, lib *config.Library, defaults *config.Defaul
 
 // applyDefaults applies language-specific derivations and fills defaults.
 func applyDefaults(language string, lib *config.Library, defaults *config.Default) (*config.Library, error) {
+	if lib.Offboarded {
+		if lib.Output == "" {
+			lib.Output = libraryOutput(language, lib, defaults)
+		}
+		lib.APIs = nil
+		return lib, nil
+	}
 	lib.APIs = defaultAPIs(language, lib)
 	if lib.Output == "" {
 		if isMixedLibrary(language, lib) {
@@ -319,6 +329,9 @@ func applyDefaults(language string, lib *config.Library, defaults *config.Defaul
 // defaultAPIs returns lib's APIs with default paths derived from the library
 // name where applicable, without mutating lib.
 func defaultAPIs(language string, lib *config.Library) []*config.API {
+	if lib.Offboarded {
+		return nil
+	}
 	if isMixedLibrary(language, lib) {
 		return lib.APIs
 	}
@@ -397,7 +410,7 @@ func FindLibrary(c *config.Config, name string) (*config.Library, error) {
 
 // resolvePreview returns a library where fields from lib.Preview override
 // those in the base lib, if set. If lib.Preview is not set or lib itself is nil
-// this returns nil.
+// this returns nil. For offboarded previews, inherited APIs and Keep are cleared.
 func resolvePreview(lib *config.Library, language string) *config.Library {
 	if lib == nil || lib.Preview == nil {
 		return nil
@@ -418,6 +431,9 @@ func resolvePreview(lib *config.Library, language string) *config.Library {
 	}
 	if p.Keep != nil {
 		res.Keep = p.Keep
+	}
+	if p.Offboarded {
+		res.Offboarded = p.Offboarded
 	}
 	if p.Output != "" {
 		res.Output = p.Output
@@ -453,6 +469,10 @@ func resolvePreview(lib *config.Library, language string) *config.Library {
 		res.Ruby = mergeRuby(res.Ruby, p.Ruby)
 	case config.LanguageSwift:
 		res.Swift = mergeSwift(res.Swift, p.Swift)
+	}
+	if res.Offboarded {
+		res.APIs = nil
+		res.Keep = nil
 	}
 	res.Preview = nil
 	return &res
@@ -631,9 +651,6 @@ func mergeJava(dst, src *config.JavaModule) *config.JavaModule {
 	}
 	if src.GroupID != "" {
 		res.GroupID = src.GroupID
-	}
-	if src.IssueTrackerOverride != "" {
-		res.IssueTrackerOverride = src.IssueTrackerOverride
 	}
 	if src.ReleasedVersion != "" {
 		res.ReleasedVersion = src.ReleasedVersion

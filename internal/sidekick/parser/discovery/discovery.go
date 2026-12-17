@@ -29,8 +29,9 @@ import (
 	"github.com/googleapis/librarian/internal/sidekick/parser/svcconfig"
 )
 
-// NewAPI parses the discovery doc in `contents` and returns the corresponding `api.API` model.
-func NewAPI(serviceConfig *serviceconfig.Service, contents []byte, discoveryConfig *api.Discovery) (*api.API, error) {
+// NewAPI parses the discovery doc in `contents` (loaded from `sourceFile`)
+// and returns the corresponding `api.API` model.
+func NewAPI(serviceConfig *serviceconfig.Service, sourceFile string, contents []byte, discoveryConfig *api.Discovery) (*api.API, error) {
 	doc, err := newDiscoDocument(contents)
 	if err != nil {
 		return nil, err
@@ -40,6 +41,7 @@ func NewAPI(serviceConfig *serviceconfig.Service, contents []byte, discoveryConf
 		WithTitle(doc.Title).
 		WithDescription(doc.Description).
 		WithRevision(doc.Revision).
+		WithVersion(doc.Version).
 		WithMessages().
 		LoadWellKnownTypes()
 
@@ -92,6 +94,9 @@ func NewAPI(serviceConfig *serviceconfig.Service, contents []byte, discoveryConf
 
 	if err := result.AddDiscoveryLroAnnotations(discoveryConfig); err != nil {
 		return nil, err
+	}
+	if sourceFile != "" {
+		indexSourceLocations(result, sourceFile, doc)
 	}
 
 	return result.BuildWithoutValidations(), nil
@@ -154,6 +159,9 @@ func newDiscoDocument(bytes []byte) (*document, error) {
 		return nil, err
 	}
 	if err := doc.init(); err != nil {
+		return nil, err
+	}
+	if err := populateSourceLines(bytes, &doc); err != nil {
 		return nil, err
 	}
 	return &doc, nil
@@ -219,6 +227,12 @@ type schema struct {
 	RefSchema *schema `json:"-"` // Schema referred to by $ref
 	Name      string  `json:"-"` // Schema name, if top level
 	Kind      kind    `json:"-"`
+	// line is the 1-based line number where this schema, property, or method
+	// parameter key is declared in the discovery JSON document (0 if unknown).
+	line int `json:"-"`
+	// enumLines holds the 1-based line numbers for each element of Enums,
+	// indexed in the same order as Enums.
+	enumLines []int `json:"-"`
 }
 
 type variant struct {
@@ -377,6 +391,9 @@ type resource struct {
 	Methods    methodList
 	Resources  resourceList
 	Deprecated bool
+	// line is the 1-based line number where this resource key is declared in
+	// the discovery JSON document (0 if unknown).
+	line int `json:"-"`
 }
 
 func (r *resource) init(parentFullName string, topLevelSchemas map[string]*schema) error {
@@ -427,6 +444,13 @@ type method struct {
 	SupportsMediaDownload bool
 	APIVersion            string
 	Deprecated            bool
+	// line is the 1-based line number where this method key is declared in the
+	// discovery JSON document (0 if unknown).
+	line int `json:"-"`
+	// requestLine is the 1-based line number of the method's "request" key in
+	// the discovery JSON document, used for the synthetic request body field
+	// (0 when Request is nil or unknown).
+	requestLine int `json:"-"`
 }
 
 type mediaUpload struct {

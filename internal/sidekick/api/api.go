@@ -18,6 +18,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // API represents an API surface.
@@ -34,6 +35,9 @@ type API struct {
 	// The API Revision. In discovery-based services this is the "revision"
 	// attribute.
 	revision string
+	// The API Version. In discovery-based services this is the "version"
+	// attribute.
+	version string
 	// Services are a collection of services that make up the API.
 	services []*Service
 	// Messages are a collection of messages used to process request and
@@ -114,6 +118,11 @@ type API struct {
 	// Protobuf file options (for example,
 	// `cloud.google.com/go/secretmanager/apiv1/secretmanagerpb;secretmanagerpb`).
 	goPackage string
+
+	// sourceLocations indexes element identifiers (without leading ".") to
+	// their defining specification file and 1-based line number across all
+	// parsed files.
+	sourceLocations map[string]SourceLocation
 }
 
 // ModelOverride holds configuration overrides for an API model.
@@ -148,6 +157,11 @@ func (a *API) Description() string {
 // Revision returns the API revision.
 func (a *API) Revision() string {
 	return a.revision
+}
+
+// Version returns the API version.
+func (a *API) Version() string {
+	return a.version
 }
 
 // Services returns the collection of services that make up the API.
@@ -218,6 +232,16 @@ func (a *API) CsharpNamespace() string {
 // GoPackage returns the Go package option from Protobuf file options.
 func (a *API) GoPackage() string {
 	return a.goPackage
+}
+
+// SourceLocation looks up the defining specification file and 1-based line
+// number for id (accepting identifiers with or without leading "."). Returns a
+// zero [SourceLocation] when the location is unknown.
+func (a *API) SourceLocation(id string) SourceLocation {
+	if a == nil || a.sourceLocations == nil {
+		return SourceLocation{}
+	}
+	return a.sourceLocations[strings.TrimLeft(id, ".")]
 }
 
 // HasMessages returns true if the API contains messages (most do).
@@ -344,4 +368,121 @@ func (a *API) addMap(m *Map) {
 		a.mapByID = make(map[string]*Map)
 	}
 	a.mapByID[m.ID()] = m
+}
+
+func (a *API) bindModel() {
+	if a == nil {
+		return
+	}
+	visitedMsgs := make(map[*Message]bool)
+	visitedEnums := make(map[*Enum]bool)
+	bindEnum := func(e *Enum) {
+		if e == nil || visitedEnums[e] {
+			return
+		}
+		visitedEnums[e] = true
+		e.model = a
+		for _, v := range e.values {
+			if v != nil {
+				v.model = a
+			}
+		}
+		for _, v := range e.uniqueNumberValues {
+			if v != nil {
+				v.model = a
+			}
+		}
+	}
+	var bindMessage func(m *Message)
+	bindMessage = func(m *Message) {
+		if m == nil || visitedMsgs[m] {
+			return
+		}
+		visitedMsgs[m] = true
+		m.model = a
+		for _, f := range m.fields {
+			if f != nil {
+				f.model = a
+			}
+		}
+		for _, f := range m.skippedFields {
+			if f != nil {
+				f.model = a
+			}
+		}
+		for _, o := range m.oneOfs {
+			if o == nil {
+				continue
+			}
+			o.model = a
+			for _, f := range o.fields {
+				if f != nil {
+					f.model = a
+				}
+			}
+		}
+		for _, e := range m.enums {
+			bindEnum(e)
+		}
+		for _, child := range m.messages {
+			bindMessage(child)
+		}
+	}
+
+	for _, s := range a.services {
+		if s == nil {
+			continue
+		}
+		s.model = a
+		for _, m := range s.methods {
+			if m != nil {
+				m.model = a
+			}
+		}
+	}
+	for _, s := range a.serviceByID {
+		if s == nil {
+			continue
+		}
+		s.model = a
+		for _, m := range s.methods {
+			if m != nil {
+				m.model = a
+			}
+		}
+	}
+	for _, m := range a.methodByID {
+		if m != nil {
+			m.model = a
+		}
+	}
+	for _, m := range a.messages {
+		bindMessage(m)
+	}
+	for _, m := range a.externalMessages {
+		bindMessage(m)
+	}
+	for _, m := range a.messageByID {
+		bindMessage(m)
+	}
+	for _, e := range a.enums {
+		bindEnum(e)
+	}
+	for _, e := range a.externalEnums {
+		bindEnum(e)
+	}
+	for _, e := range a.enumByID {
+		bindEnum(e)
+	}
+	for _, mp := range a.mapByID {
+		if mp == nil {
+			continue
+		}
+		if mp.key != nil {
+			mp.key.model = a
+		}
+		if mp.value != nil {
+			mp.value.model = a
+		}
+	}
 }

@@ -67,7 +67,7 @@ func TestPathParams(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []*api.Field{sample.CreateRequest().Fields()[0]}
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreFieldNames(".parent"), cmpopts.SortSlices(less)); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreFieldNames(".parent"), cmpopts.SortSlices(less)); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
@@ -76,7 +76,7 @@ func TestPathParams(t *testing.T) {
 		t.Fatal(err)
 	}
 	want = []*api.Field{sample.UpdateRequest().Fields()[0]}
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreFieldNames(".parent"), cmpopts.SortSlices(less)); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreFieldNames(".parent"), cmpopts.SortSlices(less)); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

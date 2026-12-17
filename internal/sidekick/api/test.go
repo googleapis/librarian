@@ -76,6 +76,7 @@ func NewTestAPI(messages []*Message, enums []*Enum, services []*Service) *API {
 		}
 	}
 
+	model.bindModel()
 	return model
 }
 
@@ -100,6 +101,12 @@ func (a *API) WithDescription(description string) *API {
 // WithRevision changes the revision of an API instance.
 func (a *API) WithRevision(revision string) *API {
 	a.revision = revision
+	return a
+}
+
+// WithVersion changes the version of an API instance.
+func (a *API) WithVersion(version string) *API {
+	a.version = version
 	return a
 }
 
@@ -188,6 +195,7 @@ func (a *API) WithRegisteredMessages(messages ...*Message) *API {
 	for _, m := range messages {
 		a.indexMessage(m)
 	}
+	a.bindModel()
 	return a
 }
 
@@ -200,6 +208,7 @@ func (a *API) WithRegisteredEnums(enums ...*Enum) *API {
 			ev.parent = e
 		}
 	}
+	a.bindModel()
 	return a
 }
 
@@ -212,6 +221,7 @@ func (a *API) WithRegisteredServices(services ...*Service) *API {
 			a.methodByID[m.ID()] = m
 		}
 	}
+	a.bindModel()
 	return a
 }
 
@@ -220,6 +230,7 @@ func (a *API) WithRegisteredMethods(methods ...*Method) *API {
 	for _, m := range methods {
 		a.methodByID[m.ID()] = m
 	}
+	a.bindModel()
 	return a
 }
 
@@ -235,6 +246,28 @@ func (a *API) WithRegisteredResources(resources ...*Resource) *API {
 func (a *API) WithMaps(maps ...*Map) *API {
 	for _, m := range maps {
 		a.addMap(m)
+	}
+	a.bindModel()
+	return a
+}
+
+// WithSourceLocation registers an element's defining specification file and
+// 1-based line number on the API.
+func (a *API) WithSourceLocation(id, file string, line int) *API {
+	if a.sourceLocations == nil {
+		a.sourceLocations = make(map[string]SourceLocation)
+	}
+	a.sourceLocations[strings.TrimLeft(id, ".")] = SourceLocation{File: file, Line: line}
+	return a
+}
+
+// WithSourceLocations merges element source locations onto the API.
+func (a *API) WithSourceLocations(locations map[string]SourceLocation) *API {
+	if a.sourceLocations == nil {
+		a.sourceLocations = make(map[string]SourceLocation, len(locations))
+	}
+	for id, loc := range locations {
+		a.sourceLocations[strings.TrimLeft(id, ".")] = loc
 	}
 	return a
 }
@@ -487,6 +520,12 @@ func (s *Service) WithDefaultHost(host string) *Service {
 	return s
 }
 
+// WithOAuthScopes sets the OAuth 2.0 scopes for the service.
+func (s *Service) WithOAuthScopes(scopes ...string) *Service {
+	s.oauthScopes = slices.Clone(scopes)
+	return s
+}
+
 // WithQuickstartMethod sets the quickstart method for the service.
 func (s *Service) WithQuickstartMethod(method *Method) *Service {
 	s.quickstartMethod = method
@@ -496,6 +535,12 @@ func (s *Service) WithQuickstartMethod(method *Method) *Service {
 // WithModel sets the API model for the service.
 func (s *Service) WithModel(model *API) *Service {
 	s.model = model
+	return s
+}
+
+// WithAPIVersion sets the google.api.api_version option for the service.
+func (s *Service) WithAPIVersion(version string) *Service {
+	s.apiVersion = version
 	return s
 }
 
@@ -745,6 +790,9 @@ func (m *Method) WithSampleInfo(sampleInfo *SampleInfo) *Method {
 // WithService sets the service for the method.
 func (m *Method) WithService(service *Service) *Method {
 	m.service = service
+	if m.model == nil && service != nil {
+		m.model = service.model
+	}
 	return m
 }
 
@@ -829,6 +877,18 @@ func (m *Method) WithIsAIPStandardList(isList bool) *Method {
 // ReturnEmpty marks the method as returning an empty response.
 func (m *Method) ReturnEmpty() *Method {
 	m.returnsEmpty = true
+	return m
+}
+
+// WithOperationService sets the google.cloud.operation_service option value.
+func (m *Method) WithOperationService(service string) *Method {
+	m.operationService = service
+	return m
+}
+
+// WithConfiguredAutoPopulatedFieldNames sets the configured auto_populated_fields names.
+func (m *Method) WithConfiguredAutoPopulatedFieldNames(names ...string) *Method {
+	m.configuredAutoPopulatedFieldNames = slices.Clone(names)
 	return m
 }
 
@@ -1034,6 +1094,18 @@ func (f *Field) WithParent(parent *Message) *Field {
 // WithGroup sets the OneOf group for the field.
 func (f *Field) WithGroup(group *OneOf) *Field {
 	f.group = group
+	return f
+}
+
+// WithNumber sets the protobuf field tag number.
+func (f *Field) WithNumber(number int32) *Field {
+	f.number = number
+	return f
+}
+
+// WithFormatUUID4 sets whether (google.api.field_info).format is UUID4.
+func (f *Field) WithFormatUUID4(formatUUID4 bool) *Field {
+	f.formatUUID4 = formatUUID4
 	return f
 }
 

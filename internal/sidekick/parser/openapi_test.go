@@ -61,7 +61,7 @@ func TestOpenAPI_AllOf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, "", model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
@@ -120,7 +120,7 @@ func TestOpenAPI_BasicTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, "", model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
@@ -174,7 +174,7 @@ func TestOpenAPI_ArrayTypes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, "", model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
@@ -225,7 +225,7 @@ func TestOpenAPI_SimpleObject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, "", model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
@@ -260,7 +260,7 @@ func TestOpenAPI_Any(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, "", model)
 	if err != nil {
 		t.Errorf("Error in makeAPI() %q", err)
 	}
@@ -288,7 +288,7 @@ func TestOpenAPI_MapString(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, "", model)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestOpenAPI_MapInteger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, "", model)
 	if err != nil {
 		t.Errorf("Error in makeAPI() %q", err)
 	}
@@ -348,7 +348,7 @@ func openapiSecretManagerAPI(t *testing.T) *api.API {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, openAPIFile, model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
@@ -478,7 +478,7 @@ func TestOpenAPI_MakeAPI(t *testing.T) {
 		WithPackage("").
 		WithName("Service").
 		WithID("..Service")
-	if diff := cmp.Diff(wantService, service, apitest.AllowUnexported(), apitest.IgnoreServiceFields("methods")); diff != "" {
+	if diff := cmp.Diff(wantService, service, apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreServiceFields("methods")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
@@ -530,12 +530,12 @@ func TestOpenAPI_MakeApiWithServiceConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := makeAPIForOpenAPI(sample.ServiceConfig(), model)
+	got, err := makeAPIForOpenAPI(sample.ServiceConfig(), openAPIFile, model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
 	want := sample.API()
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreSourceLocations()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
@@ -553,11 +553,11 @@ func TestOpenAPI_MakeApiServiceConfigOverridesDescription(t *testing.T) {
 	serviceConfig := sample.ServiceConfig()
 	serviceConfig.Documentation.Summary = "Test Only - Override Description."
 	want := sample.API().WithDescription(serviceConfig.Documentation.Summary)
-	got, err := makeAPIForOpenAPI(serviceConfig, model)
+	got, err := makeAPIForOpenAPI(serviceConfig, openAPIFile, model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreSourceLocations()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
@@ -572,7 +572,7 @@ func TestOpenAPI_SyntheticMessageWithExistingBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, openAPIFile, model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
@@ -655,7 +655,8 @@ func TestOpenAPI_SyntheticMessageWithExistingBody(t *testing.T) {
 }
 
 func TestOpenAPI_Pagination(t *testing.T) {
-	contents, err := os.ReadFile("testdata/pagination_openapi.json")
+	const file = "testdata/pagination_openapi.json"
+	contents, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -663,7 +664,7 @@ func TestOpenAPI_Pagination(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, file, model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
@@ -751,7 +752,8 @@ func TestOpenAPI_AutoPopulated(t *testing.T) {
 		},
 	}
 
-	contents, err := os.ReadFile("testdata/auto_populated_openapi.json")
+	const file = "testdata/auto_populated_openapi.json"
+	contents, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -759,7 +761,7 @@ func TestOpenAPI_AutoPopulated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(serviceConfig, model)
+	test, err := makeAPIForOpenAPI(serviceConfig, file, model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}
@@ -828,13 +830,14 @@ func TestOpenAPI_AutoPopulated(t *testing.T) {
 		t.Fatalf("Cannot find method %s in API State", ".test.TestService.CreateFoo")
 	}
 	wantField := []*api.Field{requestID, requestIDExplicit}
-	if diff := cmp.Diff(wantField, method.AutoPopulated(), apitest.AllowUnexported(), apitest.IgnoreFieldNames("parent")); diff != "" {
+	if diff := cmp.Diff(wantField, method.AutoPopulated(), apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreFieldNames("parent")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
 
 func TestOpenAPI_Deprecated(t *testing.T) {
-	contents, err := os.ReadFile("testdata/deprecated_openapi.json")
+	const file = "testdata/deprecated_openapi.json"
+	contents, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -842,7 +845,7 @@ func TestOpenAPI_Deprecated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	test, err := makeAPIForOpenAPI(nil, model)
+	test, err := makeAPIForOpenAPI(nil, file, model)
 	if err != nil {
 		t.Fatalf("Error in makeAPI() %q", err)
 	}

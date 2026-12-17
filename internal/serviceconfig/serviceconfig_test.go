@@ -458,7 +458,129 @@ func TestSortAPIs(t *testing.T) {
 	}
 }
 
-func TestExtractMixinProtos(t *testing.T) {
+func TestExtractMixins(t *testing.T) {
+	dir := t.TempDir()
+	writeSvcCfg := func(apiPath, filename, body string) {
+		t.Helper()
+		fullDir := filepath.Join(dir, apiPath)
+		if err := os.MkdirAll(fullDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(fullDir, filename), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeSvcCfg("google/example/both/v1", "both_v1.yaml", `type: google.api.Service
+config_version: 3
+name: both.googleapis.com
+apis:
+- name: google.example.both.v1.BothService
+- name: google.iam.v1.IAMPolicy
+- name: google.cloud.location.Locations
+`)
+	writeSvcCfg("google/cloud/location", "location.yaml", `type: google.api.Service
+config_version: 3
+name: location.googleapis.com
+apis:
+- name: google.cloud.location.Locations
+- name: google.iam.v1.IAMPolicy
+`)
+	writeSvcCfg("google/iam/v1", "iam_v1.yaml", `type: google.api.Service
+config_version: 3
+name: iam.googleapis.com
+apis:
+- name: google.iam.v1.IAMPolicy
+`)
+
+	for _, test := range []struct {
+		name    string
+		apiPath string
+		want    []string
+	}{
+		{
+			name:    "both mixins sorted",
+			apiPath: "google/example/both/v1",
+			want: []string{
+				"google.cloud.location.Locations",
+				"google.iam.v1.IAMPolicy",
+			},
+		},
+		{
+			name:    "skips self-owned locations",
+			apiPath: "google/cloud/location",
+			want: []string{
+				"google.iam.v1.IAMPolicy",
+			},
+		},
+		{
+			name:    "skips self-owned iam",
+			apiPath: "google/iam/v1",
+			want:    nil,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := extractMixins(dir, test.apiPath, config.LanguageJava)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestResolveMixinProtos(t *testing.T) {
+	dir := t.TempDir()
+	apiDir := filepath.Join(dir, "google/example/v1")
+	if err := os.MkdirAll(apiDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(apiDir, "example_v1.yaml"), []byte(`type: google.api.Service
+config_version: 3
+name: example.googleapis.com
+apis:
+- name: google.example.v1.ExampleService
+- name: google.cloud.location.Locations
+- name: google.iam.v1.IAMPolicy
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name   string
+		mixins *[]string
+		want   []string
+	}{
+		{
+			name: "derives from service config when nil",
+			want: []string{"google/cloud/location/locations.proto", "google/iam/v1/iam_policy.proto"},
+		},
+		{
+			name:   "explicit empty list suppresses derivation",
+			mixins: &[]string{},
+			want:   nil,
+		},
+		{
+			name:   "explicit override wins over service config",
+			mixins: &[]string{"google.iam.v1.IAMPolicy"},
+			want:   []string{"google/iam/v1/iam_policy.proto"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := &config.API{Path: "google/example/v1", Mixins: test.mixins}
+			got, err := ResolveMixinProtos(dir, api, config.LanguageJava)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestResolveMixinProtos_Googleapis(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		apiPath string
@@ -483,9 +605,15 @@ func TestExtractMixinProtos(t *testing.T) {
 			apiPath: "google/cloud/dataproc/v1",
 			want:    nil,
 		},
+		{
+			name:    "nonexistent api",
+			apiPath: "google/cloud/nonexistent/v1",
+			want:    nil,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := ExtractMixinProtos(googleapisDir, test.apiPath, config.LanguageGo)
+			api := &config.API{Path: test.apiPath}
+			got, err := ResolveMixinProtos(googleapisDir, api, config.LanguageGo)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -496,30 +624,42 @@ func TestExtractMixinProtos(t *testing.T) {
 	}
 }
 
-func TestExtractMixinProtos_NonexistentAPI(t *testing.T) {
-	got, err := ExtractMixinProtos(googleapisDir, "google/cloud/nonexistent/v1", config.LanguageGo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != nil {
-		t.Errorf("got %v, want nil", got)
-	}
-}
-
-func TestExtractMixinProtos_Error(t *testing.T) {
-	dir := t.TempDir()
-	apiPath := "google/example/v1"
-	apiDir := filepath.Join(dir, apiPath)
+func TestResolveMixinProtos_Error(t *testing.T) {
+	invalidDir := t.TempDir()
+	apiDir := filepath.Join(invalidDir, "google/example/v1")
 	if err := os.MkdirAll(apiDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Write an invalid service config (invalid YAML but has correct type header)
+	// Write an invalid service config (invalid YAML but has correct type header).
 	content := []byte("type: google.api.Service\ninvalid: { {\n")
 	if err := os.WriteFile(filepath.Join(apiDir, "example_v1.yaml"), content, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := ExtractMixinProtos(dir, apiPath, config.LanguageGo)
-	if !errors.Is(err, ErrReadServiceConfig) {
-		t.Errorf("got error %v, wantErr %v", err, ErrReadServiceConfig)
+
+	for _, test := range []struct {
+		name    string
+		root    string
+		mixins  *[]string
+		wantErr error
+	}{
+		{
+			name:    "unknown mixin",
+			root:    t.TempDir(),
+			mixins:  &[]string{"google.example.v1.Unknown"},
+			wantErr: ErrUnknownMixin,
+		},
+		{
+			name:    "invalid service config",
+			root:    invalidDir,
+			wantErr: ErrReadServiceConfig,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := &config.API{Path: "google/example/v1", Mixins: test.mixins}
+			_, gotErr := ResolveMixinProtos(test.root, api, config.LanguageJava)
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("ResolveMixinProtos() error = %v, wantErr %v", gotErr, test.wantErr)
+			}
+		})
 	}
 }

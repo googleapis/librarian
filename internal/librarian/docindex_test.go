@@ -64,6 +64,17 @@ func TestGenerateDocIndex_Rust(t *testing.T) {
 					{Path: "google/cloud/compute/v1"},
 				},
 			},
+			{
+				Name:       "google-cloud-beyondcorp-appconnections-v1",
+				Offboarded: true,
+			},
+			{
+				Name:       "google-cloud-decommissioned-with-apis-v1",
+				Offboarded: true,
+				APIs: []*config.API{
+					{Path: "google/cloud/doesnotexist/v1"},
+				},
+			},
 		},
 	}
 
@@ -153,6 +164,11 @@ func TestGenerateDocIndex_Swift(t *testing.T) {
 				APIs: []*config.API{
 					{Path: "google/cloud/compute/v1"},
 				},
+			},
+			{
+				Name:       "google-cloud-beyondcorp-appconnections-v1",
+				Version:    "0.7.0",
+				Offboarded: true,
 			},
 		},
 	}
@@ -455,6 +471,78 @@ func TestPrimaryAPIPath(t *testing.T) {
 			got := primaryAPIPath(test.lib)
 			if got != test.want {
 				t.Errorf("primaryAPIPath() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestNeedsDocIndexGoogleapis(t *testing.T) {
+	activeLib := &config.Library{Name: "active-lib"}
+	for _, test := range []struct {
+		name string
+		cfg  *config.Config
+		want bool
+	}{
+		{
+			name: "rust with default output and active library",
+			cfg: &config.Config{
+				Language:  config.LanguageRust,
+				Default:   &config.Default{Output: "src/generated"},
+				Libraries: []*config.Library{{Name: "old-lib", Offboarded: true}, activeLib},
+			},
+			want: true,
+		},
+		{
+			name: "swift with default output and active library",
+			cfg: &config.Config{
+				Language:  config.LanguageSwift,
+				Default:   &config.Default{Output: "generated"},
+				Libraries: []*config.Library{activeLib},
+			},
+			want: true,
+		},
+		{
+			name: "rust with only offboarded and skip_release libraries",
+			cfg: &config.Config{
+				Language: config.LanguageRust,
+				Default:  &config.Default{Output: "src/generated"},
+				Libraries: []*config.Library{
+					{Name: "old-lib", Offboarded: true},
+					{Name: "skipped-lib", SkipRelease: true},
+				},
+			},
+			want: false,
+		},
+		{
+			name: "rust with nil default",
+			cfg: &config.Config{
+				Language:  config.LanguageRust,
+				Libraries: []*config.Library{activeLib},
+			},
+			want: false,
+		},
+		{
+			name: "rust with empty default output",
+			cfg: &config.Config{
+				Language:  config.LanguageRust,
+				Default:   &config.Default{},
+				Libraries: []*config.Library{activeLib},
+			},
+			want: false,
+		},
+		{
+			name: "unsupported language with active library",
+			cfg: &config.Config{
+				Language:  config.LanguageGo,
+				Default:   &config.Default{Output: "."},
+				Libraries: []*config.Library{activeLib},
+			},
+			want: false,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := needsDocIndexGoogleapis(test.cfg); got != test.want {
+				t.Errorf("needsDocIndexGoogleapis() = %v, want %v", got, test.want)
 			}
 		})
 	}

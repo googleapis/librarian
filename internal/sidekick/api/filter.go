@@ -16,6 +16,7 @@ package api
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 )
 
@@ -25,7 +26,9 @@ import (
 //
 // Lookup maps on the returned API retain all messages, enums, maps, and
 // resources from the receiver so cross-type references continue to resolve
-// without aliasing the receiver's maps.
+// without aliasing the receiver's maps. Shared Message, Enum, Field, OneOf,
+// EnumValue, and Map pointers are NOT rebound to the filtered API so the
+// receiver remains safe for concurrent or multi-view use.
 func (a *API) Filter(keep func(id string) bool) *API {
 	if a == nil {
 		return nil
@@ -86,6 +89,7 @@ func (a *API) Filter(keep func(id string) bool) *API {
 		title:               a.Title(),
 		description:         a.Description(),
 		revision:            a.Revision(),
+		version:             a.Version(),
 		services:            services,
 		messages:            filteredMsgs,
 		externalMessages:    externalMessages,
@@ -97,6 +101,7 @@ func (a *API) Filter(keep func(id string) bool) *API {
 		phpNamespace:        a.PhpNamespace(),
 		csharpNamespace:     a.CsharpNamespace(),
 		goPackage:           a.GoPackage(),
+		sourceLocations:     maps.Clone(a.sourceLocations),
 	}
 	for _, s := range services {
 		s.model = filtered

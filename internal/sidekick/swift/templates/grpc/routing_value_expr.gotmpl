@@ -17,6 +17,8 @@ limitations under the License.
 request
   {{- range .FieldSteps -}}
     {{- if .ChainOptional }}?.{{ else }}.{{ end }}{{ .PropertyName }}
+    {{- if .UnwrapRecursive }}?.value{{ end }}
+    {{- if .IsOneOf }}.flatMap { (oneof) -> {{ .OneOfValueType }}? in if case .{{ .OneOfCaseName }}(let v) = oneof { v } else { nil } }{{ end }}
   {{- end -}}
 {{- end -}}
 {{- define "grpc_routing_optional_access" -}}

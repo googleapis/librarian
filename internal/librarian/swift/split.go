@@ -38,8 +38,6 @@ type SplitParams struct {
 	Origin string
 	// RootFiles is the list of root files to preserve across every commit.
 	RootFiles []string
-	// RootEntries contains pre-fetched tree entries for root files. If non-nil, getRootEntries is skipped.
-	RootEntries []string
 	// GitExe is the path to the git binary (default: command.Git).
 	GitExe string
 }
@@ -71,16 +69,8 @@ func Split(ctx context.Context, params SplitParams) (string, error) {
 	if rootFiles == nil {
 		rootFiles = DefaultRootFiles
 	}
-	rootEntries := params.RootEntries
-	if rootEntries == nil && len(rootFiles) > 0 {
-		var err error
-		rootEntries, err = getRootEntries(ctx, gitExe, origin, rootFiles)
-		if err != nil {
-			return "", err
-		}
-	}
 
-	return splitDirs(ctx, gitExe, origin, dirs, rootFiles, rootEntries)
+	return splitDirs(ctx, gitExe, origin, dirs, rootFiles)
 }
 
 func discoverPackageDirs(ctx context.Context, gitExe, origin, targetDir string) []string {
@@ -130,12 +120,28 @@ func discoverPackageDirs(ctx context.Context, gitExe, origin, targetDir string) 
 	return dirs
 }
 
-func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles, rootEntries []string) (string, error) {
+func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles []string) (string, error) {
+	// Include rootFiles in rev-list so edits to preserved root files (such as
+	// CONTRIBUTING.md) appear as normal commits in the split history instead of
+	// rewriting prior commit hashes. Commits before the package directory existed
+	// are skipped below when treeOut is empty.
 	revArgs := []string{"-c", "gc.auto=0", "rev-list", "--parents", "--reverse", "--topo-order", origin, "--"}
 	revArgs = append(revArgs, dirs...)
+	revArgs = append(revArgs, rootFiles...)
 	revOutput, err := command.Output(ctx, gitExe, revArgs...)
 	if err != nil {
 		return "", fmt.Errorf("failed to get commit list for %v: %w", dirs, err)
+	}
+
+	var rootCommits map[string]bool
+	var commitRootEntries map[string][]string
+	if len(rootFiles) > 0 {
+		var err error
+		rootCommits, err = getRootCommits(ctx, gitExe, origin, rootFiles)
+		if err != nil {
+			return "", err
+		}
+		commitRootEntries = make(map[string][]string)
 	}
 
 	commitMap := make(map[string]string)
@@ -172,18 +178,46 @@ func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles, root
 			continue
 		}
 
+		var rootEntries []string
+		var rootEntryNames map[string]bool
+		if len(rootFiles) > 0 {
+			var ok bool
+			// Because rootFiles are in the rev-list pathspec, any single-parent edge
+			// (parents[0] -> c) whose target is not in rootCommits has identical root-file
+			// blobs on both ends, so we can reuse the parent's cached entries. Root commits,
+			// merge commits (whose resolved root files may differ from parents[0]), commits
+			// whose parent was skipped before the package existed, and commits in
+			// rootCommits query git directly. Check ok rather than nil so commits before
+			// any root file existed still cache their empty slice.
+			if len(parents) == 1 && !rootCommits[c] {
+				rootEntries, ok = commitRootEntries[parents[0]]
+			}
+			if !ok {
+				var err error
+				rootEntries, err = getRootEntries(ctx, gitExe, c, rootFiles)
+				if err != nil {
+					return "", err
+				}
+			}
+			commitRootEntries[c] = rootEntries
+			rootEntryNames = make(map[string]bool, len(rootEntries))
+			for _, entry := range rootEntries {
+				if _, filename, ok := strings.Cut(entry, "\t"); ok {
+					rootEntryNames[filename] = true
+				}
+			}
+		}
+
+		// Drop package-local files that collide with root files present at this commit
+		// so mktree does not receive duplicate entries.
 		var currentEntries []string
 		for entry := range strings.SplitSeq(treeOut, "\n") {
 			entry = strings.TrimSpace(entry)
 			if entry == "" {
 				continue
 			}
-			parts := strings.Split(entry, "\t")
-			if len(parts) >= 2 {
-				filename := parts[len(parts)-1]
-				if slices.Contains(rootFiles, filename) {
-					continue
-				}
+			if _, filename, ok := strings.Cut(entry, "\t"); ok && rootEntryNames[filename] {
+				continue
 			}
 			currentEntries = append(currentEntries, entry)
 		}
@@ -270,18 +304,39 @@ func splitDirs(ctx context.Context, gitExe, origin string, dirs, rootFiles, root
 	return lastNewCommit, nil
 }
 
-func getRootEntries(ctx context.Context, gitExe, origin string, rootFiles []string) ([]string, error) {
-	var entries []string
-	for _, f := range rootFiles {
-		out, err := command.Output(ctx, gitExe, "-c", "gc.auto=0", "ls-tree", origin, "--", f)
-		if err != nil {
-			return nil, fmt.Errorf("failed to ls-tree for %s at %s: %w", f, origin, err)
+// getRootCommits returns the set of commits reachable from origin that modified
+// any of rootFiles.
+func getRootCommits(ctx context.Context, gitExe, origin string, rootFiles []string) (map[string]bool, error) {
+	// Use --full-history so merges that modified root files relative to any
+	// parent are not pruned by default TREESAME simplification.
+	args := append([]string{"-c", "gc.auto=0", "rev-list", "--full-history", origin, "--"}, rootFiles...)
+	out, err := command.Output(ctx, gitExe, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list root file commits at %s: %w", origin, err)
+	}
+	commits := make(map[string]bool)
+	for line := range strings.SplitSeq(out, "\n") {
+		if sha := strings.TrimSpace(line); sha != "" {
+			commits[sha] = true
 		}
-		for line := range strings.SplitSeq(out, "\n") {
-			line = strings.TrimSpace(line)
-			if line != "" {
-				entries = append(entries, line)
-			}
+	}
+	return commits, nil
+}
+
+// getRootEntries returns git tree entries for any rootFiles present at commit.
+// Missing files are omitted without error so commits predating a root file
+// still split cleanly.
+func getRootEntries(ctx context.Context, gitExe, commit string, rootFiles []string) ([]string, error) {
+	args := append([]string{"-c", "gc.auto=0", "ls-tree", commit, "--"}, rootFiles...)
+	out, err := command.Output(ctx, gitExe, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to ls-tree root files at %s: %w", commit, err)
+	}
+	var entries []string
+	for line := range strings.SplitSeq(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			entries = append(entries, line)
 		}
 	}
 	return entries, nil

@@ -32,21 +32,26 @@ func TestAnnotateMethod_RoutingFieldTypes(t *testing.T) {
 	inputType := api.NewTestMessage("RouteRequest").
 		WithPackage("google.cloud.test.v1").
 		WithFields(
-			api.NewTestField("name").WithType(api.TypezString),
 			api.NewTestField("page_size").WithType(api.TypezInt32),
 			api.NewTestField("ext_mode").WithEnumType(extEnum),
+		).
+		WithOneOfs(
+			api.NewTestOneOf("target").WithFields(
+				api.NewTestField("bucket").WithType(api.TypezString),
+				api.NewTestField("project_num").WithType(api.TypezInt64),
+			),
 		)
 	outputType := api.NewTestMessage("RouteResponse").
 		WithPackage("google.cloud.test.v1")
 
-	httpScalarMethod := api.NewTestMethod("GetTarget").
+	httpOneOfMethod := api.NewTestMethod("GetTarget").
 		WithInput(inputType).
 		WithOutput(outputType).
 		WithVerb("GET").
 		WithPathTemplate(
 			api.NewPathTemplateBuilder().
 				WithLiteral("v1").
-				WithVariableNamed("name").
+				WithVariableNamed("bucket").
 				WithVariableNamed("page_size").
 				Build(),
 		)
@@ -58,12 +63,12 @@ func TestAnnotateMethod_RoutingFieldTypes(t *testing.T) {
 		WithPathTemplate(api.NewPathTemplateBuilder().WithLiteral("v1").WithLiteral("route").Build()).
 		WithRouting(
 			api.NewTestRoutingInfo("mode", api.NewTestRoutingInfoVariant("ext_mode")),
-			api.NewTestRoutingInfo("count", api.NewTestRoutingInfoVariant("page_size")),
+			api.NewTestRoutingInfo("proj", api.NewTestRoutingInfoVariant("project_num")),
 		)
 
 	service := api.NewTestService("TestService").
 		WithPackage("google.cloud.test.v1").
-		WithMethods(httpScalarMethod, explicitExtMethod)
+		WithMethods(httpOneOfMethod, explicitExtMethod)
 	model := api.NewTestAPI([]*api.Message{inputType, outputType}, []*api.Enum{extEnum}, []*api.Service{service}).
 		WithPackageName("google.cloud.test.v1")
 	if err := api.CrossReference(model); err != nil {
@@ -88,7 +93,7 @@ func TestAnnotateMethod_RoutingFieldTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gotHTTP := httpScalarMethod.Codec().(*methodAnnotations)
+	gotHTTP := httpOneOfMethod.Codec().(*methodAnnotations)
 	if len(gotHTTP.PathBindings) != 0 {
 		t.Errorf("grpc-client PathBindings = %d, want 0", len(gotHTTP.PathBindings))
 	}
@@ -97,10 +102,18 @@ func TestAnnotateMethod_RoutingFieldTypes(t *testing.T) {
 	}
 	wantHTTPParams := []*routingParam{
 		{
-			RoutingKey: "name",
+			RoutingKey: "bucket",
 			Variants: []*routingParamVariant{
 				{
-					FieldSteps:       []*routingFieldStep{{PropertyName: "name"}},
+					FieldSteps: []*routingFieldStep{
+						{
+							PropertyName:   "target",
+							IsOneOf:        true,
+							OneOfCaseName:  "bucket",
+							OneOfValueType: "Swift.String",
+						},
+					},
+					IsOptional:       true,
 					MatchingSegments: []string{".multiWildcard"},
 					Last:             true,
 				},
@@ -119,7 +132,7 @@ func TestAnnotateMethod_RoutingFieldTypes(t *testing.T) {
 		},
 	}
 	if diff := cmp.Diff(wantHTTPParams, gotHTTP.RoutingParams); diff != "" {
-		t.Errorf("httpScalarMethod.RoutingParams mismatch (-want +got):\n%s", diff)
+		t.Errorf("httpOneOfMethod.RoutingParams mismatch (-want +got):\n%s", diff)
 	}
 
 	svcAnn := service.Codec().(*serviceAnnotations)
@@ -141,11 +154,19 @@ func TestAnnotateMethod_RoutingFieldTypes(t *testing.T) {
 			},
 		},
 		{
-			RoutingKey: "count",
+			RoutingKey: "proj",
 			Variants: []*routingParamVariant{
 				{
-					FieldSteps:      []*routingFieldStep{{PropertyName: "pageSize"}},
+					FieldSteps: []*routingFieldStep{
+						{
+							PropertyName:   "target",
+							IsOneOf:        true,
+							OneOfCaseName:  "projectNum",
+							OneOfValueType: "Swift.Int64",
+						},
+					},
 					ConvertToString: true,
+					IsOptional:      true,
 					Last:            true,
 				},
 			},

@@ -18,7 +18,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
@@ -41,6 +43,7 @@ var (
 	errMissingLibraryOrAllFlag = errors.New("must specify library name or use --all flag")
 	errBothLibraryAndAllFlag   = errors.New("cannot specify both library name and --all flag")
 	errSkipGenerate            = errors.New("library has skip_generate set, remove it to generate")
+	errAllSkipGenerate         = errors.New("no libraries to generate: all libraries have skip_generate set")
 	errNoPreviewVariant        = errors.New("library does not have a preview variant")
 	errUnsupportedLanguage     = errors.New("language does not support generation")
 )
@@ -96,11 +99,6 @@ latest API definitions is:
 }
 
 func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName string) error {
-	sources, err := LoadSources(ctx, cfg.Sources)
-	if err != nil {
-		return err
-	}
-
 	isPreview := isPreviewName(libraryName)
 	baseName := trimPreviewName(libraryName)
 
@@ -111,7 +109,7 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 		if !all && isPreview && lib.Name == baseName && lib.Preview == nil {
 			return fmt.Errorf("%w: %q", errNoPreviewVariant, baseName)
 		}
-		if !shouldGenerate(lib, all, libraryName) {
+		if !shouldGenerate(cfg.Language, lib, all, libraryName) {
 			continue
 		}
 		prepared, err := applyDefaults(cfg.Language, lib, cfg.Default)
@@ -120,7 +118,7 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 		}
 		if !all && isPreview {
 			prepared = resolvePreview(prepared, cfg.Language)
-		} else if all && lib.Preview != nil {
+		} else if all && shouldGeneratePreview(cfg.Language, lib) {
 			// Generate both stable and preview libraries by first appending the
 			// resolved library config for the preview variant.
 			libraries = append(libraries, resolvePreview(prepared, cfg.Language))
@@ -129,20 +127,65 @@ func runGenerate(ctx context.Context, cfg *config.Config, all bool, libraryName 
 	}
 	if len(libraries) == 0 {
 		if all {
-			return errors.New("no libraries to generate: all libraries have skip_generate set")
+			if !supportsTombstone(cfg.Language) && len(cfg.Libraries) > 0 && !slices.ContainsFunc(cfg.Libraries, func(lib *config.Library) bool {
+				return lib.SkipGenerate || !lib.Offboarded
+			}) {
+				slog.Info("skipping all libraries: all libraries are offboarded")
+				return nil
+			}
+			return errAllSkipGenerate
 		}
 		for _, lib := range cfg.Libraries {
-			if lib.Name == baseName {
+			if lib.Name != baseName {
+				continue
+			}
+			if lib.SkipGenerate || (isPreview && lib.Preview != nil && lib.Preview.SkipGenerate) {
 				return fmt.Errorf("%w: %q", errSkipGenerate, libraryName)
 			}
+			slog.Info("skipping offboarded library", "library", libraryName)
+			return nil
 		}
 		return fmt.Errorf("%w: %q", ErrLibraryNotFound, libraryName)
 	}
 
+	srcs, err := loadGenerateSources(ctx, cfg, libraries)
+	if err != nil {
+		return err
+	}
 	if err := cleanLibraries(cfg.Language, libraries); err != nil {
 		return err
 	}
-	return generateLibraries(ctx, cfg, libraries, sources)
+	return generateLibraries(ctx, cfg, libraries, srcs)
+}
+
+func loadGenerateSources(ctx context.Context, cfg *config.Config, libraries []*config.Library) (*sources.Sources, error) {
+	if slices.ContainsFunc(libraries, func(lib *config.Library) bool {
+		return !lib.Offboarded
+	}) {
+		return LoadSources(ctx, cfg.Sources)
+	}
+	srcs := &sources.Sources{}
+	if !needsDocIndexGoogleapis(cfg) {
+		return srcs, nil
+	}
+	if cfg.Sources == nil || cfg.Sources.Googleapis == nil {
+		return nil, ErrMissingGoogleapisSource
+	}
+	dir, err := fetchSource(ctx, cfg.Sources.Googleapis, googleapisRepo)
+	if err != nil {
+		return nil, err
+	}
+	if dir == "" {
+		return nil, ErrMissingGoogleapisSource
+	}
+	srcs.Googleapis = dir
+	return srcs, nil
+}
+
+// supportsTombstone reports whether language has explicit offboarding support
+// that generates and releases a tombstone version of offboarded libraries.
+func supportsTombstone(language string) bool {
+	return language == config.LanguageRust || language == config.LanguageSwift
 }
 
 // cleanLibraries iterates over all the given libraries sequentially,
@@ -402,15 +445,21 @@ func deriveAPIPath(language string, name string) string {
 	}
 }
 
-func shouldGenerate(lib *config.Library, all bool, libraryName string) bool {
-	isPreview := isPreviewName(libraryName)
-	if lib.SkipGenerate && !isPreview {
+func shouldGenerate(language string, lib *config.Library, all bool, libraryName string) bool {
+	if !all && lib.Name != trimPreviewName(libraryName) {
 		return false
 	}
-	if isPreview && lib.Preview != nil && lib.Preview.SkipGenerate {
+	if lib.SkipGenerate || (!supportsTombstone(language) && lib.Offboarded) {
 		return false
 	}
-	return all || lib.Name == libraryName || (isPreview && lib.Name == trimPreviewName(libraryName))
+	if isPreviewName(libraryName) {
+		return shouldGeneratePreview(language, lib)
+	}
+	return true
+}
+
+func shouldGeneratePreview(language string, lib *config.Library) bool {
+	return lib.Preview != nil && !lib.Preview.SkipGenerate && (supportsTombstone(language) || !lib.Preview.Offboarded)
 }
 
 func isPreviewName(libraryName string) bool {

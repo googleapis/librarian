@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -48,7 +49,7 @@ func ParseOpenAPI(cfg *ModelConfig) (*api.API, error) {
 	if err != nil {
 		return nil, err
 	}
-	return makeAPIForOpenAPI(serviceConfig, model)
+	return makeAPIForOpenAPI(serviceConfig, filepath.ToSlash(cfg.SpecificationSource), model)
 }
 
 func createDocModel(contents []byte) (*libopenapi.DocumentModel[v3.Document], error) {
@@ -63,7 +64,7 @@ func createDocModel(contents []byte) (*libopenapi.DocumentModel[v3.Document], er
 	return docModel, nil
 }
 
-func makeAPIForOpenAPI(serviceConfig *serviceconfig.Service, model *libopenapi.DocumentModel[v3.Document]) (*api.API, error) {
+func makeAPIForOpenAPI(serviceConfig *serviceconfig.Service, sourceFile string, model *libopenapi.DocumentModel[v3.Document]) (*api.API, error) {
 	result := api.NewAPIBuilder().
 		WithTitle(model.Model.Info.Title).
 		WithDescription(model.Model.Info.Description).
@@ -114,6 +115,9 @@ func makeAPIForOpenAPI(serviceConfig *serviceconfig.Service, model *libopenapi.D
 	err := makeServices(result, model, packageName, serviceName)
 	if err != nil {
 		return nil, err
+	}
+	if sourceFile != "" {
+		indexOpenAPISourceLocations(result, sourceFile, packageName, serviceName, model)
 	}
 	return result.BuildWithoutValidations(), nil
 }

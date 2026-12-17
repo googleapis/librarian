@@ -27,6 +27,12 @@ func TestMessageNames(t *testing.T) {
 	r := sample.Replication()
 	a := sample.Automatic()
 	f := api.NewTestMessage("Function").WithPackage("google.cloud.functions.v2")
+	computeDuration := api.NewTestMessage("Duration").WithPackage("google.cloud.compute.v1")
+	nestedDuration := api.NewTestMessage("Duration").WithPackage("google.cloud.compute.v1").WithParent(api.NewTestMessage("Parent"))
+	wktDuration := api.NewTestMessage("Duration").WithPackage("google.protobuf")
+	wktTimestamp := api.NewTestMessage("Timestamp").WithPackage("google.protobuf")
+	wktParent := api.NewTestMessage("Field").WithPackage("google.protobuf")
+	wktNested := api.NewTestMessage("Nested").WithPackage("google.protobuf").WithParent(wktParent)
 
 	for _, test := range []struct {
 		name    string
@@ -36,6 +42,11 @@ func TestMessageNames(t *testing.T) {
 		{name: "Replication", message: r, want: "Replication"},
 		{name: "Automatic", message: a, want: "Replication_Automatic"},
 		{name: "Function", message: f, want: "Function$"},
+		{name: "ComputeDuration", message: computeDuration, want: "Duration$"},
+		{name: "NestedDuration", message: nestedDuration, want: "Parent_Duration"},
+		{name: "WktDuration", message: wktDuration, want: "WktDuration"},
+		{name: "WktTimestamp", message: wktTimestamp, want: "WktTimestamp"},
+		{name: "WktNested", message: wktNested, want: "WktField_Nested"},
 		{name: "SecretPayload", message: sample.SecretPayload(), want: "SecretPayload"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -49,6 +60,11 @@ func TestMessageNames(t *testing.T) {
 func TestEnumNames(t *testing.T) {
 	nested := api.NewTestEnum("State").WithParent(api.NewTestMessage("SecretVersion"))
 	nonNested := api.NewTestEnum("Code")
+	reservedDuration := api.NewTestEnum("Duration").WithPackage("google.cloud.example.v1")
+	wktNullValue := api.NewTestEnum("NullValue").WithPackage("google.protobuf")
+	wktSyntax := api.NewTestEnum("Syntax").WithPackage("google.protobuf")
+	wktField := api.NewTestMessage("Field").WithPackage("google.protobuf")
+	wktNested := api.NewTestEnum("Kind").WithPackage("google.protobuf").WithParent(wktField)
 
 	for _, test := range []struct {
 		name string
@@ -57,6 +73,10 @@ func TestEnumNames(t *testing.T) {
 	}{
 		{name: "non-nested", enum: nonNested, want: "Code"},
 		{name: "nested", enum: nested, want: "SecretVersion_State"},
+		{name: "reserved Duration", enum: reservedDuration, want: "Duration$"},
+		{name: "wkt NullValue", enum: wktNullValue, want: "WktNullValue"},
+		{name: "wkt Syntax", enum: wktSyntax, want: "WktSyntax"},
+		{name: "wkt nested", enum: wktNested, want: "WktField_Kind"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := enumName(test.enum); got != test.want {
@@ -88,8 +108,8 @@ func TestResolveMessageName(t *testing.T) {
 	}{
 		{name: "CreateSecretRequest", message: message, want: "CreateSecretRequest"},
 		{name: "Empty", message: empty, want: "void"},
-		{name: "Timestamp", message: timestamp, want: "Timestamp"},
-		{name: "Duration", message: duration, want: "Duration"},
+		{name: "Timestamp", message: timestamp, want: "WktTimestamp"},
+		{name: "Duration", message: duration, want: "WktDuration"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := annotate.resolveMessageName(test.message, true)
@@ -185,8 +205,8 @@ func TestResolveMessageNameImportPrefixes(t *testing.T) {
 		want    string
 	}{
 		{name: "Status", message: status, want: "Status"},
-		{name: "Timestamp", message: timestamp, want: "protobuf.Timestamp"},
-		{name: "Duration", message: duration, want: "protobuf.Duration"},
+		{name: "Timestamp", message: timestamp, want: "protobuf.WktTimestamp"},
+		{name: "Duration", message: duration, want: "protobuf.WktDuration"},
 		{name: "DayOfWeek", message: dayOfWeek, want: "type.DayOfWeek"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

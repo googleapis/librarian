@@ -15,15 +15,13 @@
 package rust
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	libconfig "github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateServerStreaming(t *testing.T) {
@@ -61,19 +59,6 @@ func TestGenerateServerStreaming(t *testing.T) {
 	}
 	if err := Generate(t.Context(), model, outDir, cfg); err != nil {
 		t.Fatal(err)
-	}
-
-	files := make(map[string]string)
-	readFile := func(relPath string) string {
-		if content, ok := files[relPath]; ok {
-			return content
-		}
-		b, err := os.ReadFile(filepath.Join(outDir, relPath))
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[relPath] = string(b)
-		return files[relPath]
 	}
 
 	for _, test := range []struct {
@@ -299,8 +284,8 @@ prost.workspace      = true
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			content := readFile(test.file)
-			got := extractBlock(t, content, test.startStr, test.endStr)
+			content := testhelper.ReadFile(t, outDir, test.file)
+			got := testhelper.ExtractBlock(t, content, test.startStr, test.endStr)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -308,30 +293,24 @@ prost.workspace      = true
 	}
 
 	t.Run("builder: does not generate auto_populate for server streaming", func(t *testing.T) {
-		builderContent := readFile("src/builder.rs")
-		if strings.Contains(builderContent, "auto_populate") {
-			t.Errorf("expected builder.rs not to contain auto_populate helper for server streaming method")
-		}
+		builderContent := testhelper.ReadFile(t, outDir, "src/builder.rs")
+		testhelper.CheckNotContains(t, "src/builder.rs", builderContent, "auto_populate")
 	})
 
 	t.Run("builder: contains use crate::Result and RequestBuilder for server streaming", func(t *testing.T) {
-		builderContent := readFile("src/builder.rs")
-		if !strings.Contains(builderContent, "use crate::Result;") {
-			t.Errorf("expected builder.rs to contain 'use crate::Result;' for server-streaming method")
-		}
-		if !strings.Contains(builderContent, "pub(crate) struct RequestBuilder<") {
-			t.Errorf("expected builder.rs to contain 'pub(crate) struct RequestBuilder<' for server-streaming method")
-		}
-		if strings.Contains(builderContent, "BidiStreamBuilder") {
-			t.Errorf("expected builder.rs not to contain 'BidiStreamBuilder' for server-streaming only service")
-		}
+		builderContent := testhelper.ReadFile(t, outDir, "src/builder.rs")
+		testhelper.CheckContains(t, "src/builder.rs", builderContent,
+			"use crate::Result;",
+			"pub(crate) struct RequestBuilder<",
+		)
+		testhelper.CheckNotContains(t, "src/builder.rs", builderContent, "BidiStreamBuilder")
 	})
 
 	t.Run("tracing: contains allow(dead_code) on duration for server-streaming only service", func(t *testing.T) {
-		tracingContent := readFile("src/tracing.rs")
-		if !strings.Contains(tracingContent, "#[allow(dead_code)]\n    duration: gaxi::observability::DurationMetric,") {
-			t.Errorf("expected tracing.rs to contain allow(dead_code) on duration metric")
-		}
+		tracingContent := testhelper.ReadFile(t, outDir, "src/tracing.rs")
+		testhelper.CheckContains(t, "src/tracing.rs", tracingContent,
+			"#[allow(dead_code)]\n    duration: gaxi::observability::DurationMetric,",
+		)
 	})
 }
 
@@ -369,19 +348,6 @@ func TestGenerateGrpcClientServerStreaming(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	files := make(map[string]string)
-	readFile := func(relPath string) string {
-		if content, ok := files[relPath]; ok {
-			return content
-		}
-		b, err := os.ReadFile(filepath.Join(outDir, relPath))
-		if err != nil {
-			t.Fatal(err)
-		}
-		files[relPath] = string(b)
-		return files[relPath]
-	}
-
 	for _, test := range []struct {
 		name     string
 		file     string
@@ -413,8 +379,8 @@ func TestGenerateGrpcClientServerStreaming(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			content := readFile(test.file)
-			got := extractBlock(t, content, test.startStr, test.endStr)
+			content := testhelper.ReadFile(t, outDir, test.file)
+			got := testhelper.ExtractBlock(t, content, test.startStr, test.endStr)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}

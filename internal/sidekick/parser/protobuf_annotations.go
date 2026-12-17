@@ -60,6 +60,16 @@ func parseOperationInfo(packagez string, m *descriptorpb.MethodDescriptorProto) 
 		Build()
 }
 
+func parseOperationService(m *descriptorpb.MethodDescriptorProto) string {
+	if !proto.HasExtension(m.GetOptions(), eOperationService) {
+		return ""
+	}
+	if svc, ok := proto.GetExtension(m.GetOptions(), eOperationService).(string); ok {
+		return svc
+	}
+	return ""
+}
+
 func parsePathInfo(m *descriptorpb.MethodDescriptorProto, model *api.APIBuilder) (*api.PathInfo, error) {
 	eHTTP := proto.GetExtension(m.GetOptions(), eHttp)
 	httpRule := eHTTP.(*httpRule)
@@ -212,6 +222,14 @@ func parseAPIVersion(serviceID string, m proto.Message) string {
 		return version
 	}
 	panic(fmt.Sprintf("bad api_version type, this is unexpected as protoc validates the `google.api.api_version` type. serviceID=%s, apiVersion=%q", serviceID, apiVersion))
+}
+
+func protobufFieldFormatUUID4(field *descriptorpb.FieldDescriptorProto) bool {
+	if !proto.HasExtension(field.GetOptions(), eFieldInfo) {
+		return false
+	}
+	info, ok := proto.GetExtension(field.GetOptions(), eFieldInfo).(*fieldInfo)
+	return ok && info.GetFormat() == fieldInfoUUID4
 }
 
 func protobufIsAutoPopulated(field *descriptorpb.FieldDescriptorProto) bool {

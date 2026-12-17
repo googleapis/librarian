@@ -588,10 +588,6 @@ type JavaModule struct {
 	// GroupID is the Maven group ID, defaults to "com.google.cloud".
 	GroupID string `yaml:"group_id,omitempty"`
 
-	// IssueTrackerOverride allows the "issue_tracker" field in .repo-metadata.json
-	// to be overridden.
-	IssueTrackerOverride string `yaml:"issue_tracker_override,omitempty"`
-
 	// ReleasedVersion is the last released version of the library.
 	// If omitted, it will be derived from the library version.
 	// Note: It assumes a minor bump from the previous '.0' version

@@ -27,7 +27,11 @@ Determine if you are reviewing an open PR or local changes.
 - Run `git log -n 1` to understand the context if a commit has already been made locally.
 
 **For both:**
-- Cross-reference the changes with project conventions in `CONTRIBUTING.md` and `doc/howwewritego.md` if necessary.
+- **REQUIRED:** Before analyzing the diff, read the applicable style guides
+  directly from the repository:
+  - [`doc/howwewritego.md`](/doc/howwewritego.md) whenever `.go` files are modified.
+  - [`doc/styleguide/markdown-style-guide.md`](/doc/styleguide/markdown-style-guide.md) whenever `.md` files are modified.
+  - [`CONTRIBUTING.md`](/CONTRIBUTING.md) (especially `## Commit messages`) for PR descriptions and commit conventions.
 
 ### 2. Analyze the Changes
 Check the diff rigorously against the project's standards defined in `doc/howwewritego.md` and `CONTRIBUTING.md`:

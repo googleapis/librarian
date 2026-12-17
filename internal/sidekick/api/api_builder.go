@@ -18,6 +18,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // APIBuilder constructs an [API].
@@ -45,6 +46,8 @@ func NewAPIBuilder() *APIBuilder {
 }
 
 // NewAPIBuilderFrom creates a new [APIBuilder] initialized from an existing [API].
+// Building from the returned builder rebinds reachable elements' model back-pointers
+// to the newly constructed [API].
 func NewAPIBuilderFrom(a *API) *APIBuilder {
 	b := NewAPIBuilder()
 	if a == nil {
@@ -56,6 +59,7 @@ func NewAPIBuilderFrom(a *API) *APIBuilder {
 		title:               a.title,
 		description:         a.description,
 		revision:            a.revision,
+		version:             a.version,
 		services:            slices.Clone(a.services),
 		messages:            slices.Clone(a.messages),
 		externalMessages:    slices.Clone(a.externalMessages),
@@ -74,6 +78,7 @@ func NewAPIBuilderFrom(a *API) *APIBuilder {
 		phpNamespace:        a.phpNamespace,
 		csharpNamespace:     a.csharpNamespace,
 		goPackage:           a.goPackage,
+		sourceLocations:     maps.Clone(a.sourceLocations),
 	}
 	if b.a.serviceByID == nil {
 		b.a.serviceByID = make(map[string]*Service)
@@ -149,6 +154,17 @@ func (b *APIBuilder) Description() string {
 func (b *APIBuilder) WithRevision(revision string) *APIBuilder {
 	b.a.revision = revision
 	return b
+}
+
+// WithVersion sets the API version.
+func (b *APIBuilder) WithVersion(version string) *APIBuilder {
+	b.a.version = version
+	return b
+}
+
+// Version returns the API version currently set on the builder.
+func (b *APIBuilder) Version() string {
+	return b.a.version
 }
 
 // WithServices sets the services slice.
@@ -297,6 +313,30 @@ func (b *APIBuilder) GoPackage() string {
 	return b.a.goPackage
 }
 
+// AddSourceLocation registers the defining specification file and 1-based line
+// number for id (normalizing away leading ".").
+func (b *APIBuilder) AddSourceLocation(id string, loc SourceLocation) *APIBuilder {
+	if b.a.sourceLocations == nil {
+		b.a.sourceLocations = make(map[string]SourceLocation)
+	}
+	b.a.sourceLocations[strings.TrimLeft(id, ".")] = loc
+	return b
+}
+
+// WithSourceLocations replaces the source location index across parsed
+// specification files.
+func (b *APIBuilder) WithSourceLocations(locations map[string]SourceLocation) *APIBuilder {
+	if locations == nil {
+		b.a.sourceLocations = nil
+		return b
+	}
+	b.a.sourceLocations = make(map[string]SourceLocation, len(locations))
+	for id, loc := range locations {
+		b.a.sourceLocations[strings.TrimLeft(id, ".")] = loc
+	}
+	return b
+}
+
 // LoadWellKnownTypes populates well-known types into the symbol tables.
 func (b *APIBuilder) LoadWellKnownTypes() *APIBuilder {
 	b.a.loadWellKnownTypes()
@@ -382,20 +422,38 @@ func (b *APIBuilder) AllMaps() iter.Seq[*Map] {
 	return b.a.AllMaps()
 }
 
-// UpdatePackageName sets the package name from the first service, message, or
-// enum if it is not already set.
+// UpdatePackageName sets the package name from the first non-mixin service,
+// message, or enum if it is not already set, falling back to well-known mixin
+// packages when no other package is present.
 func (b *APIBuilder) UpdatePackageName() *APIBuilder {
 	if b.a.packageName != "" {
 		return b
 	}
-	if len(b.a.services) > 0 {
-		b.a.packageName = b.a.services[0].Package()
-	} else if len(b.a.messages) > 0 {
-		b.a.packageName = b.a.messages[0].Package()
-	} else if len(b.a.enums) > 0 {
-		b.a.packageName = b.a.enums[0].Package()
+	if pkg := b.findPackageName(false); pkg != "" {
+		b.a.packageName = pkg
+		return b
 	}
+	b.a.packageName = b.findPackageName(true)
 	return b
+}
+
+func (b *APIBuilder) findPackageName(allowMixin bool) string {
+	for _, s := range b.a.services {
+		if pkg := s.Package(); pkg != "" && (allowMixin || !isWellKnownMixinPackage(pkg)) {
+			return pkg
+		}
+	}
+	for _, m := range b.a.messages {
+		if pkg := m.Package(); pkg != "" && (allowMixin || !isWellKnownMixinPackage(pkg)) {
+			return pkg
+		}
+	}
+	for _, e := range b.a.enums {
+		if pkg := e.Package(); pkg != "" && (allowMixin || !isWellKnownMixinPackage(pkg)) {
+			return pkg
+		}
+	}
+	return ""
 }
 
 // AddDiscoveryLroAnnotations attaches Discovery LRO metadata to LRO-returning
@@ -443,7 +501,9 @@ func (b *APIBuilder) WithCommentOverrides(overrides []DocumentationOverride) *AP
 // runs `Build`) or adding extra types to an already-built [API] without
 // re-running validation.
 func (b *APIBuilder) BuildWithoutValidations() *API {
-	return &NewAPIBuilderFrom(&b.a).a
+	model := &NewAPIBuilderFrom(&b.a).a
+	model.bindModel()
+	return model
 }
 
 // Build runs pagination detection, recursive field labeling, cross-referencing,

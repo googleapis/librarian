@@ -862,13 +862,6 @@ func TestAddLibraryCommand_Java(t *testing.T) {
 			APIs: []*config.API{
 				{
 					Path: "google/cloud/developerconnect/v1",
-					Java: &config.JavaAPI{
-						AdditionalProtos: []*config.AdditionalProto{
-							{
-								Path: "google/cloud/location/locations.proto",
-							},
-						},
-					},
 				},
 			},
 		},
@@ -920,9 +913,6 @@ func TestAddLibraryCommand_Php(t *testing.T) {
 					Path: "google/cloud/developerconnect/v1",
 					PHP: &config.PHPAPI{
 						StagingSubdir: "v1",
-						AdditionalProtos: []string{
-							"google/cloud/location/locations.proto",
-						},
 					},
 				},
 			},
@@ -1482,5 +1472,109 @@ func TestAddLibraryCommand_Python_NewLibraryReleasePlease(t *testing.T) {
 	}
 	if diff := cmp.Diff(map[string]string{}, gotBulkManifest); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestAddLibrary_Offboarded(t *testing.T) {
+	googleapisDir, err := filepath.Abs("../testdata/googleapis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name               string
+		language           string
+		existingName       string
+		apiPath            string
+		releasePleaseFiles map[string]string
+	}{
+		{
+			name:         "rust rejects offboarded library",
+			language:     config.LanguageRust,
+			existingName: "google-cloud-secretmanager-v1",
+			apiPath:      "google/cloud/secretmanager/v1",
+		},
+		{
+			name:         "go rejects offboarded library",
+			language:     config.LanguageGo,
+			existingName: "secretmanager",
+			apiPath:      "google/cloud/secretmanager/v1",
+		},
+		{
+			name:         "go rejects preview on offboarded library",
+			language:     config.LanguageGo,
+			existingName: "secretmanager",
+			apiPath:      "preview/google/cloud/secretmanager/v1",
+		},
+		{
+			name:         "python rejects offboarded library without mutating release-please files",
+			language:     config.LanguagePython,
+			existingName: "google-cloud-secretmanager",
+			apiPath:      "google/cloud/secretmanager/v1",
+			releasePleaseFiles: map[string]string{
+				bulkManifestFile:       `{}`,
+				bulkConfigFile:         `{"packages": {}}`,
+				individualManifestFile: `{}`,
+				individualConfigFile:   `{"packages": {}}`,
+			},
+		},
+		{
+			name:         "nodejs rejects offboarded library without mutating release-please files",
+			language:     config.LanguageNodejs,
+			existingName: "google-cloud-secretmanager",
+			apiPath:      "google/cloud/secretmanager/v1",
+			releasePleaseFiles: map[string]string{
+				defaultManifestFile: `{}`,
+				defaultConfigFile:   `{"packages": {}}`,
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			t.Chdir(tmpDir)
+			if len(test.releasePleaseFiles) > 0 {
+				writeTestFiles(t, tmpDir, test.releasePleaseFiles)
+			}
+			cfg := &config.Config{
+				Language: test.language,
+				Sources: &config.Sources{
+					Googleapis: &config.Source{Dir: googleapisDir},
+				},
+				Libraries: []*config.Library{
+					{
+						Name:       test.existingName,
+						Version:    "1.0.0",
+						Offboarded: true,
+					},
+				},
+			}
+			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+				t.Fatal(err)
+			}
+			wantYAML, err := os.ReadFile(config.LibrarianYAML)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			gotErr := Run(t.Context(), "librarian", "add", test.apiPath)
+			if !errors.Is(gotErr, errLibraryOffboarded) {
+				t.Fatalf("Run(add %q) error = %v, want %v", test.apiPath, gotErr, errLibraryOffboarded)
+			}
+			gotYAML, err := os.ReadFile(config.LibrarianYAML)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(string(wantYAML), string(gotYAML)); diff != "" {
+				t.Errorf("librarian.yaml mutated (-want +got):\n%s", diff)
+			}
+			for name, wantContent := range test.releasePleaseFiles {
+				gotContent, err := os.ReadFile(filepath.Join(tmpDir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff(wantContent, string(gotContent)); diff != "" {
+					t.Errorf("%s mutated (-want +got):\n%s", name, diff)
+				}
+			}
+		})
 	}
 }

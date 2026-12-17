@@ -30,12 +30,13 @@ func TestAPI(t *testing.T) {
 	r1 := NewResourceBuilder().WithType("test.googleapis.com/R1").Build()
 	r2 := NewResourceBuilder().WithType("test.googleapis.com/R2").Build()
 
-	got := NewAPIBuilder().
+	b := NewAPIBuilder().
 		WithName("test").
 		WithPackageName("testpkg").
 		WithTitle("Test API").
 		WithDescription("Test description.").
 		WithRevision("v1").
+		WithVersion("v1beta1").
 		WithRubyPackage("Test::V1").
 		WithPhpNamespace("Test\\V1").
 		WithCsharpNamespace("Test.V1").
@@ -52,8 +53,11 @@ func TestAPI(t *testing.T) {
 		AddMessage(msg1).
 		AddEnum(en).
 		AddService(svc).
-		AddResource(r1).
-		BuildWithoutValidations()
+		AddResource(r1)
+	if b.Version() != "v1beta1" {
+		t.Errorf("APIBuilder.Version() = %q, want %q", b.Version(), "v1beta1")
+	}
+	got := b.BuildWithoutValidations()
 
 	got.SetAnnotations("api-codec")
 
@@ -63,6 +67,7 @@ func TestAPI(t *testing.T) {
 		title:               "Test API",
 		description:         "Test description.",
 		revision:            "v1",
+		version:             "v1beta1",
 		rubyPackage:         "Test::V1",
 		phpNamespace:        "Test\\V1",
 		csharpNamespace:     "Test.V1",
@@ -82,34 +87,51 @@ func TestAPI(t *testing.T) {
 		mapByID:             map[string]*Map{},
 		codec:               "api-codec",
 	}
-	if diff := cmp.Diff(want, got, allowUnexported()); diff != "" {
+	if diff := cmp.Diff(want, got, allowUnexported(), ignoreModels()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
-	if got.Name() != want.name || got.PackageName() != want.packageName || got.Title() != want.title || got.Description() != want.description || got.Revision() != want.revision || got.RubyPackage() != want.rubyPackage || got.PhpNamespace() != want.phpNamespace || got.CsharpNamespace() != want.csharpNamespace || got.GoPackage() != want.goPackage || got.QuickstartService() != svc || got.Codec() != "api-codec" {
-		t.Errorf("unexpected API fields: %+v", got)
+	gotViaGetters := &API{
+		name:                got.Name(),
+		packageName:         got.PackageName(),
+		title:               got.Title(),
+		description:         got.Description(),
+		revision:            got.Revision(),
+		version:             got.Version(),
+		rubyPackage:         got.RubyPackage(),
+		phpNamespace:        got.PhpNamespace(),
+		csharpNamespace:     got.CsharpNamespace(),
+		goPackage:           got.GoPackage(),
+		messages:            got.Messages(),
+		externalMessages:    got.ExternalMessages(),
+		enums:               got.Enums(),
+		externalEnums:       got.ExternalEnums(),
+		services:            got.Services(),
+		resourceDefinitions: got.ResourceDefinitions(),
+		quickstartService:   got.QuickstartService(),
+		messageByID:         map[string]*Message{".test.Msg1": got.Message(".test.Msg1")},
+		enumByID:            map[string]*Enum{".test.En": got.Enum(".test.En")},
+		serviceByID:         map[string]*Service{".test.Svc": got.Service(".test.Svc")},
+		methodByID:          map[string]*Method{},
+		resourceByType:      map[string]*Resource{"test.googleapis.com/R1": got.Resource("test.googleapis.com/R1")},
+		mapByID:             map[string]*Map{},
+		codec:               got.Codec(),
 	}
-	msgs := got.Messages()
-	extMsgs := got.ExternalMessages()
-	enums := got.Enums()
-	extEnums := got.ExternalEnums()
-	svcs := got.Services()
-	resDefs := got.ResourceDefinitions()
-	if len(msgs) != 2 || msgs[0] != msg1 || msgs[1] != msg2 || len(extMsgs) != 1 || extMsgs[0] != extMsg || len(enums) != 1 || enums[0] != en || len(extEnums) != 1 || extEnums[0] != extEn || len(svcs) != 1 || svcs[0] != svc || len(resDefs) != 2 || resDefs[0] != r1 || resDefs[1] != r2 {
-		t.Errorf("API slice inputs were not cloned")
+	if diff := cmp.Diff(want, gotViaGetters, allowUnexported(), ignoreModels()); diff != "" {
+		t.Fatalf("mismatch (-want +got):\n%s", diff)
 	}
 
-	msgs[0] = nil
-	extMsgs[0] = nil
-	enums[0] = nil
-	extEnums[0] = nil
-	svcs[0] = nil
-	resDefs[0] = nil
+	gotViaGetters.messages[0] = nil
+	gotViaGetters.externalMessages[0] = nil
+	gotViaGetters.enums[0] = nil
+	gotViaGetters.externalEnums[0] = nil
+	gotViaGetters.services[0] = nil
+	gotViaGetters.resourceDefinitions[0] = nil
 	if got.Messages()[0] != msg1 || got.ExternalMessages()[0] != extMsg || got.Enums()[0] != en || got.ExternalEnums()[0] != extEn || got.Services()[0] != svc || got.ResourceDefinitions()[0] != r1 {
 		t.Errorf("API slice getters should return defensive copies")
 	}
 
 	a2 := NewAPIBuilderFrom(got).WithName("test2").BuildWithoutValidations()
-	if a2.Name() != "test2" || len(a2.Messages()) != 2 || a2.Message(".test.Msg1") != msg1 {
+	if a2.Name() != "test2" || a2.Version() != want.version || len(a2.Messages()) != 2 || a2.Message(".test.Msg1") != msg1 {
 		t.Errorf("NewAPIBuilderFrom should copy fields, maps, and slices: %+v", a2)
 	}
 
@@ -136,6 +158,85 @@ func TestAPIBuilder_UpdatePackageNameAndBuild(t *testing.T) {
 	}
 	if built.PackageName() != "test.v1" || built.Name() != "books" || built.Title() != "Books API" || built.Description() != "Books API docs." {
 		t.Errorf("unexpected built API metadata: %+v", built)
+	}
+}
+
+func TestAPIBuilder_UpdatePackageName_WellKnownMixins(t *testing.T) {
+	mixinLocationSvc := NewTestService("Locations").WithPackage("google.cloud.location")
+	mixinIAMSvc := NewTestService("IAMPolicy").WithPackage("google.iam.v1")
+	mixinLongrunningSvc := NewTestService("Operations").WithPackage("google.longrunning")
+	mixinLongrunningMsg := NewTestMessage("Operation").WithPackage("google.longrunning")
+	primarySvc := NewTestService("Grafeas").WithPackage("grafeas.v1")
+	primaryMsg := NewTestMessage("Note").WithPackage("grafeas.v1")
+	primaryEnum := NewTestEnum("NoteKind").WithPackage("grafeas.v1")
+
+	for _, test := range []struct {
+		name           string
+		presetPkg      string
+		services       []*Service
+		messages       []*Message
+		enums          []*Enum
+		wantPkg        string
+		skipValidation bool
+	}{
+		{
+			name:     "mixin service before primary service selects primary",
+			services: []*Service{mixinLocationSvc, primarySvc},
+			wantPkg:  "grafeas.v1",
+		},
+		{
+			name:     "primary service before mixin service selects primary",
+			services: []*Service{primarySvc, mixinLocationSvc},
+			wantPkg:  "grafeas.v1",
+		},
+		{
+			name:     "mixin service with message-only primary selects message package",
+			services: []*Service{mixinIAMSvc},
+			messages: []*Message{primaryMsg},
+			wantPkg:  "grafeas.v1",
+		},
+		{
+			name:     "mixin service with enum-only primary selects enum package",
+			services: []*Service{mixinLongrunningSvc},
+			enums:    []*Enum{primaryEnum},
+			wantPkg:  "grafeas.v1",
+		},
+		{
+			name:     "standalone mixin service falls back to mixin package",
+			services: []*Service{mixinLongrunningSvc},
+			wantPkg:  "google.longrunning",
+		},
+		{
+			name:     "standalone mixin message falls back to mixin package",
+			messages: []*Message{mixinLongrunningMsg},
+			wantPkg:  "google.longrunning",
+		},
+		{
+			name:      "pre-set mixin package is preserved",
+			presetPkg: "google.longrunning",
+			services:  []*Service{primarySvc},
+			wantPkg:   "google.longrunning",
+			// primarySvc has package grafeas.v1 while packageName is pre-set to google.longrunning.
+			skipValidation: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			built := NewAPIBuilder().
+				WithPackageName(test.presetPkg).
+				WithServices(test.services...).
+				WithMessages(test.messages...).
+				WithEnums(test.enums...).
+				UpdatePackageName().
+				BuildWithoutValidations()
+			if diff := cmp.Diff(test.wantPkg, built.PackageName()); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+			if !test.skipValidation {
+				if err := Validate(built); err != nil {
+					t.Errorf("Validate() = %v, want nil", err)
+				}
+			}
+		})
 	}
 }
 

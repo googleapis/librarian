@@ -41,7 +41,9 @@ var needsCtorValidation = map[string]string{
 }
 
 // usesCustomEncoding needs to be kept in sync with
-// generator/dart/generated/google_cloud_protobuf/lib/src/protobuf.p.dart.
+// generated/google_cloud_protobuf/lib/src/protobuf.p.dart in
+// googleapis/google-cloud-dart. Each listed type delegates fromJson/toJson to
+// a `_<CodecName>Helper` class (e.g., `_WktDurationHelper`).
 var usesCustomEncoding = map[string]string{
 	".google.protobuf.BoolValue":   "",
 	".google.protobuf.BytesValue":  "",
@@ -69,6 +71,12 @@ var canHaveNullJsonSerialization = map[string]bool{
 }
 
 const (
+	// wellKnownProtobufPackage is the protobuf package for well-known types.
+	wellKnownProtobufPackage = "google.protobuf"
+
+	// wktPrefix is prepended to top-level messages and enums in google.protobuf.
+	wktPrefix = "Wkt"
+
 	// nestedMessageChar is used to concatenate a message and a child message.
 	nestedMessageChar = "_"
 
@@ -125,23 +133,17 @@ var reservedNames = map[string]string{
 	"yield":    "",
 
 	// Names from dart:core to avoid.
-	"bool":   "",
-	"double": "",
+	"bool":     "",
+	"double":   "",
+	"Duration": "",
 }
 
 func messageName(m *api.Message) string {
 	name := strcase.ToCamel(m.Name())
-
-	if m.Parent() == nil {
-		// For top-most symbols, check for conflicts with reserved names.
-		if _, hasConflict := reservedNames[name]; hasConflict {
-			return name + deconflictChar
-		} else {
-			return name
-		}
-	} else {
+	if m.Parent() != nil {
 		return messageName(m.Parent()) + nestedMessageChar + name
 	}
+	return topLevelTypeName(m.Package(), name)
 }
 
 func qualifiedName(m *api.Message) string {
@@ -160,7 +162,18 @@ func fieldName(field *api.Field) string {
 func enumName(e *api.Enum) string {
 	name := strcase.ToCamel(e.Name())
 	if e.Parent() != nil {
-		name = messageName(e.Parent()) + nestedEnumChar + name
+		return messageName(e.Parent()) + nestedEnumChar + name
+	}
+	return topLevelTypeName(e.Package(), name)
+}
+
+func topLevelTypeName(pkg, name string) string {
+	if pkg == wellKnownProtobufPackage {
+		name = wktPrefix + name
+	}
+	// For top-most symbols, check for conflicts with reserved names.
+	if _, hasConflict := reservedNames[name]; hasConflict {
+		return name + deconflictChar
 	}
 	return name
 }

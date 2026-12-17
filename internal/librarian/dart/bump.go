@@ -97,6 +97,9 @@ func Bump(ctx context.Context, cfg *config.Config, all bool, libraryName, versio
 			}
 
 			for _, other := range sorted {
+				if libraryByName[other].Offboarded {
+					continue
+				}
 				if slices.Contains(deps[other], lib) {
 					newDeps := map[string]string{lib: "^" + newVersion}
 					if err := updatePubspecDependencyVersions(libraryByName[other], cfg.Default, newDeps); err != nil {
@@ -111,7 +114,7 @@ func Bump(ctx context.Context, cfg *config.Config, all bool, libraryName, versio
 }
 
 func maybeBumpLibrary(ctx context.Context, cloudDeps []string, newVersions map[string]string, lib *config.Library, defaults *config.Default) (string, error) {
-	if lib.SkipRelease {
+	if lib.SkipRelease || lib.Offboarded {
 		return lib.Version, nil
 	}
 

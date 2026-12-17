@@ -118,9 +118,6 @@ func deriveRepoMetadata(cfg *config.Config, library *config.Library, sourceDir s
 			metadata.APIDescription = library.Java.APIDescriptionOverride
 		}
 		metadata.DistributionName = distributionName(library)
-		if library.Java.IssueTrackerOverride != "" {
-			metadata.IssueTracker = library.Java.IssueTrackerOverride
-		}
 		if library.Java.LibraryTypeOverride != "" {
 			metadata.LibraryType = library.Java.LibraryTypeOverride
 		}

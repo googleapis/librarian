@@ -33,7 +33,9 @@ type Message struct {
 	packagez           string
 	pagination         *PaginationInfo
 	resource           *Resource
-	codec              any
+	// model is the API model this message belongs to.
+	model *API
+	codec any
 }
 
 // Documentation returns the documentation for the message.
@@ -128,6 +130,15 @@ func (m *Message) Pagination() *PaginationInfo {
 // Resource returns the data from the `google.api.resource` annotation.
 func (m *Message) Resource() *Resource {
 	return m.resource
+}
+
+// SourceLocation returns the specification file and 1-based line number
+// where the message is declared.
+func (m *Message) SourceLocation() SourceLocation {
+	if m == nil || m.model == nil {
+		return SourceLocation{}
+	}
+	return m.model.SourceLocation(m.id)
 }
 
 // Codec returns the language-specific annotations.

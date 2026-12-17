@@ -15,17 +15,16 @@
 package swift
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateService_Files(t *testing.T) {
@@ -85,14 +84,9 @@ func TestGenerateServiceSwift_SnippetReference(t *testing.T) {
 	}
 
 	// The file name uses the unmangled name
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Protocol.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Protocol.swift")
 
-	gotBlock := extractBlock(t, contentStr, "public protocol ", "{")
+	gotBlock := testhelper.ExtractBlock(t, contentStr, "public protocol ", "{")
 	wantBlock := `public protocol ProtocolProtocol: Sendable {`
 	if diff := cmp.Diff(wantBlock, gotBlock); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -130,32 +124,17 @@ func TestGenerateService_Delegation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "IAM.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "IAM.swift")
 
-	for _, want := range []string{
+	testhelper.CheckContains(t, "IAM.swift", contentStr,
 		"let inner: any Clients.IAMStub",
 		"var inner: any Clients.IAMStub = try Clients.IAMTransport(options)",
 		"try await self.inner.createRole(request: request, options: options)",
-	} {
-		if !strings.Contains(contentStr, want) {
-			t.Errorf("expected %q in IAM.swift, got:\n%s", want, contentStr)
-		}
-	}
+	)
 
-	transportFilename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "IAM+Transport.swift")
-	transportContent, err := os.ReadFile(transportFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
+	transportContent := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "IAM+Transport.swift")
 	wantNewRequest := "var req = try await self.inner.newRequest(percentEncodedPath: path, query: query, options: options)"
-	if !bytes.Contains(transportContent, []byte(wantNewRequest)) {
-		t.Errorf("expected %q in IAM+Transport.swift, got:\n%s", wantNewRequest, string(transportContent))
-	}
+	testhelper.CheckContains(t, "IAM+Transport.swift", transportContent, wantNewRequest)
 }
 
 func TestGenerateService_SnippetFiles(t *testing.T) {
@@ -247,20 +226,12 @@ func TestGenerateService_WithImports(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expectedDir := filepath.Join(outDir, "Sources", "GoogleCloudTestV1")
-	filename := filepath.Join(expectedDir, "IAM.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "IAM.swift")
 
 	expectedImports := `@_spi(GoogleCloudInternal) public import GoogleCloudExternalV1
 @_spi(GoogleCloudInternal) public import GoogleGax`
 
-	if !strings.Contains(contentStr, expectedImports) {
-		t.Errorf("expected imports block not found in %s. Got content:\n%s", filename, contentStr)
-	}
+	testhelper.CheckContains(t, "IAM.swift", contentStr, expectedImports)
 }
 
 func TestGenerateService_PathParameters(t *testing.T) {
@@ -441,14 +412,9 @@ func TestGenerateService_PathParameters(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudSecretmanagerV1", "SecretManagerService+Transport.swift")
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			contentStr := string(content)
+			contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudSecretmanagerV1", "SecretManagerService+Transport.swift")
 
-			gotBlock := extractBlock(t, contentStr, "let (path, query, configure) = try { () throws -> (Swift.String, [URLQueryItem], (inout GoogleGax._HTTPClientRequest) -> Void) in", "\n      }()")
+			gotBlock := testhelper.ExtractBlock(t, contentStr, "let (path, query, configure) = try { () throws -> (Swift.String, [URLQueryItem], (inout GoogleGax._HTTPClientRequest) -> Void) in", "\n      }()")
 			if diff := cmp.Diff(test.wantBlock, gotBlock); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -545,14 +511,9 @@ func TestGenerateService_Pagination(t *testing.T) {
 func verifyGeneratedService(t *testing.T, outDir string) {
 	t.Helper()
 	// Verify generated Service source code
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudSecretmanagerV1", "SecretManagerService.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudSecretmanagerV1", "SecretManagerService.swift")
 
-	gotMethodOverload := extractBlock(t, contentStr, `  public func listSecretsByItems(
+	gotMethodOverload := testhelper.ExtractBlock(t, contentStr, `  public func listSecretsByItems(
     request: ListSecretsRequest, options: `, "\n  }")
 	wantMethodOverload := `  public func listSecretsByItems(
     request: ListSecretsRequest, options: GoogleGax.RequestOptions
@@ -573,65 +534,33 @@ func verifyGeneratedService(t *testing.T, outDir string) {
 func verifyGeneratedRequest(t *testing.T, outDir string) {
 	t.Helper()
 	// Verify generated Request and Response Messages source code
-	msgFilename := filepath.Join(outDir, "Sources", "GoogleCloudSecretmanagerV1", "ListSecretsRequest.swift")
-	msgContent, err := os.ReadFile(msgFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	msgContentStr := string(msgContent)
+	msgContentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudSecretmanagerV1", "ListSecretsRequest.swift")
 
-	gotRequestMessage := extractBlock(t, msgContentStr, "public struct ListSecretsRequest: ", "{")
-	for _, p := range []string{"Codable", "Equatable", "GoogleWKT._AnyPackable", "Sendable"} {
-		if !strings.Contains(gotRequestMessage, p) {
-			t.Errorf("expected %q in ListSecretsRequest declaration, got: %s", p, gotRequestMessage)
-		}
-	}
-
+	gotRequestMessage := testhelper.ExtractBlock(t, msgContentStr, "public struct ListSecretsRequest: ", "{")
+	testhelper.CheckContains(t, "ListSecretsRequest declaration", gotRequestMessage,
+		"Codable", "Equatable", "GoogleWKT._AnyPackable", "Sendable")
 }
 
 func verifyGeneratedResponse(t *testing.T, outDir string, wantNextPageToken string) {
 	t.Helper()
-	respFilename := filepath.Join(outDir, "Sources", "GoogleCloudSecretmanagerV1", "ListSecretsResponse.swift")
-	respContent, err := os.ReadFile(respFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	respContentStr := string(respContent)
+	respContentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudSecretmanagerV1", "ListSecretsResponse.swift")
 
-	gotResponseMessage := extractBlock(t, respContentStr, "public struct ListSecretsResponse: ", "{")
-	for _, p := range []string{"Codable", "Equatable", "GoogleWKT._AnyPackable", "Sendable"} {
-		if !strings.Contains(gotResponseMessage, p) {
-			t.Errorf("expected %q in ListSecretsResponse declaration, got: %s", p, gotResponseMessage)
-		}
-	}
+	gotResponseMessage := testhelper.ExtractBlock(t, respContentStr, "public struct ListSecretsResponse: ", "{")
+	testhelper.CheckContains(t, "ListSecretsResponse declaration", gotResponseMessage,
+		"Codable", "Equatable", "GoogleWKT._AnyPackable", "Sendable")
 
-	gotExtension := extractBlock(t, respContentStr, "@_spi(GoogleCloudInternal)\nextension ListSecretsResponse: GoogleGax._PaginatedResponse {", "\n}")
+	gotExtension := testhelper.ExtractBlock(t, respContentStr, "@_spi(GoogleCloudInternal)\nextension ListSecretsResponse: GoogleGax._PaginatedResponse {", "\n}")
 	wantGetItems := `  public func _getPaginatedItems() -> [Secret] {
     return self.secrets
   }`
-	if !strings.Contains(gotExtension, wantGetItems) {
-		t.Errorf("expected %q in ListSecretsResponse extension, got:\n%s", wantGetItems, gotExtension)
-	}
-	if !strings.Contains(gotExtension, wantNextPageToken) {
-		t.Errorf("expected %q in ListSecretsResponse extension, got:\n%s", wantNextPageToken, gotExtension)
-	}
-
-	if !strings.Contains(respContentStr, "import GoogleGax") {
-		t.Errorf("expected ListSecretsResponse.swift to import GoogleGax, got:\n%s", respContentStr)
-	}
+	testhelper.CheckContains(t, "ListSecretsResponse extension", gotExtension, wantGetItems, wantNextPageToken)
+	testhelper.CheckContains(t, "ListSecretsResponse.swift", respContentStr, "import GoogleGax")
 }
 
 func verifyGeneratedMessage(t *testing.T, outDir string) {
 	t.Helper()
-	secretFilename := filepath.Join(outDir, "Sources", "GoogleCloudSecretmanagerV1", "Secret.swift")
-	secretContent, err := os.ReadFile(secretFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	secretContentStr := string(secretContent)
-	if strings.Contains(secretContentStr, "import GoogleGax") {
-		t.Errorf("expected Secret.swift to NOT import GoogleGax, got:\n%s", secretContentStr)
-	}
+	secretContentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudSecretmanagerV1", "Secret.swift")
+	testhelper.CheckNotContains(t, "Secret.swift", secretContentStr, "import GoogleGax")
 }
 
 func TestGenerateService_LRO(t *testing.T) {
@@ -699,14 +628,9 @@ func TestGenerateService_LRO(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudWorkflowsV1", "WorkflowsService.swift")
-	contentBytes, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(contentBytes)
+	content := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudWorkflowsV1", "WorkflowsService.swift")
 
-	wantContains := []string{
+	testhelper.CheckContains(t, "WorkflowsService.swift", content,
 		"public import GoogleCloudLongrunningV1",
 		"let pollingErrorPolicy: any GoogleGax.PollingErrorPolicy",
 		"let pollingBackoffPolicy: any GoogleGax.PollingBackoffPolicy",
@@ -715,26 +639,13 @@ func TestGenerateService_LRO(t *testing.T) {
 		"let poll = { @Sendable () async throws -> GoogleGax._PollableOperationImpl<Workflow>.State in",
 		"self.getOperation(request: .init().with { $0.name = rawOp.name }, options: options)",
 		"return try await poller.wait()",
-	}
-	for _, want := range wantContains {
-		if !strings.Contains(content, want) {
-			t.Errorf("expected %q in WorkflowsService.swift, got:\n%s", want, content)
-		}
-	}
-	if strings.Contains(content, "GoogleRpc") {
-		t.Errorf("expected no GoogleRpc in WorkflowsService.swift, got:\n%s", content)
-	}
+	)
+	testhelper.CheckNotContains(t, "WorkflowsService.swift", content, "GoogleRpc")
 
-	transportFilename := filepath.Join(outDir, "Sources", "GoogleCloudWorkflowsV1", "WorkflowsService+Transport.swift")
-	transportBytes, err := os.ReadFile(transportFilename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(transportBytes), "import GoogleRpc") {
-		t.Errorf("expected import GoogleRpc in WorkflowsService+Transport.swift, got:\n%s", string(transportBytes))
-	}
+	transportContent := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudWorkflowsV1", "WorkflowsService+Transport.swift")
+	testhelper.CheckContains(t, "WorkflowsService+Transport.swift", transportContent, "import GoogleRpc")
 
-	got := extractBlock(t, content, "GoogleGax._PollableOperationImpl(", "\n    )")
+	got := testhelper.ExtractBlock(t, content, "GoogleGax._PollableOperationImpl(", "\n    )")
 	want := `GoogleGax._PollableOperationImpl(
       initialState: initialState,
       polling: options.pollingErrorPolicy ?? self.pollingErrorPolicy,
@@ -808,23 +719,13 @@ func TestGenerateService_LRO_Empty(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudWorkflowsV1", "WorkflowsService.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudWorkflowsV1", "WorkflowsService.swift")
 
-	wantContains := []string{
+	testhelper.CheckContains(t, "WorkflowsService.swift", contentStr,
 		"public func deleteWorkflowPollingUntilDone(request: DeleteWorkflowRequest) async throws",
 		"GoogleGax._PollableOperationImpl<Swift.Void>",
 		"try await poller.wait()",
-	}
-	for _, want := range wantContains {
-		if !strings.Contains(contentStr, want) {
-			t.Errorf("expected %q in WorkflowsService.swift, got:\n%s", want, contentStr)
-		}
-	}
+	)
 }
 
 func TestGenerateService_DiscoveryLRO(t *testing.T) {
@@ -869,17 +770,10 @@ func TestGenerateService_DiscoveryLRO(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudComputeV1", "Instances.swift")
-	contentBytes, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(contentBytes)
+	content := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudComputeV1", "Instances.swift")
 
-	protocolBlock := extractBlock(t, content, "public protocol InstancesProtocol: Sendable {", "}")
-	if !strings.Contains(protocolBlock, "func insertInstancePollingUntilDone(") {
-		t.Errorf("expected insertInstancePollingUntilDone in protocol definition, got:\n%s", protocolBlock)
-	}
+	protocolBlock := testhelper.ExtractBlock(t, content, "public protocol InstancesProtocol: Sendable {", "}")
+	testhelper.CheckContains(t, "Instances.swift protocol definition", protocolBlock, "func insertInstancePollingUntilDone(")
 }
 
 func TestGenerateDiscoveryService_Files(t *testing.T) {
@@ -942,23 +836,14 @@ func TestGenerateDiscoveryService_Files(t *testing.T) {
 		},
 	} {
 		t.Run(test.serviceName, func(t *testing.T) {
-			filename := filepath.Join(expectedDir, test.filename)
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
+			content := testhelper.ReadFile(t, expectedDir, test.filename)
 
-			// Verify it contains an extension to the right ${ServiceName}Client type.
-			wantExtension := fmt.Appendf(nil, "extension %sClient {", test.serviceName)
-			if !bytes.Contains(content, wantExtension) {
-				t.Errorf("expected extension %q in %s, got:\n%s", wantExtension, filename, content)
-			}
-
-			// Verify the request struct definition appears in that file.
-			wantStruct := fmt.Appendf(nil, "public struct %s: ", test.structName)
-			if !bytes.Contains(content, wantStruct) {
-				t.Errorf("expected struct %q in %s, got:\n%s", wantStruct, filename, content)
-			}
+			// Verify it contains an extension to the right ${ServiceName}Client type,
+			// and the request struct definition appears in that file.
+			testhelper.CheckContains(t, test.filename, content,
+				fmt.Sprintf("extension %sClient {", test.serviceName),
+				fmt.Sprintf("public struct %s: ", test.structName),
+			)
 		})
 	}
 }
@@ -1020,42 +905,26 @@ func TestGenerateService_WildcardBodyOmitsPathFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudSecretmanagerV1", "SecretManagerService+Transport.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
+	content := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudSecretmanagerV1", "SecretManagerService+Transport.swift")
 
 	// The fields bound by the path template are not part of the request body.
-	want := []string{
+	testhelper.CheckContains(t, "SecretManagerService+Transport.swift", content,
 		`let (path, query, configure, omitted) = try { () throws -> (Swift.String, [URLQueryItem], (inout GoogleGax._HTTPClientRequest) -> Void, [Swift.String]) in`,
 		`return (candidate.0, candidate.1, { $0.setMethod(.POST) }, ["parent"])`,
 		`return (candidate.0, candidate.1, { $0.setMethod(.PATCH) }, ["secret.name"])`,
 		`return (candidate.0, candidate.1, { $0.setMethod(.POST) }, ["alternativeParent"])`,
 		`try req.setBody(json: request, omitting: omitted)`,
-	}
-	for _, w := range want {
-		if !bytes.Contains(content, []byte(w)) {
-			t.Errorf("expected %q in %s, got:\n%s", w, filename, content)
-		}
-	}
+	)
 
 	// Methods with a named body field keep the previous shape: the body is a separate field, it
 	// cannot contain the path parameters.
-	want = []string{
+	testhelper.CheckContains(t, "SecretManagerService+Transport.swift", content,
 		`let (path, query, configure) = try { () throws -> (Swift.String, [URLQueryItem], (inout GoogleGax._HTTPClientRequest) -> Void) in`,
 		`return (candidate.0, candidate.1, { $0.setMethod(.PATCH) })`,
 		`try req.setBody(json: body)`,
-	}
-	for _, w := range want {
-		if !bytes.Contains(content, []byte(w)) {
-			t.Errorf("expected %q in %s, got:\n%s", w, filename, content)
-		}
-	}
+	)
 
-	if bytes.Contains(content, []byte("try req.setBody(json: request)\n")) {
-		t.Errorf("unexpected unfiltered request body in %s, got:\n%s", filename, content)
-	}
+	testhelper.CheckNotContains(t, "SecretManagerService+Transport.swift", content, "try req.setBody(json: request)\n")
 }
 
 func TestGenerateServiceSwift_UnavailableStub(t *testing.T) {
@@ -1072,12 +941,7 @@ func TestGenerateServiceSwift_UnavailableStub(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudComputeV1", "Compute.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudComputeV1", "Compute.swift")
 
 	wantStub := `#else
 @_spi(GoogleCloudInternal) public import GoogleGax
@@ -1089,9 +953,7 @@ public final class ComputeClient: Sendable {
 }
 #endif`
 
-	if !strings.Contains(contentStr, wantStub) {
-		t.Errorf("expected unavailable stub in %s, got:\n%s", filename, contentStr)
-	}
+	testhelper.CheckContains(t, "Compute.swift", contentStr, wantStub)
 }
 
 func TestGenerateServiceSwift_SkipStreamingMethods(t *testing.T) {
@@ -1124,38 +986,19 @@ func TestGenerateServiceSwift_SkipStreamingMethods(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	serviceFile := filepath.Join(outDir, "Sources", "GoogleCloudPredictionV1", "PredictionService.swift")
-	content, err := os.ReadFile(serviceFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudPredictionV1", "PredictionService.swift")
+	testhelper.CheckContains(t, "PredictionService.swift", contentStr, "func predict(")
+	testhelper.CheckNotContains(t, "PredictionService.swift", contentStr, "streamPredict")
 
-	if !strings.Contains(contentStr, "func predict(") {
-		t.Errorf("expected unary method 'predict' in %s, got:\n%s", serviceFile, contentStr)
-	}
-	if strings.Contains(contentStr, "streamPredict") {
-		t.Errorf("unexpected streaming method 'streamPredict' in %s, got:\n%s", serviceFile, contentStr)
-	}
-
-	transportFile := filepath.Join(outDir, "Sources", "GoogleCloudPredictionV1", "PredictionService+Transport.swift")
-	transportContent, err := os.ReadFile(transportFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	transportStr := string(transportContent)
-	if strings.Contains(transportStr, "streamPredict") {
-		t.Errorf("unexpected streaming method 'streamPredict' in %s, got:\n%s", transportFile, transportStr)
-	}
+	transportStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudPredictionV1", "PredictionService+Transport.swift")
+	testhelper.CheckNotContains(t, "PredictionService+Transport.swift", transportStr, "streamPredict")
 
 	// Verify snippets
 	snippetsDir := filepath.Join(outDir, "Snippets")
 	if _, err := os.Stat(filepath.Join(snippetsDir, "PredictionService_Predict.swift")); err != nil {
 		t.Errorf("expected unary snippet to exist: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(snippetsDir, "PredictionService_StreamPredict.swift")); !os.IsNotExist(err) {
-		t.Errorf("expected streaming snippet to NOT exist, got err: %v", err)
-	}
+	testhelper.CheckFileNotExist(t, snippetsDir, "PredictionService_StreamPredict.swift")
 }
 
 func TestGenerateService_AutoPopulated(t *testing.T) {
@@ -1212,12 +1055,7 @@ func TestGenerateService_AutoPopulated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	serviceFile := filepath.Join(outDir, "Sources", "Test", "TestService.swift")
-	content, err := os.ReadFile(serviceFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "Test", "TestService.swift")
 
 	wantNonOptional := `  public func createResource(
     request: CreateResourceRequest, options: GoogleGax.RequestOptions
@@ -1229,10 +1067,6 @@ func TestGenerateService_AutoPopulated(t *testing.T) {
     }
     return try await self.inner.createResource(request: request, options: options)
   }`
-	if !strings.Contains(contentStr, wantNonOptional) {
-		t.Errorf("expected non-optional auto-population in %s:\nwant:\n%s\n\ngot:\n%s", serviceFile, wantNonOptional, contentStr)
-	}
-
 	wantOptional := `  public func createResourceOptional(
     request: CreateResourceOptionalRequest, options: GoogleGax.RequestOptions
 ) async throws -> Test.CreateResourceResponse
@@ -1243,33 +1077,16 @@ func TestGenerateService_AutoPopulated(t *testing.T) {
     }
     return try await self.inner.createResourceOptional(request: request, options: options)
   }`
-	if !strings.Contains(contentStr, wantOptional) {
-		t.Errorf("expected optional auto-population in %s:\nwant:\n%s\n\ngot:\n%s", serviceFile, wantOptional, contentStr)
-	}
-
 	wantPlain := `  public func deleteResource(
     request: DeleteResourceRequest, options: GoogleGax.RequestOptions
 ) async throws -> Test.CreateResourceResponse
  {
     try await self.inner.deleteResource(request: request, options: options)
   }`
-	if !strings.Contains(contentStr, wantPlain) {
-		t.Errorf("expected unpopulated method in %s:\nwant:\n%s\n\ngot:\n%s", serviceFile, wantPlain, contentStr)
-	}
+	testhelper.CheckContains(t, "TestService.swift", contentStr, wantNonOptional, wantOptional, wantPlain)
 
-	retryFile := filepath.Join(outDir, "Sources", "Test", "TestService+Retry.swift")
-	retryContent, err := os.ReadFile(retryFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	retryStr := string(retryContent)
-
-	if !strings.Contains(retryStr, "idempotent: true") {
-		t.Errorf("expected idempotent: true in %s, got:\n%s", retryFile, retryStr)
-	}
-	if !strings.Contains(retryStr, "idempotent: false") {
-		t.Errorf("expected idempotent: false in %s, got:\n%s", retryFile, retryStr)
-	}
+	retryStr := testhelper.ReadFile(t, outDir, "Sources", "Test", "TestService+Retry.swift")
+	testhelper.CheckContains(t, "TestService+Retry.swift", retryStr, "idempotent: true", "idempotent: false")
 }
 
 func TestGenerateService_HTTPBody(t *testing.T) {
@@ -1321,13 +1138,8 @@ func TestGenerateService_HTTPBody(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	transportFile := filepath.Join(outDir, "Sources", "GoogleCloudAiplatformV1", "PredictionService+Transport.swift")
-	content, err := os.ReadFile(transportFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
-	wantBlocks := []string{
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudAiplatformV1", "PredictionService+Transport.swift")
+	testhelper.CheckContains(t, "PredictionService+Transport.swift", contentStr,
 		`if let body = request.httpBody {
         req.setBody(data: body.data, ofContentType: body.contentType)
       }
@@ -1337,13 +1149,6 @@ func TestGenerateService_HTTPBody(t *testing.T) {
         $0.contentType = raw.contentType
       }`,
 		`req.setBody(data: request.data, ofContentType: request.contentType)`,
-	}
-	for _, want := range wantBlocks {
-		if !strings.Contains(contentStr, want) {
-			t.Errorf("expected %q in %s, got:\n%s", want, transportFile, contentStr)
-		}
-	}
-	if strings.Contains(contentStr, "req.setBody(json:") {
-		t.Errorf("unexpected req.setBody(json:) in %s, got:\n%s", transportFile, contentStr)
-	}
+	)
+	testhelper.CheckNotContains(t, "PredictionService+Transport.swift", contentStr, "req.setBody(json:")
 }

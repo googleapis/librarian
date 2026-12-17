@@ -406,6 +406,7 @@ extension RouteResponse {
 	writeTestFile("Tests/RoutingTestLibTests/RoutingTransportTests.swift", `@_spi(GoogleCloudInternal) import GoogleGax
 @_spi(GoogleCloudInternal) import GoogleGaxGRPC
 import GoogleType
+import GoogleWKT
 import Testing
 @testable import RoutingTestLib
 
@@ -453,18 +454,94 @@ import Testing
         "state=STATE_UNSPECIFIED",
       ]
     )
+  }
 
-    let httpReq = RouteRequest().with {
-      $0.name = "projects/p1/buckets/b1"
-      $0.pageSize = 321
+  @Test func oneofRecursiveAndWrappers() async throws {
+    let client = GoogleGaxGRPC._GRPCClient()
+    let transport = Clients.RoutingTestServiceTransport(client)
+
+    let withBucket = RouteRequest().with {
+      $0.source = .bucket("projects/p1/buckets/b1")
+      $0.node = Node().with {
+        $0.child = WKTRecursive(
+          value: Node().with {
+            $0.rank = 8
+            $0.nodeTarget = .nodeId(99)
+          })
+      }
+      $0.strLimit = "projects/p2"
+      $0.numLimit = 9001
+    }
+    _ = try await transport.explicitOneOfAndRecursive(request: withBucket, options: .init())
+    let gotWithBucket = await client.store.lastRoutingParams()
+    #expect(
+      gotWithBucket == [
+        "bucket=projects%2Fp1%2Fbuckets%2Fb1",
+        "node_rank=8",
+        "node_id=99",
+        "str_limit=projects%2Fp2",
+        "num_limit=9001",
+      ]
+    )
+
+    let withOneofWrapper = RouteRequest().with {
+      $0.source = .oneofWrapper(42)
+    }
+    _ = try await transport.explicitOneOfAndRecursive(request: withOneofWrapper, options: .init())
+    let gotWithOneofWrapper = await client.store.lastRoutingParams()
+    #expect(
+      gotWithOneofWrapper == [
+        "oneof_limit=42"
+      ]
+    )
+
+    let withProjectNum = RouteRequest().with {
+      $0.source = .projectNum(12345)
+    }
+    _ = try await transport.explicitOneOfAndRecursive(request: withProjectNum, options: .init())
+    let gotWithProjectNum = await client.store.lastRoutingParams()
+    #expect(
+      gotWithProjectNum == [
+        "project_num=12345"
+      ]
+    )
+
+    let withEnumAndNestedOneOf = RouteRequest().with {
+      $0.source = .nestedMsg(
+        Inner().with {
+          $0.count = 55
+          $0.target = .targetId(77)
+        })
+    }
+    _ = try await transport.explicitOneOfAndRecursive(request: withEnumAndNestedOneOf, options: .init())
+    let gotWithNested = await client.store.lastRoutingParams()
+    #expect(
+      gotWithNested == [
+        "nested_msg_count=55",
+        "nested_target_id=77",
+      ]
+    )
+
+    let withEnumCase = RouteRequest().with {
+      $0.source = .targetState(.unknownIntValue(13))
+    }
+    _ = try await transport.explicitOneOfAndRecursive(request: withEnumCase, options: .init())
+    let gotWithEnumCase = await client.store.lastRoutingParams()
+    #expect(
+      gotWithEnumCase == [
+        "target_state=13"
+      ]
+    )
+
+    let withHTTP = RouteRequest().with {
+      $0.source = .projectNum(321)
       $0.state = .active
     }
-    _ = try await transport.implicitHttpBindings(request: httpReq, options: .init())
-    let gotHTTP = await client.store.lastRoutingParams()
+    _ = try await transport.implicitHttpBindings(request: withHTTP, options: .init())
+    let gotWithHTTP = await client.store.lastRoutingParams()
     #expect(
-      gotHTTP == [
-        "name=projects%2Fp1%2Fbuckets%2Fb1",
-        "page_size=321",
+      gotWithHTTP == [
+        "project_num=321",
         "state=STATE_ACTIVE",
       ]
     )

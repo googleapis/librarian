@@ -1376,18 +1376,18 @@ func TestCreateFromJsonLine(t *testing.T) {
 			// Custom encoding.
 			name:  "duration message",
 			field: api.NewTestField("message").WithMessageType(durationMessage),
-			want:  "switch (json['message']) { null => null, Object $1 => Duration.fromJson($1)}",
+			want:  "switch (json['message']) { null => null, Object $1 => WktDuration.fromJson($1)}",
 		},
 		// canBeNull exceptions
 		{
 			name:  "nullValue enum",
 			field: api.NewTestField("nullValue").WithEnumType(nullValueEnum),
-			want:  "switch ((json.containsKey('nullValue'), json['nullValue'])) {(false,_) => NullValue.$default, (true, Object? $1) => NullValue.fromJson($1)}",
+			want:  "switch ((json.containsKey('nullValue'), json['nullValue'])) {(false,_) => WktNullValue.$default, (true, Object? $1) => WktNullValue.fromJson($1)}",
 		},
 		{
 			name:  "value message",
 			field: api.NewTestField("value").WithMessageType(valueMessage),
-			want:  "switch ((json.containsKey('value'), json['value'])) {(false,_) => null, (true, Object? $1) => Value.fromJson($1)}",
+			want:  "switch ((json.containsKey('value'), json['value'])) {(false,_) => null, (true, Object? $1) => WktValue.fromJson($1)}",
 		},
 
 		// maps
@@ -1939,7 +1939,7 @@ func TestAnnotateField(t *testing.T) {
 			},
 			want: &fieldAnnotation{
 				Name:                  "emptyField",
-				Type:                  "Empty",
+				Type:                  "WktEmpty",
 				DocLines:              []string{},
 				Required:              false,
 				Nullable:              true,

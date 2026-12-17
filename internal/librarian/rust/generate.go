@@ -41,6 +41,9 @@ import (
 // sdk.yaml are generated libraries whose APIs have not yet been populated
 // (e.g. google-cloud-oslogin-common), not mixed libraries.
 func IsMixedLibrary(lib *config.Library) bool {
+	if lib.Offboarded {
+		return false
+	}
 	if lib.Rust != nil && len(lib.Rust.Modules) > 0 {
 		return true
 	}
@@ -57,6 +60,9 @@ func IsMixedLibrary(lib *config.Library) bool {
 
 // Generate generates a Rust client library.
 func Generate(ctx context.Context, cfg *config.Config, library *config.Library, sources *sources.Sources) error {
+	if library.Offboarded {
+		return sidekickrust.GenerateTombstone(ctx, library.Output, library)
+	}
 	var pc *config.Protoc
 	if cfg != nil && cfg.Tools != nil {
 		pc = cfg.Tools.Protoc

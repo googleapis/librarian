@@ -165,8 +165,75 @@ func CmpOptions() cmp.Option {
 	}
 }
 
+// IgnoreModels returns a [cmp.Option] that ignores unexported `model` back-pointer
+// fields across [api] AST types to prevent cyclic comparisons.
+func IgnoreModels() cmp.Option {
+	var (
+		serviceType   = reflect.TypeFor[api.Service]()
+		methodType    = reflect.TypeFor[api.Method]()
+		messageType   = reflect.TypeFor[api.Message]()
+		fieldType     = reflect.TypeFor[api.Field]()
+		oneOfType     = reflect.TypeFor[api.OneOf]()
+		enumType      = reflect.TypeFor[api.Enum]()
+		enumValueType = reflect.TypeFor[api.EnumValue]()
+	)
+	return cmp.FilterPath(func(p cmp.Path) bool {
+		if len(p) < 2 || p.Last().String() != ".model" {
+			return false
+		}
+		switch p.Index(-2).Type() {
+		case serviceType, methodType, messageType, fieldType, oneOfType, enumType, enumValueType:
+			return true
+		}
+		return false
+	}, cmp.Ignore())
+}
+
+// IgnoreSourceLocations returns a [cmp.Option] that ignores source location
+// fields on [api.API].
+func IgnoreSourceLocations() cmp.Option {
+	apiType := reflect.TypeFor[api.API]()
+	return cmp.FilterPath(func(p cmp.Path) bool {
+		return len(p) >= 2 && p.Index(-2).Type() == apiType && p.Last().String() == ".sourceLocations"
+	}, cmp.Ignore())
+}
+
+// IgnoreProtoMetadata returns a [cmp.Option] that ignores protobuf source
+// location and scalar proto option metadata fields across [api] AST types.
+func IgnoreProtoMetadata() cmp.Option {
+	var (
+		serviceType = reflect.TypeFor[api.Service]()
+		methodType  = reflect.TypeFor[api.Method]()
+		fieldType   = reflect.TypeFor[api.Field]()
+	)
+	return cmp.Options{
+		IgnoreSourceLocations(),
+		cmp.FilterPath(func(p cmp.Path) bool {
+			if len(p) < 2 {
+				return false
+			}
+			field := p.Last().String()
+			switch p.Index(-2).Type() {
+			case serviceType:
+				return field == ".apiVersion"
+			case methodType:
+				switch field {
+				case ".operationService", ".configuredAutoPopulatedFieldNames":
+					return true
+				}
+			case fieldType:
+				switch field {
+				case ".number", ".formatUUID4":
+					return true
+				}
+			}
+			return false
+		}, cmp.Ignore()),
+	}
+}
+
 // CheckMessage compares two `Message` instances ignoring the order of fields, and oneofs and ignoring child messages.
-func CheckMessage(t *testing.T, got *api.Message, want *api.Message) {
+func CheckMessage(t *testing.T, got *api.Message, want *api.Message, opts ...cmp.Option) {
 	t.Helper()
 	// Checking Parent, Messages, Fields, and OneOfs requires special handling.
 	ignoreMessageFields := cmp.FilterPath(func(p cmp.Path) bool {
@@ -174,84 +241,98 @@ func CheckMessage(t *testing.T, got *api.Message, want *api.Message) {
 			return false
 		}
 		switch p.Last().String() {
-		case ".fields", ".oneOfs", ".parent", ".messages", ".enums", ".resource":
+		case ".fields", ".oneOfs", ".parent", ".messages", ".enums", ".resource", ".model":
 			return true
 		}
 		return false
 	}, cmp.Ignore())
-	if diff := cmp.Diff(want, got,
+	baseOpts := append([]cmp.Option{
 		AllowUnexported(),
 		ignoreMessageFields,
+		IgnoreModels(),
 		IgnoreFieldNames("parent"),
-	); diff != "" {
+	}, opts...)
+	if diff := cmp.Diff(want, got, baseOpts...); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	less := func(a, b *api.Field) bool { return a.Name() < b.Name() }
-	if diff := cmp.Diff(want.Fields(), got.Fields(),
+	fieldOpts := append([]cmp.Option{
 		AllowUnexported(),
 		cmpopts.SortSlices(less),
+		IgnoreModels(),
 		IgnoreFieldNames("parent"),
-	); diff != "" {
+	}, opts...)
+	if diff := cmp.Diff(want.Fields(), got.Fields(), fieldOpts...); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	// Ignore parent because types are cyclic
-	if diff := cmp.Diff(want.OneOfs(), got.OneOfs(),
+	oneOfOpts := append([]cmp.Option{
 		AllowUnexported(),
 		cmpopts.SortSlices(less),
+		IgnoreModels(),
 		IgnoreFieldNames("parent"),
-	); diff != "" {
+	}, opts...)
+	if diff := cmp.Diff(want.OneOfs(), got.OneOfs(), oneOfOpts...); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
 
 // CheckEnum compares two `Enum` instances ignoring the enum value order.
-func CheckEnum(t *testing.T, got api.Enum, want api.Enum) {
+func CheckEnum(t *testing.T, got api.Enum, want api.Enum, opts ...cmp.Option) {
 	t.Helper()
 	ignoreEnumFields := cmp.FilterPath(func(p cmp.Path) bool {
 		switch p.Last().String() {
-		case ".values", ".uniqueNumberValues", ".parent":
+		case ".values", ".uniqueNumberValues", ".parent", ".model":
 			return true
 		}
 		return false
 	}, cmp.Ignore())
-	if diff := cmp.Diff(want, got,
+	enumOpts := append([]cmp.Option{
 		AllowUnexported(),
 		ignoreEnumFields,
-	); diff != "" {
+		IgnoreModels(),
+	}, opts...)
+	if diff := cmp.Diff(want, got, enumOpts...); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	less := func(a, b *api.EnumValue) bool { return a.Name() < b.Name() }
-	if diff := cmp.Diff(want.Values(), got.Values(),
+	valOpts := append([]cmp.Option{
 		AllowUnexported(),
 		cmpopts.SortSlices(less),
+		IgnoreModels(),
 		cmp.FilterPath(func(p cmp.Path) bool { return p.Last().String() == ".parent" }, cmp.Ignore()),
-	); diff != "" {
+	}, opts...)
+	if diff := cmp.Diff(want.Values(), got.Values(), valOpts...); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
 
 // CheckService compares two `Service` instances ignoring method order.
-func CheckService(t *testing.T, got *api.Service, want *api.Service) {
+func CheckService(t *testing.T, got *api.Service, want *api.Service, opts ...cmp.Option) {
 	t.Helper()
-	if diff := cmp.Diff(want, got,
+	svcOpts := append([]cmp.Option{
 		AllowUnexported(),
 		IgnoreServiceFields("methods"),
-	); diff != "" {
+		IgnoreModels(),
+	}, opts...)
+	if diff := cmp.Diff(want, got, svcOpts...); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	less := func(a, b *api.Method) bool { return a.Name() < b.Name() }
-	if diff := cmp.Diff(want.Methods(), got.Methods(),
+	methodOpts := append([]cmp.Option{
 		AllowUnexported(),
 		cmpopts.SortSlices(less),
+		IgnoreModels(),
 		IgnoreFieldNames("parent"),
-		IgnoreMethodFields("service", "model"),
-	); diff != "" {
+		IgnoreMethodFields("service"),
+	}, opts...)
+	if diff := cmp.Diff(want.Methods(), got.Methods(), methodOpts...); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
 
 // CheckMethod finds a `Method` in a `Service` and compares the values.
-func CheckMethod(t *testing.T, service *api.Service, name string, want *api.Method) {
+func CheckMethod(t *testing.T, service *api.Service, name string, want *api.Method, opts ...cmp.Option) {
 	t.Helper()
 	findMethod := func(name string) (*api.Method, bool) {
 		for _, method := range service.Methods() {
@@ -265,19 +346,26 @@ func CheckMethod(t *testing.T, service *api.Service, name string, want *api.Meth
 	if !ok {
 		t.Errorf("missing method %s", name)
 	}
-	if diff := cmp.Diff(want, got,
+	methodOpts := append([]cmp.Option{
 		AllowUnexported(),
+		IgnoreModels(),
 		IgnoreFieldNames("parent"),
-		IgnoreMethodFields("service", "model"),
-	); diff != "" {
+		IgnoreMethodFields("service"),
+	}, opts...)
+	if diff := cmp.Diff(want, got, methodOpts...); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
 
 // CheckMap compares two `Map` instances.
-func CheckMap(t *testing.T, got *api.Map, want *api.Map) {
+func CheckMap(t *testing.T, got *api.Map, want *api.Map, opts ...cmp.Option) {
 	t.Helper()
-	if diff := cmp.Diff(want, got, AllowUnexported(), IgnoreFieldNames("parent")); diff != "" {
+	mapOpts := append([]cmp.Option{
+		AllowUnexported(),
+		IgnoreModels(),
+		IgnoreFieldNames("parent"),
+	}, opts...)
+	if diff := cmp.Diff(want, got, mapOpts...); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

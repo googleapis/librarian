@@ -15,15 +15,14 @@
 package swift
 
 import (
-	"github.com/googleapis/librarian/internal/config"
-
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateEnum_Files(t *testing.T) {
@@ -84,11 +83,8 @@ func TestGenerateEnum_UniqueNumbers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contentsB, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Kind.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := extractBlock(t, string(contentsB), "/// Initialize from an integer value.", "\n  }")
+	contents := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Kind.swift")
+	got := testhelper.ExtractBlock(t, contents, "/// Initialize from an integer value.", "\n  }")
 	want := `/// Initialize from an integer value.
   ///
   /// If the value is unknown, this initializes to ` + "[`unknownIntValue`](doc:Kind/unknownIntValue(_:))." + `
@@ -103,7 +99,7 @@ func TestGenerateEnum_UniqueNumbers(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
-	gotEncode := extractBlock(t, string(contentsB), "public func encode(to encoder: any Encoder) throws {", "\n  }")
+	gotEncode := testhelper.ExtractBlock(t, contents, "public func encode(to encoder: any Encoder) throws {", "\n  }")
 	wantEncode := `public func encode(to encoder: any Encoder) throws {
     var container = encoder.singleValueContainer()
     switch self {
@@ -134,12 +130,7 @@ func TestGenerateEnum_DocComments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Color.swift")
-	content, err := os.ReadFile(filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Color.swift")
 
 	want := `/// Documentation for the Color enum.
 ///
@@ -149,13 +140,13 @@ func TestGenerateEnum_DocComments(t *testing.T) {
 ///   expecting specific values to remain unparsed; future releases may promote
 ///   them to named cases.
 public enum Color: Codable, Equatable, Hashable, Sendable {`
-	got := extractBlock(t, contentStr, "/// Documentation for the Color enum.", "public enum Color: Codable, Equatable, Hashable, Sendable {")
+	got := testhelper.ExtractBlock(t, contentStr, "/// Documentation for the Color enum.", "public enum Color: Codable, Equatable, Hashable, Sendable {")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 
 	want = "/// Documentation for the COLOR_UNSPECIFIED value.\n  case unspecified"
-	got = extractBlock(t, contentStr, "/// Documentation for the COLOR_UNSPECIFIED value.", "case unspecified")
+	got = testhelper.ExtractBlock(t, contentStr, "/// Documentation for the COLOR_UNSPECIFIED value.", "case unspecified")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -173,15 +164,9 @@ func TestGenerateEnum_DefaultDocComments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	content, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Kind.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Kind.swift")
 
-	if strings.Contains(contentStr, "Foundation") {
-		t.Errorf("unexpected Foundation import in Kind.swift, got:\n%s", contentStr)
-	}
+	testhelper.CheckNotContains(t, "Kind.swift", contentStr, "Foundation")
 
 	want := `// limitations under the License.
 
@@ -191,7 +176,7 @@ func TestGenerateEnum_DefaultDocComments(t *testing.T) {
 ///   expecting specific values to remain unparsed; future releases may promote
 ///   them to named cases.
 public enum Kind`
-	got := extractBlock(t, contentStr, "// limitations under the License.", "public enum Kind")
+	got := testhelper.ExtractBlock(t, contentStr, "// limitations under the License.", "public enum Kind")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -209,11 +194,7 @@ func TestGenerateEnum_UnknownCaseDocComments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	content, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleCloudTestV1", "Kind.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(content)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", "Kind.swift")
 
 	want := `/// Encodes an unknown integer value.
   ///
@@ -233,7 +214,7 @@ func TestGenerateEnum_UnknownCaseDocComments(t *testing.T) {
   /// - Warning: Do not pattern-match specific string literals in this case;
   ///   future releases may promote them to named enum cases.
   case unknownStringValue(String)`
-	got := extractBlock(t, contentStr, "/// Encodes an unknown integer value.", "case unknownStringValue(String)")
+	got := testhelper.ExtractBlock(t, contentStr, "/// Encodes an unknown integer value.", "case unknownStringValue(String)")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -258,25 +239,14 @@ func TestGenerateEnum_Discovery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contentB, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleCloudComputeV1", "Status.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(contentB)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudComputeV1", "Status.swift")
 
-	// Verify no integer or default init artifacts
-	if strings.Contains(contentStr, "unknownIntValue") {
-		t.Errorf("expected no unknownIntValue in discovery enum, got:\n%s", contentStr)
-	}
-	if strings.Contains(contentStr, "init(intValue:") {
-		t.Errorf("expected no init(intValue:) in discovery enum, got:\n%s", contentStr)
-	}
-	if strings.Contains(contentStr, "var intValue:") {
-		t.Errorf("expected no intValue in discovery enum, got:\n%s", contentStr)
-	}
-	if strings.Contains(contentStr, "public init() {") {
-		t.Errorf("expected no public init() in discovery enum, got:\n%s", contentStr)
-	}
+	testhelper.CheckNotContains(t, "Status.swift", contentStr,
+		"unknownIntValue",
+		"init(intValue:",
+		"var intValue:",
+		"public init() {",
+	)
 
 	// Verify cases
 	wantCases := `  case done
@@ -291,7 +261,7 @@ func TestGenerateEnum_Discovery(t *testing.T) {
   /// - Warning: Do not pattern-match specific string literals in this case;
   ///   future releases may promote them to named enum cases.
   case unknownStringValue(Swift.String)`
-	gotCases := extractBlock(t, contentStr, "  case done", "case unknownStringValue(Swift.String)")
+	gotCases := testhelper.ExtractBlock(t, contentStr, "  case done", "case unknownStringValue(Swift.String)")
 	if diff := cmp.Diff(wantCases, gotCases); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -305,7 +275,7 @@ func TestGenerateEnum_Discovery(t *testing.T) {
     case .unknownStringValue(let v): return v
     }
   }`
-	gotStringValue := extractBlock(t, contentStr, "  public var stringValue: Swift.String {", "\n  }")
+	gotStringValue := testhelper.ExtractBlock(t, contentStr, "  public var stringValue: Swift.String {", "\n  }")
 	if diff := cmp.Diff(wantStringValue, gotStringValue); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -319,7 +289,7 @@ func TestGenerateEnum_Discovery(t *testing.T) {
     default: self = .unknownStringValue(stringValue)
     }
   }`
-	gotInitString := extractBlock(t, contentStr, "  public init(stringValue: Swift.String) {", "\n  }")
+	gotInitString := testhelper.ExtractBlock(t, contentStr, "  public init(stringValue: Swift.String) {", "\n  }")
 	if diff := cmp.Diff(wantInitString, gotInitString); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -330,7 +300,7 @@ func TestGenerateEnum_Discovery(t *testing.T) {
     let s = try container.decode(Swift.String.self)
     self.init(stringValue: s)
   }`
-	gotDecoder := extractBlock(t, contentStr, "  public init(from decoder: any Decoder) throws {", "\n  }")
+	gotDecoder := testhelper.ExtractBlock(t, contentStr, "  public init(from decoder: any Decoder) throws {", "\n  }")
 	if diff := cmp.Diff(wantDecoder, gotDecoder); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -345,7 +315,7 @@ func TestGenerateEnum_Discovery(t *testing.T) {
     case .unknownStringValue(let v): return try container.encode(v)
     }
   }`
-	gotEncoder := extractBlock(t, contentStr, "  public func encode(to encoder: any Encoder) throws {", "\n  }")
+	gotEncoder := testhelper.ExtractBlock(t, contentStr, "  public func encode(to encoder: any Encoder) throws {", "\n  }")
 	if diff := cmp.Diff(wantEncoder, gotEncoder); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -373,28 +343,15 @@ func TestGenerateMessageEnum_Discovery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contentB, err := os.ReadFile(filepath.Join(outDir, "Sources", "GoogleCloudComputeV1", "Operation.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	contentStr := string(contentB)
+	contentStr := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudComputeV1", "Operation.swift")
 
-	enumBlock := extractBlock(t, contentStr, "public enum Status: Codable, Equatable, Hashable, Sendable {", "public static var _anyTypeUrl:")
+	enumBlock := testhelper.ExtractBlock(t, contentStr, "public enum Status: Codable, Equatable, Hashable, Sendable {", "public static var _anyTypeUrl:")
 
-	// Verify nested enum in message does not contain integer conversions or default init
-	if strings.Contains(enumBlock, "unknownIntValue") {
-		t.Errorf("expected no unknownIntValue in nested discovery enum, got:\n%s", enumBlock)
-	}
-	if strings.Contains(enumBlock, "init(intValue:") {
-		t.Errorf("expected no init(intValue:) in nested discovery enum, got:\n%s", enumBlock)
-	}
-	if strings.Contains(enumBlock, "var intValue:") {
-		t.Errorf("expected no intValue in nested discovery enum, got:\n%s", enumBlock)
-	}
-	if strings.Contains(enumBlock, "public init() {") {
-		t.Errorf("expected no public init() in nested discovery enum, got:\n%s", enumBlock)
-	}
-	if !strings.Contains(contentStr, "public enum Status: Codable, Equatable, Hashable, Sendable {") {
-		t.Errorf("expected Status enum in Operation.swift, got:\n%s", contentStr)
-	}
+	testhelper.CheckNotContains(t, "Operation.swift Status enum", enumBlock,
+		"unknownIntValue",
+		"init(intValue:",
+		"var intValue:",
+		"public init() {",
+	)
+	testhelper.CheckContains(t, "Operation.swift", contentStr, "public enum Status: Codable, Equatable, Hashable, Sendable {")
 }

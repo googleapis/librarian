@@ -51,9 +51,43 @@ func TestInfo(t *testing.T) {
 		WithName("compute").
 		WithTitle("Compute Engine API").
 		WithDescription("Creates and runs virtual machines on Google Cloud Platform. ").
-		WithRevision("20250810")
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+		WithRevision("20250810").
+		WithVersion("v1")
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreSourceLocations()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestVersion(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		contents string
+		want     string
+	}{
+		{
+			name:     "explicit version",
+			contents: `{"name": "compute", "version": "v1beta1"}`,
+			want:     "v1beta1",
+		},
+		{
+			name:     "empty version",
+			contents: `{"name": "compute"}`,
+			want:     "",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := NewAPI(nil, "", []byte(test.contents), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Version() != test.want {
+				t.Errorf("got.Version() = %q, want %q", got.Version(), test.want)
+			}
+			rebuilt := api.NewAPIBuilderFrom(got).BuildWithoutValidations()
+			if rebuilt.Version() != test.want {
+				t.Errorf("NewAPIBuilderFrom().BuildWithoutValidations().Version() = %q, want %q", rebuilt.Version(), test.want)
+			}
+		})
 	}
 }
 
@@ -72,8 +106,9 @@ func TestServiceConfigOverridesInfo(t *testing.T) {
 		WithTitle(sc.Title).
 		WithDescription(sc.Documentation.Summary).
 		WithPackageName("google.cloud.secretmanager.v1").
-		WithRevision("20250810")
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID")); diff != "" {
+		WithRevision("20250810").
+		WithVersion("v1")
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreAPIFields("services", "messages", "enums", "serviceByID", "methodByID", "messageByID", "enumByID", "resourceByType", "mapByID"), apitest.IgnoreSourceLocations()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 	if len(sc.Apis) != 2 {
@@ -109,7 +144,7 @@ func TestBadParse(t *testing.T) {
 		{"resource with bad child", `{"resources": {"badResource": {"resources": {"badChild": {"methods": {"badResponse": {"response": {"$ref": "notThere"}}}}}}}}`},
 	} {
 		contents := []byte(test.Contents)
-		if _, err := NewAPI(nil, contents, nil); err == nil {
+		if _, err := NewAPI(nil, "", contents, nil); err == nil {
 			t.Fatalf("expected error for %s input", test.Name)
 		}
 	}
@@ -173,7 +208,7 @@ func TestDeprecatedField(t *testing.T) {
 				WithTypezID("int32").
 				WithOptional(),
 		).Fields()[0]
-	if diff := cmp.Diff(wantField, gotField, apitest.AllowUnexported(), apitest.IgnoreFieldNames("parent")); diff != "" {
+	if diff := cmp.Diff(wantField, gotField, apitest.AllowUnexported(), apitest.IgnoreModels(), apitest.IgnoreFieldNames("parent")); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -186,7 +221,7 @@ func TestMessageErrors(t *testing.T) {
 		{"bad message field", `{"schemas": {"withBadField": {"type": "object", "properties": {"badFormat": {"type": "string", "format": "--bad--"}}}}}`},
 	} {
 		contents := []byte(test.Contents)
-		if _, err := NewAPI(nil, contents, nil); err == nil {
+		if _, err := NewAPI(nil, "", contents, nil); err == nil {
 			t.Fatalf("expected error for %s input", test.Name)
 		}
 	}
@@ -200,7 +235,7 @@ func TestServiceErrors(t *testing.T) {
 		{"bad method", `{"resources": {"withBadMethod": {"methods": {"uploadNotSupported": { "mediaUpload": {} }}}}}`},
 	} {
 		contents := []byte(test.Contents)
-		if got, err := NewAPI(nil, contents, nil); err == nil {
+		if got, err := NewAPI(nil, "", contents, nil); err == nil {
 			t.Fatalf("expected error for %s input, got=%v", test.Name, got)
 		}
 	}
@@ -212,7 +247,7 @@ func ComputeDisco(t *testing.T, sc *serviceconfig.Service) (*api.API, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewAPI(sc, contents, nil)
+	return NewAPI(sc, computeDiscoveryFile, contents, nil)
 }
 
 func ComputeDiscoWithLros(t *testing.T, discoveryConfig *api.Discovery) (*api.API, error) {
@@ -221,5 +256,5 @@ func ComputeDiscoWithLros(t *testing.T, discoveryConfig *api.Discovery) (*api.AP
 	if err != nil {
 		return nil, err
 	}
-	return NewAPI(nil, contents, discoveryConfig)
+	return NewAPI(nil, computeDiscoveryFile, contents, discoveryConfig)
 }

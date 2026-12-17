@@ -15,19 +15,18 @@
 package swift
 
 import (
-	"bytes"
 	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
 	"github.com/googleapis/librarian/internal/sidekick/parser"
 	"github.com/googleapis/librarian/internal/sources"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestFromProtobuf(t *testing.T) {
@@ -77,21 +76,12 @@ func TestFromProtobuf(t *testing.T) {
 	if stat.Mode().Perm()|0o666 != 0o666 {
 		t.Errorf("generated files should just be read-write %s: %o", filename, stat.Mode())
 	}
-	packageVersionFile := filepath.Join(outDir, "Sources", "GoogleType", "PackageVersion.swift")
-	content, err := os.ReadFile(packageVersionFile)
-	if err != nil {
-		t.Fatalf("missing PackageVersion.swift: %v", err)
-	}
-	if !bytes.Contains(content, []byte("enum PackageVersion {")) {
-		t.Errorf("PackageVersion.swift missing enum PackageVersion, got:\n%s", string(content))
-	}
-	if !bytes.Contains(content, []byte(`static let version: Swift.String = "0.1.0"`)) {
-		t.Errorf("PackageVersion.swift missing version 0.1.0, got:\n%s", string(content))
-	}
-	clientsFile := filepath.Join(outDir, "Sources", "GoogleType", "Clients.swift")
-	if _, err := os.Stat(clientsFile); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("expected Clients.swift to not exist for type-only library, got err = %v", err)
-	}
+	content := testhelper.ReadFile(t, outDir, "Sources", "GoogleType", "PackageVersion.swift")
+	testhelper.CheckContains(t, "PackageVersion.swift", content,
+		"enum PackageVersion {",
+		`static let version: Swift.String = "0.1.0"`,
+	)
+	testhelper.CheckFileNotExist(t, outDir, "Sources", "GoogleType", "Clients.swift")
 }
 
 func TestValidateTemplates(t *testing.T) {
@@ -132,14 +122,8 @@ func TestGenerate_NoFoundationNetworking(t *testing.T) {
 		{name: "transport", file: "TestService+Transport.swift"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", test.file)
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if strings.Contains(string(content), "FoundationNetworking") {
-				t.Errorf("unexpected FoundationNetworking import in %s:\n%s", test.file, string(content))
-			}
+			content := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", test.file)
+			testhelper.CheckNotContains(t, test.file, content, "FoundationNetworking")
 		})
 	}
 }
@@ -187,14 +171,11 @@ func TestGenerate_FoundationImports(t *testing.T) {
 		{name: "http transport without methods", file: "EmptyService+Transport.swift", wantFoundation: false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			filename := filepath.Join(outDir, "Sources", "GoogleCloudTestV1", test.file)
-			content, err := os.ReadFile(filename)
-			if err != nil {
-				t.Fatal(err)
-			}
-			hasFoundation := strings.Contains(string(content), "Foundation")
-			if hasFoundation != test.wantFoundation {
-				t.Errorf("%s: contains Foundation = %v, want %v\n%s", test.file, hasFoundation, test.wantFoundation, string(content))
+			content := testhelper.ReadFile(t, outDir, "Sources", "GoogleCloudTestV1", test.file)
+			if test.wantFoundation {
+				testhelper.CheckContains(t, test.file, content, "Foundation")
+			} else {
+				testhelper.CheckNotContains(t, test.file, content, "Foundation")
 			}
 		})
 	}

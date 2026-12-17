@@ -80,7 +80,7 @@ func TestMakeServiceMethods(t *testing.T) {
 			if got == nil {
 				t.Fatalf("expected method %s in the API model", test.id)
 			}
-			if diff := cmp.Diff(test.want, got, apitest.AllowUnexported()); diff != "" {
+			if diff := cmp.Diff(test.want, got, apitest.AllowUnexported(), apitest.IgnoreModels()); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
@@ -117,7 +117,7 @@ func TestMakeServiceMethodsReturnsEmpty(t *testing.T) {
 		WithInputTypeID("..zoneOperations.deleteRequest").
 		WithOutputTypeID(".google.protobuf.Empty").
 		WithRawSignatures(api.NewTestMethodSignature("project", "zone", "operation"))
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported()); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreModels()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -149,7 +149,7 @@ func TestMakeServiceMethodsDeprecated(t *testing.T) {
 		WithInputTypeID("..projects.moveInstanceRequest").
 		WithOutputTypeID("..Operation").
 		WithRawSignatures(api.NewTestMethodSignature("project", "body"))
-	if diff := cmp.Diff(want, got, apitest.AllowUnexported()); diff != "" {
+	if diff := cmp.Diff(want, got, apitest.AllowUnexported(), apitest.IgnoreModels()); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }

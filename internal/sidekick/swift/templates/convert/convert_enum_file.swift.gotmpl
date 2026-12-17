@@ -26,8 +26,9 @@ limitations under the License.
 @_spi(GoogleCloudInternal) import GoogleGax
 {{- if .Codec.ModulePath }}
 internal import {{ .Codec.ModulePath }}
-{{- end }}
+{{- else }}
 internal import SwiftProtobuf
+{{- end }}
 {{- "\n" }}
 {{- include "templates/convert/convert_enum" . }}
 {{- if .Codec.IsGated }}

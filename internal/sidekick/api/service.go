@@ -32,8 +32,12 @@ type Service struct {
 	methods []*Method
 	// DefaultHost fragment of a URL.
 	defaultHost string
+	// OAuth 2.0 scopes for the service.
+	oauthScopes []string
 	// The Protobuf package this service belongs to.
 	packagez string
+	// apiVersion holds the google.api.api_version service option, if set.
+	apiVersion string
 
 	// The model this service belongs to, Go templates use this field to
 	// navigate the data structure.
@@ -63,8 +67,23 @@ func (s *Service) Methods() []*Method { return slices.Clone(s.methods) }
 // DefaultHost returns the default host fragment of a URL for the service.
 func (s *Service) DefaultHost() string { return s.defaultHost }
 
+// OAuthScopes returns the OAuth 2.0 scopes for the service.
+func (s *Service) OAuthScopes() []string { return slices.Clone(s.oauthScopes) }
+
 // Package returns the Protobuf package this service belongs to.
 func (s *Service) Package() string { return s.packagez }
+
+// SourceLocation returns the specification file and 1-based line number
+// where the service is declared.
+func (s *Service) SourceLocation() SourceLocation {
+	if s == nil || s.model == nil {
+		return SourceLocation{}
+	}
+	return s.model.SourceLocation(s.id)
+}
+
+// APIVersion returns the google.api.api_version option on the service.
+func (s *Service) APIVersion() string { return s.apiVersion }
 
 // Model returns the model this service belongs to.
 func (s *Service) Model() *API { return s.model }
@@ -97,7 +116,9 @@ func (s *Service) Clone() *Service {
 		id:               s.id,
 		deprecated:       s.deprecated,
 		defaultHost:      s.defaultHost,
+		oauthScopes:      slices.Clone(s.oauthScopes),
 		packagez:         s.packagez,
+		apiVersion:       s.apiVersion,
 		model:            s.model,
 		quickstartMethod: s.quickstartMethod,
 	}

@@ -15,14 +15,12 @@
 package swift
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sidekick/api"
+	"github.com/googleapis/librarian/internal/testhelper"
 )
 
 func TestGenerateStub_GRPCClient_RoutingFieldTypes(t *testing.T) {
@@ -48,17 +46,9 @@ func TestGenerateStub_GRPCClient_RoutingFieldTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	transportContent, err := os.ReadFile(filepath.Join(outDir, "RoutingTestService+Transport.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	transportStr := string(transportContent)
+	transportStr := testhelper.ReadFile(t, outDir, "RoutingTestService+Transport.swift")
 
-	for _, wantImport := range []string{"import GoogleType"} {
-		if !strings.Contains(transportStr, wantImport) {
-			t.Errorf("transport missing %q:\n%s", wantImport, transportStr)
-		}
-	}
+	testhelper.CheckContains(t, "RoutingTestService+Transport.swift", transportStr, "import GoogleType", "import GoogleWKT")
 
 	for _, test := range []struct {
 		method string
@@ -148,23 +138,122 @@ func TestGenerateStub_GRPCClient_RoutingFieldTypes(t *testing.T) {
     }`,
 		},
 		{
+			method: "explicitOneOfAndRecursive",
+			want: `    public func explicitOneOfAndRecursive(
+    request: RouteRequest, options: GoogleGax.RequestOptions
+) async throws -> RouteResponse
+ {
+      let routingParams = GoogleGaxGRPC._RoutingMatcher.format([
+        ("bucket",
+          GoogleGaxGRPC._RoutingMatcher.value(
+            request.source.flatMap { (oneof) -> Swift.String? in if case .bucket(let v) = oneof { v } else { nil } },
+            prefix: [],
+            matching: [.literal("projects/"), .singleWildcard, .literal("/buckets/"), .singleWildcard, ],
+            suffix: []
+          )
+        ),
+        ("project_num",
+          GoogleGaxGRPC._RoutingMatcher.value(
+            request.source.flatMap { (oneof) -> Swift.Int64? in if case .projectNum(let v) = oneof { v } else { nil } }.map { Swift.String($0) },
+            prefix: [],
+            matching: [.multiWildcard, ],
+            suffix: []
+          )
+        ),
+        ("target_state",
+          GoogleGaxGRPC._RoutingMatcher.value(
+            request.source.flatMap { (oneof) -> State? in if case .targetState(let v) = oneof { v } else { nil } }.flatMap { $0.stringValue ?? $0.intValue.map { Swift.String($0) } },
+            prefix: [],
+            matching: [.multiWildcard, ],
+            suffix: []
+          )
+        ),
+        ("nested_msg_count",
+          GoogleGaxGRPC._RoutingMatcher.value(
+            (request.source.flatMap { (oneof) -> Inner? in if case .nestedMsg(let v) = oneof { v } else { nil } }?.count).map { Swift.String($0) },
+            prefix: [],
+            matching: [.multiWildcard, ],
+            suffix: []
+          )
+        ),
+        ("nested_target_id",
+          GoogleGaxGRPC._RoutingMatcher.value(
+            (request.source.flatMap { (oneof) -> Inner? in if case .nestedMsg(let v) = oneof { v } else { nil } }?.target.flatMap { (oneof) -> Swift.Int64? in if case .targetId(let v) = oneof { v } else { nil } }).map { Swift.String($0) },
+            prefix: [],
+            matching: [.multiWildcard, ],
+            suffix: []
+          )
+        ),
+        ("node_rank",
+          GoogleGaxGRPC._RoutingMatcher.value(
+            (request.node?.child?.value.rank).map { Swift.String($0) },
+            prefix: [],
+            matching: [.multiWildcard, ],
+            suffix: []
+          )
+        ),
+        ("node_id",
+          GoogleGaxGRPC._RoutingMatcher.value(
+            (request.node?.child?.value.nodeTarget.flatMap { (oneof) -> Swift.Int64? in if case .nodeId(let v) = oneof { v } else { nil } }).map { Swift.String($0) },
+            prefix: [],
+            matching: [.multiWildcard, ],
+            suffix: []
+          )
+        ),
+        ("str_limit",
+          GoogleGaxGRPC._RoutingMatcher.value(
+            request.strLimit,
+            prefix: [],
+            matching: [.multiWildcard, ],
+            suffix: []
+          )
+        ),
+        ("num_limit",
+          GoogleGaxGRPC._RoutingMatcher.value(
+            request.numLimit.map { Swift.String($0) },
+            prefix: [],
+            matching: [.multiWildcard, ],
+            suffix: []
+          )
+        ),
+        ("oneof_limit",
+          GoogleGaxGRPC._RoutingMatcher.value(
+            request.source.flatMap { (oneof) -> GoogleWKT.WKTInt64Value? in if case .oneofWrapper(let v) = oneof { v } else { nil } }.map { Swift.String($0) },
+            prefix: [],
+            matching: [.multiWildcard, ],
+            suffix: []
+          )
+        ),
+      ])
+
+      let protoRequest = try request.toProto()
+      let protoResponse: RoutingTestProtos.Google_Cloud_Test_V1_RouteResponse = try await self.inner.execute(
+        path: "/google.cloud.test.v1.RoutingTestService/ExplicitOneOfAndRecursive",
+        request: protoRequest,
+        options: options,
+        routingParams: routingParams
+      )
+      return try RouteResponse(proto: protoResponse)
+    }`,
+		},
+		{
 			method: "implicitHttpBindings",
 			want: `    public func implicitHttpBindings(
     request: RouteRequest, options: GoogleGax.RequestOptions
 ) async throws -> RouteResponse
  {
       let routingParams = GoogleGaxGRPC._RoutingMatcher.format([
-        ("name",
+        ("bucket",
           GoogleGaxGRPC._RoutingMatcher.value(
-            request.name,
+            request.source.flatMap { (oneof) -> Swift.String? in if case .bucket(let v) = oneof { v } else { nil } },
             prefix: [],
             matching: [.multiWildcard, ],
             suffix: []
           )
         ),
-        ("page_size",
+        ("project_num",
           GoogleGaxGRPC._RoutingMatcher.value(
-            Swift.String(request.pageSize),
+            request.source.flatMap { (oneof) -> Swift.Int64? in if case .projectNum(let v) = oneof { v } else { nil } }.map { Swift.String($0) },
             prefix: [],
             matching: [.multiWildcard, ],
             suffix: []
@@ -192,7 +281,7 @@ func TestGenerateStub_GRPCClient_RoutingFieldTypes(t *testing.T) {
 		},
 	} {
 		t.Run(test.method, func(t *testing.T) {
-			got := extractBlock(t, transportStr, "    public func "+test.method+"(", "\n    }")
+			got := testhelper.ExtractBlock(t, transportStr, "    public func "+test.method+"(", "\n    }")
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
@@ -242,11 +331,8 @@ func TestGenerateStub_GRPCClient_StringEnumsRouting(t *testing.T) {
 	if err := Generate(t.Context(), model, outDir, library, module); err != nil {
 		t.Fatal(err)
 	}
-	transportContent, err := os.ReadFile(filepath.Join(outDir, "StringEnumService+Transport.swift"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := extractBlock(t, string(transportContent), "    public func checkMode(", "\n    }")
+	transportContent := testhelper.ReadFile(t, outDir, "StringEnumService+Transport.swift")
+	got := testhelper.ExtractBlock(t, transportContent, "    public func checkMode(", "\n    }")
 	want := `    public func checkMode(
     request: StringEnumRequest, options: GoogleGax.RequestOptions
 ) async throws -> StringEnumResponse
@@ -310,6 +396,11 @@ func makeRoutingFieldTypesModel(t *testing.T) *api.API {
 			api.NewTestField("code").WithType(api.TypezInt32),
 		)
 
+	innerTargetOneOf := api.NewTestOneOf("target").
+		WithFields(
+			api.NewTestField("resource").WithType(api.TypezString),
+			api.NewTestField("target_id").WithType(api.TypezInt64),
+		)
 	innerMsg := api.NewTestMessage("Inner").
 		WithPackage("google.cloud.test.v1").
 		WithFields(
@@ -317,12 +408,26 @@ func makeRoutingFieldTypesModel(t *testing.T) *api.API {
 			api.NewTestField("opt_count").WithType(api.TypezInt32).WithOptional(),
 			api.NewTestField("state").WithEnumType(stateEnum),
 			api.NewTestField("opt_state").WithEnumType(stateEnum).WithOptional(),
+		).
+		WithOneOfs(innerTargetOneOf)
+
+	nodeMsg := api.NewTestMessage("Node").
+		WithPackage("google.cloud.test.v1").
+		WithFields(
+			api.NewTestField("rank").WithType(api.TypezInt32),
+		).
+		WithOneOfs(
+			api.NewTestOneOf("node_target").WithFields(
+				api.NewTestField("node_id").WithType(api.TypezInt64),
+			),
 		)
+	nodeMsg.WithFields(
+		api.NewTestField("child").WithMessageType(nodeMsg).WithOptional(),
+	)
 
 	requestMsg := api.NewTestMessage("RouteRequest").
 		WithPackage("google.cloud.test.v1").
 		WithFields(
-			api.NewTestField("name").WithType(api.TypezString),
 			api.NewTestField("page_size").WithType(api.TypezInt32),
 			api.NewTestField("opt_count").WithType(api.TypezInt32).WithOptional(),
 			api.NewTestField("active").WithType(api.TypezBool),
@@ -330,6 +435,18 @@ func makeRoutingFieldTypesModel(t *testing.T) *api.API {
 			api.NewTestField("opt_state").WithEnumType(stateEnum).WithOptional(),
 			api.NewTestField("info").WithMessageType(innerMsg).WithOptional(),
 			api.NewTestField("ext_detail").WithMessageType(extDetailMsg).WithOptional(),
+			api.NewTestField("node").WithMessageType(nodeMsg).WithOptional(),
+			api.NewTestField("str_limit").WithType(api.TypezMessage).WithTypezID(api.WktStringValueID).WithOptional(),
+			api.NewTestField("num_limit").WithType(api.TypezMessage).WithTypezID(api.WktInt64ValueID).WithOptional(),
+		).
+		WithOneOfs(
+			api.NewTestOneOf("source").WithFields(
+				api.NewTestField("bucket").WithType(api.TypezString),
+				api.NewTestField("project_num").WithType(api.TypezInt64),
+				api.NewTestField("target_state").WithEnumType(stateEnum),
+				api.NewTestField("nested_msg").WithMessageType(innerMsg),
+				api.NewTestField("oneof_wrapper").WithType(api.TypezMessage).WithTypezID(api.WktInt64ValueID),
+			),
 		)
 
 	responseMsg := api.NewTestMessage("RouteResponse").
@@ -352,21 +469,45 @@ func makeRoutingFieldTypesModel(t *testing.T) *api.API {
 			newWildcardRoutingInfo("ext_code", "ext_detail", "code"),
 		)
 
+	explicitOneOfAndRecursive := api.NewTestMethod("ExplicitOneOfAndRecursive").
+		WithInput(requestMsg).
+		WithOutput(responseMsg).
+		WithRouting(
+			api.NewRoutingInfoBuilder().
+				WithName("bucket").
+				WithVariants(
+					api.NewRoutingInfoVariantBuilder().
+						WithFieldPath("bucket").
+						WithMatchingSegments("projects", "*", "buckets", "*").
+						Build(),
+				).
+				Build(),
+			newWildcardRoutingInfo("project_num", "project_num"),
+			newWildcardRoutingInfo("target_state", "target_state"),
+			newWildcardRoutingInfo("nested_msg_count", "nested_msg", "count"),
+			newWildcardRoutingInfo("nested_target_id", "nested_msg", "target_id"),
+			newWildcardRoutingInfo("node_rank", "node", "child", "rank"),
+			newWildcardRoutingInfo("node_id", "node", "child", "node_id"),
+			newWildcardRoutingInfo("str_limit", "str_limit", "value"),
+			newWildcardRoutingInfo("num_limit", "num_limit"),
+			newWildcardRoutingInfo("oneof_limit", "oneof_wrapper"),
+		)
+
 	implicitHTTPBindings := api.NewTestMethod("ImplicitHttpBindings").
 		WithInput(requestMsg).
 		WithOutput(responseMsg).
 		WithBindings(
-			newTestPathBinding("GET", api.NewPathTemplateBuilder().WithLiteral("v1").WithVariableNamed("name").Build()),
-			newTestPathBinding("GET", api.NewPathTemplateBuilder().WithLiteral("v1").WithVariableNamed("page_size").WithVariableNamed("state").Build()),
+			newTestPathBinding("GET", api.NewPathTemplateBuilder().WithLiteral("v1").WithVariableNamed("bucket").Build()),
+			newTestPathBinding("GET", api.NewPathTemplateBuilder().WithLiteral("v1").WithVariableNamed("project_num").WithVariableNamed("state").Build()),
 		)
 
 	service := api.NewTestService("RoutingTestService").
 		WithPackage("google.cloud.test.v1").
 		WithDefaultHost("test.googleapis.com").
-		WithMethods(explicitScalarsAndEnums, implicitHTTPBindings)
+		WithMethods(explicitScalarsAndEnums, explicitOneOfAndRecursive, implicitHTTPBindings)
 
 	model := api.NewTestAPI(
-		[]*api.Message{innerMsg, requestMsg, responseMsg},
+		[]*api.Message{innerMsg, nodeMsg, requestMsg, responseMsg},
 		[]*api.Enum{stateEnum},
 		[]*api.Service{service},
 	).WithPackageName("google.cloud.test.v1").
@@ -374,5 +515,6 @@ func makeRoutingFieldTypesModel(t *testing.T) *api.API {
 	if err := api.CrossReference(model); err != nil {
 		t.Fatal(err)
 	}
+	api.LabelRecursiveFields(model)
 	return model
 }

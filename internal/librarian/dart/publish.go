@@ -82,7 +82,7 @@ func Publish(ctx context.Context, params PublishParams) error {
 	var librariesToPublish []*config.Library
 	for _, libName := range sortedLibraryNames {
 		lib := libraryByName[libName]
-		if lib.SkipRelease || lib.Version == "" {
+		if lib.SkipRelease || lib.Offboarded || lib.Version == "" {
 			continue
 		}
 
