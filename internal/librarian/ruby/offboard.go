@@ -23,6 +23,21 @@ import (
 	"github.com/googleapis/librarian/internal/serviceconfig"
 )
 
+// FilterOutAPI returns the entries in lib.APIs that remain after removing
+// apiPath under Ruby's versioned and wrapper gem rules.
+func FilterOutAPI(lib *config.Library, apiPath string) []*config.API {
+	if lib == nil {
+		return nil
+	}
+	remaining := make([]*config.API, 0, len(lib.APIs))
+	for _, api := range lib.APIs {
+		if !matchesConfiguredAPI(lib, api, apiPath) {
+			remaining = append(remaining, api)
+		}
+	}
+	return remaining
+}
+
 // ActiveWrappers returns the sorted names of active (non-offboarded) Ruby
 // wrapper libraries in libraries that still reference target via their
 // apis list or wrapper_of configuration.

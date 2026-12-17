@@ -38,7 +38,7 @@ func FindConfiguredLibrary(libraries []*config.Library, apiPath string) *config.
 		if library.Offboarded || isWrapperLibrary(library) {
 			continue
 		}
-		if slices.ContainsFunc(library.APIs, func(api *config.API) bool { return api.Path == apiPath }) {
+		if HasConfiguredAPI(library, apiPath) {
 			return library
 		}
 	}
@@ -49,11 +49,29 @@ func FindConfiguredLibrary(libraries []*config.Library, apiPath string) *config.
 		if library.Offboarded || !isWrapperLibrary(library) {
 			continue
 		}
-		if slices.ContainsFunc(library.APIs, func(api *config.API) bool {
-			return api.Path != "" && path.Dir(api.Path) == apiPath
-		}) {
+		if HasConfiguredAPI(library, apiPath) {
 			return library
 		}
 	}
 	return nil
+}
+
+// HasConfiguredAPI reports whether library configures apiPath under Ruby's
+// versioned and wrapper gem rules: non-wrapper libraries match exact API
+// paths, while wrapper libraries match unversioned service paths whose
+// directory equals path.Dir(api.Path).
+func HasConfiguredAPI(library *config.Library, apiPath string) bool {
+	if library == nil || library.Offboarded {
+		return false
+	}
+	return slices.ContainsFunc(library.APIs, func(api *config.API) bool {
+		return matchesConfiguredAPI(library, api, apiPath)
+	})
+}
+
+func matchesConfiguredAPI(library *config.Library, api *config.API, apiPath string) bool {
+	if isWrapperLibrary(library) {
+		return serviceconfig.ExtractVersion(apiPath) == "" && api.Path != "" && path.Dir(api.Path) == apiPath
+	}
+	return api.Path == apiPath
 }

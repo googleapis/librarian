@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
@@ -27,7 +26,6 @@ import (
 	"github.com/googleapis/librarian/internal/librarian/python"
 	"github.com/googleapis/librarian/internal/librarian/ruby"
 	"github.com/googleapis/librarian/internal/librarian/swift"
-	"github.com/googleapis/librarian/internal/serviceconfig"
 	"github.com/googleapis/librarian/internal/yaml"
 	"github.com/urfave/cli/v3"
 )
@@ -127,9 +125,6 @@ func offboardAPI(cfg *config.Config, target string) error {
 	if stablePath, isPreview := strings.CutPrefix(target, "preview/"); isPreview {
 		return offboardPreviewAPI(cfg, target, stablePath)
 	}
-	if cfg.Language == config.LanguageRuby {
-		return offboardRubyAPI(cfg, target)
-	}
 	matched := false
 	for i, lib := range cfg.Libraries {
 		if lib.Offboarded {
@@ -192,41 +187,10 @@ func offboardPreviewAPI(cfg *config.Config, target, stablePath string) error {
 	return nil
 }
 
-func offboardRubyAPI(cfg *config.Config, apiPath string) error {
-	matched := ruby.FindConfiguredLibrary(cfg.Libraries, apiPath)
-	if matched == nil {
-		return fmt.Errorf("%w for API: %s", ErrLibraryNotFound, apiPath)
-	}
-	idx := slices.IndexFunc(cfg.Libraries, func(lib *config.Library) bool {
-		return lib == matched
-	})
-	if serviceconfig.ExtractVersion(apiPath) != "" {
-		updated, err := removeLibraryAPI(cfg, matched, apiPath)
-		if err != nil {
-			return err
-		}
-		cfg.Libraries[idx] = updated
-		return nil
-	}
-	remaining := make([]*config.API, 0, len(matched.APIs))
-	for _, api := range matched.APIs {
-		if api.Path == "" || path.Dir(api.Path) != apiPath {
-			remaining = append(remaining, api)
-		}
-	}
-	if len(remaining) == 0 {
-		updated, err := offboardLibrary(cfg, matched)
-		if err != nil {
-			return err
-		}
-		cfg.Libraries[idx] = updated
-		return nil
-	}
-	matched.APIs = remaining
-	return nil
-}
-
 func hasConfiguredAPI(language string, lib *config.Library, apiPath string) bool {
+	if language == config.LanguageRuby {
+		return ruby.HasConfiguredAPI(lib, apiPath)
+	}
 	return slices.ContainsFunc(defaultAPIs(language, lib), func(api *config.API) bool {
 		return api.Path != "" && api.Path == apiPath
 	})
@@ -268,6 +232,9 @@ func removePreviewAPI(cfg *config.Config, lib *config.Library, apiPath string) e
 }
 
 func filterOutAPI(language string, lib *config.Library, apiPath string) []*config.API {
+	if language == config.LanguageRuby {
+		return ruby.FilterOutAPI(lib, apiPath)
+	}
 	remaining := make([]*config.API, 0, len(lib.APIs))
 	for _, api := range lib.APIs {
 		resolved := api.Path

@@ -143,3 +143,91 @@ func TestFindConfiguredLibrary(t *testing.T) {
 		})
 	}
 }
+
+func TestHasConfiguredAPI(t *testing.T) {
+	versioned := &config.Library{
+		Name: "google-cloud-secret_manager-v1",
+		APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+	}
+	wrapper := &config.Library{
+		Name: "google-cloud-secret_manager",
+		APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+		Ruby: &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+	}
+	multiWrapper := &config.Library{
+		Name: "google-cloud-workflows",
+		APIs: []*config.API{
+			{Path: "google/cloud/workflows/v1"},
+			{Path: "google/cloud/workflows/executions/v1"},
+		},
+		Ruby: &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+	}
+	offboarded := &config.Library{
+		Name:       "google-cloud-retired-v1",
+		Offboarded: true,
+		APIs:       []*config.API{{Path: "google/cloud/retired/v1"}},
+	}
+
+	for _, test := range []struct {
+		name    string
+		library *config.Library
+		apiPath string
+		want    bool
+	}{
+		{
+			name:    "nil library",
+			library: nil,
+			apiPath: "google/cloud/secretmanager/v1",
+		},
+		{
+			name:    "offboarded library",
+			library: offboarded,
+			apiPath: "google/cloud/retired/v1",
+		},
+		{
+			name:    "versioned gem matches exact versioned path",
+			library: versioned,
+			apiPath: "google/cloud/secretmanager/v1",
+			want:    true,
+		},
+		{
+			name:    "versioned gem does not match sibling version",
+			library: versioned,
+			apiPath: "google/cloud/secretmanager/v2",
+		},
+		{
+			name:    "versioned gem does not match unversioned path",
+			library: versioned,
+			apiPath: "google/cloud/secretmanager",
+		},
+		{
+			name:    "wrapper gem matches unversioned service path",
+			library: wrapper,
+			apiPath: "google/cloud/secretmanager",
+			want:    true,
+		},
+		{
+			name:    "wrapper gem does not match versioned path",
+			library: wrapper,
+			apiPath: "google/cloud/secretmanager/v1",
+		},
+		{
+			name:    "multi-wrapper gem matches primary unversioned path",
+			library: multiWrapper,
+			apiPath: "google/cloud/workflows",
+			want:    true,
+		},
+		{
+			name:    "multi-wrapper gem matches secondary unversioned path",
+			library: multiWrapper,
+			apiPath: "google/cloud/workflows/executions",
+			want:    true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := HasConfiguredAPI(test.library, test.apiPath); got != test.want {
+				t.Errorf("HasConfiguredAPI(%q) = %v, want %v", test.apiPath, got, test.want)
+			}
+		})
+	}
+}

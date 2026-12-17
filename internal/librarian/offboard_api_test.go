@@ -306,6 +306,37 @@ func TestOffboardCommand_API(t *testing.T) {
 			},
 		},
 		{
+			name:     "ruby multi-wrapper unversioned api removes only matching sub-service",
+			language: config.LanguageRuby,
+			target:   "google/cloud/workflows/executions",
+			libraries: []*config.Library{
+				{
+					Name:    "google-cloud-workflows",
+					Version: "1.0.0",
+					APIs: []*config.API{
+						{Path: "google/cloud/workflows/v1"},
+						{
+							Path: "google/cloud/workflows/executions/v1",
+							Ruby: &config.RubyAPI{
+								RubyCloudOpts: &config.RubyCloudOpts{
+									GemName: "google-cloud-workflows-executions",
+								},
+							},
+						},
+					},
+					Ruby: &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+				},
+			},
+			want: []*config.Library{
+				{
+					Name:    "google-cloud-workflows",
+					Version: "1.0.0",
+					APIs:    []*config.API{{Path: "google/cloud/workflows/v1"}},
+					Ruby:    &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+				},
+			},
+		},
+		{
 			name:     "preview api prefix removes single api from multi-api preview",
 			language: config.LanguageGo,
 			target:   "preview/google/cloud/secretmanager/v1beta",
@@ -509,6 +540,20 @@ func TestOffboardCommand_APIError(t *testing.T) {
 				},
 			},
 			wantErr: errActiveRubyWrapper,
+		},
+		{
+			name:     "ruby versioned api listed only by wrapper returns not found",
+			language: config.LanguageRuby,
+			target:   "google/cloud/configdelivery/v1alpha",
+			libraries: []*config.Library{
+				{
+					Name:    "google-cloud-config_delivery",
+					Version: "1.0.0",
+					APIs:    []*config.API{{Path: "google/cloud/configdelivery/v1alpha"}},
+					Ruby:    &config.RubyPackage{WrapperOf: []string{"v1:0.0"}},
+				},
+			},
+			wantErr: ErrLibraryNotFound,
 		},
 		{
 			name:     "rust mixed library module api returns error without mutating config",
