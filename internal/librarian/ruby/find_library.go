@@ -58,8 +58,8 @@ func FindConfiguredLibrary(libraries []*config.Library, apiPath string) *config.
 
 // HasConfiguredAPI reports whether library configures apiPath under Ruby's
 // versioned and wrapper gem rules: non-wrapper libraries match exact API
-// paths, while wrapper libraries match unversioned service paths whose
-// directory equals path.Dir(api.Path).
+// paths, while wrapper libraries match unversioned service paths matching
+// the parent directory (via [path.Dir]) of a configured API path.
 func HasConfiguredAPI(library *config.Library, apiPath string) bool {
 	if library == nil || library.Offboarded {
 		return false
