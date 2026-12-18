@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.1.0](https://github.com/googleapis/librarian/compare/v0.58.0...v1.1.0) (2026-12-18)
+
+
+### Features
+
+* **fetch:** add release checksum lookup API ([#8092](https://github.com/googleapis/librarian/issues/8092)) ([c55dbdd](https://github.com/googleapis/librarian/commit/c55dbdd2bf8addea94d2f95ad6c35d519a2a300d))
+* **internal/librarian:** stop writing mixins to additional_protos on add ([#8079](https://github.com/googleapis/librarian/issues/8079)) ([2823e4e](https://github.com/googleapis/librarian/commit/2823e4e4170a241ef141b166e0d46d7b945c6dfa)), refs [#8052](https://github.com/googleapis/librarian/issues/8052)
+* **librarian:** add offboard command ([#8075](https://github.com/googleapis/librarian/issues/8075)) ([16c35ca](https://github.com/googleapis/librarian/commit/16c35ca11276d8026d62fcbaad9dd75f5239481e))
+* **librarian:** handle offboarded in generate ([#8071](https://github.com/googleapis/librarian/issues/8071)) ([6597817](https://github.com/googleapis/librarian/commit/65978179b3b667e60be99a67b6285e73ef1f87e9))
+* **librarian:** support single-API offboarding ([#8076](https://github.com/googleapis/librarian/issues/8076)) ([9445da6](https://github.com/googleapis/librarian/commit/9445da6f29d89f862003a585c17f797f769d6416))
+* **sidekick/apitest:** add IgnoreProtoMetadata ([#8089](https://github.com/googleapis/librarian/issues/8089)) ([4f2a702](https://github.com/googleapis/librarian/commit/4f2a702d7c3dfa5581c555844564db1afaa76d06))
+* **sidekick/parser:** add descriptor parser ([#8088](https://github.com/googleapis/librarian/issues/8088)) ([9f601c9](https://github.com/googleapis/librarian/commit/9f601c9c4db7e02939819550535708fd277baf0e))
+* **sidekick/parser:** capture source locations ([#8042](https://github.com/googleapis/librarian/issues/8042)) ([b69aa9f](https://github.com/googleapis/librarian/commit/b69aa9fe262805f3780556ec5017d3894e8b51f2))
+* **sidekick/parser:** index discovery locations ([#8073](https://github.com/googleapis/librarian/issues/8073)) ([dcde613](https://github.com/googleapis/librarian/commit/dcde613b84984eeff12628f4c77cecb8f9979f60))
+* **sidekick/parser:** index OpenAPI locations ([#8077](https://github.com/googleapis/librarian/issues/8077)) ([78213eb](https://github.com/googleapis/librarian/commit/78213eb6ac3b2e55ce3cdbdb833b22069c19c40f))
+* **sidekick/parser:** support explicit protos ([#8090](https://github.com/googleapis/librarian/issues/8090)) ([164c423](https://github.com/googleapis/librarian/commit/164c4234a480d995602c82f3afabaef5d1f0933d))
+* **sidekick/parser:** track discovery lines  ([#8043](https://github.com/googleapis/librarian/issues/8043)) ([b66dad0](https://github.com/googleapis/librarian/commit/b66dad0acfa40e0a24145ee31ac218a269fb037c))
+* **sidekick:** capture API version ([#8086](https://github.com/googleapis/librarian/issues/8086)) ([5ff3fc6](https://github.com/googleapis/librarian/commit/5ff3fc6dc84341ef6ac7c20dcb76485fb41e2e44))
+* **sidekick:** capture scalar proto options ([#8091](https://github.com/googleapis/librarian/issues/8091)) ([1d85e6c](https://github.com/googleapis/librarian/commit/1d85e6ca7b6a254868599f252114f56fceb349d4))
+* **sidekick:** capture service OAuth scopes ([#8087](https://github.com/googleapis/librarian/issues/8087)) ([f92b2ad](https://github.com/googleapis/librarian/commit/f92b2adabd2af27f7fef6f1f21b06827bac92f70))
+
+
+### Bug Fixes
+
+* **librarian/swift:** resolve split root files per commit ([#8078](https://github.com/googleapis/librarian/issues/8078)) ([5e88828](https://github.com/googleapis/librarian/commit/5e88828ce4b45d26c840a8a0591d786838122e2f))
+
+
+### Miscellaneous Chores
+
+* **go.mod:** continue releases from v1.1.0 ([c7c0b4e](https://github.com/googleapis/librarian/commit/c7c0b4eed7f911f540741fdedf43ab81e2257a5a))
+
 ## [0.58.0](https://github.com/googleapis/librarian/compare/v0.57.0...v0.58.0) (2026-12-13)
 
 
