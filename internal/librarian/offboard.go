@@ -130,24 +130,18 @@ func offboardAPI(cfg *config.Config, target string) error {
 		if lib.Offboarded {
 			continue
 		}
-		if hasConfiguredAPI(cfg.Language, lib, target) {
-			if lib.Preview != nil && !lib.Preview.Offboarded && hasExplicitAPI(lib.Preview, target) {
-				if err := removePreviewAPI(cfg, lib, target); err != nil {
-					return err
-				}
+		if lib.Preview != nil && !lib.Preview.Offboarded && hasExplicitAPI(lib.Preview, target) {
+			if err := removePreviewAPI(cfg, lib, target); err != nil {
+				return err
 			}
+			matched = true
+		}
+		if hasConfiguredAPI(cfg.Language, lib, target) {
 			updated, err := removeLibraryAPI(cfg, lib, target)
 			if err != nil {
 				return err
 			}
 			cfg.Libraries[i] = updated
-			matched = true
-			continue
-		}
-		if lib.Preview != nil && !lib.Preview.Offboarded && hasExplicitAPI(lib.Preview, target) {
-			if err := removePreviewAPI(cfg, lib, target); err != nil {
-				return err
-			}
 			matched = true
 		}
 	}
