@@ -1775,3 +1775,226 @@ func TestExtractTarballWithOptions_SymlinkConfinement(t *testing.T) {
 		}
 	})
 }
+
+func TestLatestReleaseAndChecksum(t *testing.T) {
+	const (
+		testOrg       = "googleapis"
+		testRepo      = "gapic-showcase"
+		assetContents = "mock showcase protos tarball"
+	)
+	wantSHA := fmt.Sprintf("%x", sha256.Sum256([]byte(assetContents)))
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/googleapis/gapic-showcase/releases/latest":
+			if got := r.Header.Get("Accept"); got != "application/vnd.github+json" {
+				t.Errorf("Accept header = %q, want %q", got, "application/vnd.github+json")
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"tag_name":"v0.45.0"}`))
+		case "/googleapis/gapic-showcase/releases/download/v0.45.0/gapic-showcase-0.45.0-protos.tar.gz":
+			w.Write([]byte(assetContents))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	endpoints := &Endpoints{API: server.URL, Download: server.URL}
+	repo := &RepoRef{
+		Org:     testOrg,
+		Name:    testRepo,
+		Release: &Release{AssetPattern: "gapic-showcase-%s-protos.tar.gz"},
+	}
+
+	gotVersion, gotSHA, err := LatestReleaseAndChecksum(endpoints, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotVersion != "0.45.0" {
+		t.Errorf("LatestReleaseAndChecksum() version = %q, want %q", gotVersion, "0.45.0")
+	}
+	if gotSHA != wantSHA {
+		t.Errorf("LatestReleaseAndChecksum() checksum = %q, want %q", gotSHA, wantSHA)
+	}
+}
+
+func TestReleaseChecksum(t *testing.T) {
+	const (
+		testOrg       = "googleapis"
+		testRepo      = "gapic-showcase"
+		assetContents = "mock showcase protos tarball"
+	)
+	wantSHA := fmt.Sprintf("%x", sha256.Sum256([]byte(assetContents)))
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/googleapis/gapic-showcase/releases/download/v0.45.0/gapic-showcase-0.45.0-protos.tar.gz" {
+			w.Write([]byte(assetContents))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	endpoints := &Endpoints{API: server.URL, Download: server.URL}
+	repo := &RepoRef{
+		Org:     testOrg,
+		Name:    testRepo,
+		Release: &Release{AssetPattern: "gapic-showcase-%s-protos.tar.gz"},
+	}
+
+	for _, test := range []struct {
+		name    string
+		version string
+	}{
+		{name: "without v prefix", version: "0.45.0"},
+		{name: "with v prefix", version: "v0.45.0"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			gotVersion, gotSHA, err := ReleaseChecksum(endpoints, repo, test.version)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if gotVersion != "0.45.0" {
+				t.Errorf("ReleaseChecksum(%q) version = %q, want %q", test.version, gotVersion, "0.45.0")
+			}
+			if gotSHA != wantSHA {
+				t.Errorf("ReleaseChecksum(%q) checksum = %q, want %q", test.version, gotSHA, wantSHA)
+			}
+		})
+	}
+}
+
+func TestLatestReleaseAndChecksum_MissingRelease(t *testing.T) {
+	repo := &RepoRef{Org: "googleapis", Name: "googleapis"}
+	_, _, gotErr := LatestReleaseAndChecksum(&Endpoints{}, repo)
+	if !errors.Is(gotErr, errMissingRelease) {
+		t.Errorf("LatestReleaseAndChecksum() error = %v, want %v", gotErr, errMissingRelease)
+	}
+}
+
+func TestLatestReleaseAndChecksum_Error(t *testing.T) {
+	repo := &RepoRef{
+		Org:     "googleapis",
+		Name:    "gapic-showcase",
+		Release: &Release{AssetPattern: "gapic-showcase-%s-protos.tar.gz"},
+	}
+
+	for _, test := range []struct {
+		name    string
+		status  int
+		body    string
+		wantErr error
+	}{
+		{
+			name:   "api error",
+			status: http.StatusInternalServerError,
+			body:   "boom",
+		},
+		{
+			name:   "malformed json",
+			status: http.StatusOK,
+			body:   "not json",
+		},
+		{
+			name:    "empty tag_name",
+			status:  http.StatusOK,
+			body:    `{"tag_name":""}`,
+			wantErr: errInvalidVersion,
+		},
+		{
+			name:    "whitespace tag_name",
+			status:  http.StatusOK,
+			body:    `{"tag_name":"   "}`,
+			wantErr: errInvalidVersion,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(test.status)
+				w.Write([]byte(test.body))
+			}))
+			defer server.Close()
+
+			_, _, gotErr := LatestReleaseAndChecksum(&Endpoints{API: server.URL, Download: server.URL}, repo)
+			if test.wantErr != nil {
+				if !errors.Is(gotErr, test.wantErr) {
+					t.Errorf("LatestReleaseAndChecksum() error = %v, want %v", gotErr, test.wantErr)
+				}
+				return
+			}
+			if gotErr == nil {
+				t.Errorf("LatestReleaseAndChecksum() error = nil, want error")
+			}
+		})
+	}
+}
+
+func TestReleaseChecksum_Error(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		release *Release
+		version string
+		wantErr error
+	}{
+		{
+			name:    "missing release config",
+			release: nil,
+			version: "0.45.0",
+			wantErr: errMissingRelease,
+		},
+		{
+			name:    "path escape asset pattern",
+			release: &Release{AssetPattern: "../escape-%s.tar.gz"},
+			version: "0.45.0",
+			wantErr: errInvalidAssetPattern,
+		},
+		{
+			name:    "non-tarball asset pattern",
+			release: &Release{AssetPattern: "gapic-showcase-%s.zip"},
+			version: "0.45.0",
+			wantErr: errInvalidAssetPattern,
+		},
+		{
+			name:    "empty version",
+			release: &Release{AssetPattern: "gapic-showcase-%s-protos.tar.gz"},
+			version: "",
+			wantErr: errEmptyVersion,
+		},
+		{
+			name:    "path escape version",
+			release: &Release{AssetPattern: "gapic-showcase-%s-protos.tar.gz"},
+			version: "../0.45.0",
+			wantErr: errInvalidVersion,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := &RepoRef{
+				Org:     "googleapis",
+				Name:    "gapic-showcase",
+				Release: test.release,
+			}
+			_, _, gotErr := ReleaseChecksum(&Endpoints{}, repo, test.version)
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("ReleaseChecksum(%q) error = %v, want %v", test.version, gotErr, test.wantErr)
+			}
+		})
+	}
+}
+
+func TestReleaseChecksum_AssetNotFound(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	repo := &RepoRef{
+		Org:     "googleapis",
+		Name:    "gapic-showcase",
+		Release: &Release{AssetPattern: "gapic-showcase-%s-protos.tar.gz"},
+	}
+	_, _, gotErr := ReleaseChecksum(&Endpoints{API: server.URL, Download: server.URL}, repo, "0.45.0")
+	if gotErr == nil {
+		t.Errorf("ReleaseChecksum(%q) error = nil, want error", "0.45.0")
+	}
+}
