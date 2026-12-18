@@ -250,11 +250,11 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
-// v1.0.0 and v1.0.1 were published for prior iterations of Librarian.
-// Go reads retractions from the highest version, so this block must be kept 
-// in all future releases. Tools that rank raw tags instead of reading go.mod 
-// (such as Dependabot for GitHub Actions) ignore retractions, so releases 
-// continue from v1.1.0 to give all tooling a consistent view of the latest 
+// v1.0.0 and v1.0.1 were published for prior iterations of Librarian. Go
+// reads retractions from the highest version, so this block must be kept in
+// all future releases. Tools that rank raw tags instead of reading go.mod
+// (such as Dependabot for GitHub Actions) ignore retractions, so releases
+// continue from v1.1.0 to give all tooling a consistent view of the latest
 // version.
 retract (
 	v1.0.1 // Version bump to roll out retractions only.
