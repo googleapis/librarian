@@ -2146,3 +2146,111 @@ func annotateToJsonField(t *testing.T, field *api.Field) *fieldAnnotation {
 	}
 	return field.Codec().(*fieldAnnotation)
 }
+
+func TestHttpPathFmt(t *testing.T) {
+	state := api.NewTestEnum("State").
+		WithPackage(sample.Package).
+		WithID(".test.State").
+		WithValues(api.NewTestEnumValue("ENABLED", 0))
+	thing := api.NewTestMessage("Thing").
+		WithPackage(sample.Package).
+		WithID(".test.Thing").
+		WithFields(api.NewTestField("id").WithType(api.TypezString))
+	request := api.NewTestMessage("GetThingRequest").
+		WithPackage(sample.Package).
+		WithID(".test.GetThingRequest").
+		WithFields(
+			api.NewTestField("name").WithType(api.TypezString),
+			api.NewTestField("parent").WithType(api.TypezString).WithOptional(),
+			api.NewTestField("thing").WithType(api.TypezMessage).WithTypezID(thing.ID()),
+			api.NewTestField("state").WithType(api.TypezEnum).WithTypezID(state.ID()),
+			api.NewTestField("count").WithType(api.TypezInt32),
+			api.NewTestField("enabled").WithType(api.TypezBool),
+		)
+	model := api.NewTestAPI([]*api.Message{request, thing}, []*api.Enum{state}, nil)
+	annotate := newAnnotateModel(model)
+
+	for _, test := range []struct {
+		name           string
+		template       *api.PathTemplate
+		isGetOperation bool
+		want           string
+	}{
+		{
+			name: "{name}",
+			template: api.NewPathTemplateBuilder().
+				WithLiteral("v1").
+				WithVariableNamed("name").
+				WithVerb("get").
+				Build(),
+			want: "/v1/${encodePathVariable(request.name, multiSegment: false)}:get",
+		},
+		{
+			name: "{name=projects/*/things/*}",
+			template: api.NewPathTemplateBuilder().
+				WithLiteral("v1").
+				WithVariable(api.NewPathVariableBuilder("name").
+					WithLiteral("projects").
+					WithMatch().
+					WithLiteral("things").
+					WithMatch().
+					Build()).
+				Build(),
+			want: "/v1/${encodePathVariable(request.name, multiSegment: true)}",
+		},
+		{
+			name: "optional {parent=**}",
+			template: api.NewPathTemplateBuilder().
+				WithLiteral("v1").
+				WithVariable(api.NewPathVariableBuilder("parent").
+					WithMatchRecursive().
+					Build()).
+				WithLiteral("things").
+				Build(),
+			want: "/v1/${encodePathVariable(request.parent!, multiSegment: true)}/things",
+		},
+		{
+			name: "{thing.id}",
+			template: api.NewPathTemplateBuilder().
+				WithLiteral("v1").
+				WithLiteral("things").
+				WithVariableNamed("thing", "id").
+				Build(),
+			want: "/v1/things/${encodePathVariable(request.thing!.id, multiSegment: false)}",
+		},
+		{
+			name: "{state}/{count}/{enabled}",
+			template: api.NewPathTemplateBuilder().
+				WithLiteral("v1").
+				WithVariableNamed("state").
+				WithVariableNamed("count").
+				WithVariableNamed("enabled").
+				Build(),
+			want: "/v1/${encodePathVariable(request.state.value, multiSegment: false)}" +
+				"/${encodePathVariable(request.count.toString(), multiSegment: false)}" +
+				"/${encodePathVariable(request.enabled.toString(), multiSegment: false)}",
+		},
+		{
+			name: "getOperation",
+			template: api.NewPathTemplateBuilder().
+				WithLiteral("v1").
+				WithVariable(api.NewPathVariableBuilder("name").
+					WithLiteral("operations").
+					WithMatch().
+					Build()).
+				Build(),
+			isGetOperation: true,
+			want:           "/v1/${encodePathVariable(request.name!, multiSegment: true)}",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			method := api.NewTestMethod("GetThing").
+				WithInput(request).
+				WithPathTemplate(test.template)
+			got := annotate.httpPathFmt(method, test.isGetOperation)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

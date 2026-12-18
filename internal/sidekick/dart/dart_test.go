@@ -513,19 +513,53 @@ is set to true, this field will contain the sentiment for the sentence.`,
 	}
 }
 
-func TestHttpPathFmt(t *testing.T) {
+func TestIsMultiSegment(t *testing.T) {
 	for _, test := range []struct {
-		method *api.Method
-		want   string
+		name     string
+		variable *api.PathVariable
+		want     bool
 	}{
-		{method: sample.MethodCreate(), want: "/v1/projects/${request.project}/secrets"},
-		{method: sample.MethodUpdate(), want: "/v1/${request.secret!.name}"},
-		{method: sample.MethodAddSecretVersion(), want: "/v1/projects/${request.project}/secrets/${request.secret}:addVersion"},
-		{method: sample.MethodListSecretVersions(), want: "/v1/projects/${request.parent}/secrets/${request.secret}:listSecretVersions"},
+		{
+			name:     "{name}",
+			variable: api.NewPathVariableBuilder("name").WithMatch().Build(),
+			want:     false,
+		},
+		{
+			name:     "{name} without segments",
+			variable: api.NewPathVariableBuilder("name").Build(),
+			want:     false,
+		},
+		{
+			name:     "{name=projects}",
+			variable: api.NewPathVariableBuilder("name").WithLiteral("projects").Build(),
+			want:     false,
+		},
+		{
+			name:     "{name=**}",
+			variable: api.NewPathVariableBuilder("name").WithMatchRecursive().Build(),
+			want:     true,
+		},
+		{
+			name: "{name=projects/*}",
+			variable: api.NewPathVariableBuilder("name").
+				WithLiteral("projects").
+				WithMatch().
+				Build(),
+			want: true,
+		},
+		{
+			name: "{+name}",
+			variable: api.NewPathVariableBuilder("name").
+				WithAllowReserved().
+				WithMatchRecursive().
+				Build(),
+			want: true,
+		},
 	} {
-		t.Run(test.method.Name(), func(t *testing.T) {
-			if got := httpPathFmt(test.method.PathInfo()); got != test.want {
-				t.Errorf("unexpected httpPathFmt, got=%q, want=%q", got, test.want)
+		t.Run(test.name, func(t *testing.T) {
+			got := isMultiSegment(test.variable)
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
