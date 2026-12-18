@@ -40,10 +40,10 @@ ARG RUSTUP_CHECKSUM=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e
 ARG RUST_VERSION=1.100.0
 
 # Python dependency versions
-# Generating google-cloud-python needs Python 3.10 or later. 3.10.12 is the
-# python3 in Ubuntu 22.04, which is not the latest 3.10 patch.
-ARG PYTHON_VERSION=3.10.12
-ARG PYTHON_CHECKSUM=afb74bf19130e7a47d10312c8f5e784f24e0527981eab68e20546cfb865830b8
+# Generated google-cloud-python libraries need Python 3.11 or later. 3.11.18 is
+# the latest 3.11 release when pinned.
+ARG PYTHON_VERSION=3.11.18
+ARG PYTHON_CHECKSUM=9120e0a653868f6e3698d36cdd99e5a58903ec9469e448f21d98f7b16d8fa290
 # Shared libraries the compiled Python needs at run time.
 ARG PYTHON_RUNTIME_LIBRARIES="libbz2-1.0 libffi8 liblzma5 libncursesw6 libreadline8 libsqlite3-0 libssl3 libuuid1 zlib1g"
 
