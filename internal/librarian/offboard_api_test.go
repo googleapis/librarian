@@ -453,6 +453,80 @@ func TestOffboardCommand_API(t *testing.T) {
 				},
 			},
 		},
+		{
+			name:     "unprefixed api removes matching api from preview only",
+			language: config.LanguageGo,
+			target:   "google/cloud/secretmanager/v1beta",
+			libraries: []*config.Library{
+				{
+					Name:    "secretmanager",
+					Version: "1.14.0",
+					APIs:    []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+					Preview: &config.Library{
+						Version: "1.15.0-preview.1",
+						APIs: []*config.API{
+							{Path: "google/cloud/secretmanager/v1"},
+							{Path: "google/cloud/secretmanager/v1beta"},
+						},
+					},
+				},
+			},
+			want: []*config.Library{
+				{
+					Name:    "secretmanager",
+					Version: "1.14.0",
+					APIs:    []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+					Preview: &config.Library{
+						Version: "1.15.0-preview.1",
+						APIs:    []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+					},
+				},
+			},
+		},
+		{
+			name:     "python preview api removes per-api fields and updates default_version",
+			language: config.LanguagePython,
+			target:   "preview/google/shopping/merchant/accounts/v1beta",
+			libraries: []*config.Library{
+				{
+					Name:    "google-shopping-merchant-accounts",
+					Version: "1.4.0",
+					APIs:    []*config.API{{Path: "google/shopping/merchant/accounts/v1"}},
+					Preview: &config.Library{
+						Version: "1.5.0-preview.1",
+						APIs: []*config.API{
+							{Path: "google/shopping/merchant/accounts/v1"},
+							{Path: "google/shopping/merchant/accounts/v1beta"},
+						},
+						Python: &config.PythonPackage{
+							DefaultVersion: "v1beta",
+							OptArgsByAPI: map[string][]string{
+								"google/shopping/merchant/accounts/v1":     {"python-gapic-name=accounts_v1"},
+								"google/shopping/merchant/accounts/v1beta": {"python-gapic-name=accounts_v1beta"},
+							},
+							ProtoOnlyAPIs: []string{"google/shopping/merchant/accounts/v1beta"},
+						},
+					},
+				},
+			},
+			want: []*config.Library{
+				{
+					Name:    "google-shopping-merchant-accounts",
+					Version: "1.4.0",
+					APIs:    []*config.API{{Path: "google/shopping/merchant/accounts/v1"}},
+					Preview: &config.Library{
+						Version: "1.5.0-preview.1",
+						APIs:    []*config.API{{Path: "google/shopping/merchant/accounts/v1"}},
+						Python: &config.PythonPackage{
+							DefaultVersion: "v1",
+							OptArgsByAPI: map[string][]string{
+								"google/shopping/merchant/accounts/v1": {"python-gapic-name=accounts_v1"},
+							},
+						},
+					},
+				},
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := &config.Config{
@@ -499,6 +573,38 @@ func TestOffboardCommand_APIError(t *testing.T) {
 			target:   "google/cloud/secretmanager/v1",
 			libraries: []*config.Library{
 				{Name: "secretmanager", Offboarded: true},
+			},
+			wantErr: ErrLibraryNotFound,
+		},
+		{
+			name:     "preview api prefix with unmatched path returns not found",
+			language: config.LanguageGo,
+			target:   "preview/google/cloud/secretmanager/v1beta",
+			libraries: []*config.Library{
+				{
+					Name: "secretmanager",
+					APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+					Preview: &config.Library{
+						Version: "1.15.0-preview.1",
+						APIs:    []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+					},
+				},
+			},
+			wantErr: ErrLibraryNotFound,
+		},
+		{
+			name:     "empty preview api prefix returns not found",
+			language: config.LanguageGo,
+			target:   "preview/",
+			libraries: []*config.Library{
+				{
+					Name: "secretmanager",
+					APIs: []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+					Preview: &config.Library{
+						Version: "1.15.0-preview.1",
+						APIs:    []*config.API{{Path: "google/cloud/secretmanager/v1"}},
+					},
+				},
 			},
 			wantErr: ErrLibraryNotFound,
 		},
