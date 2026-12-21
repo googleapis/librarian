@@ -31,7 +31,7 @@ file changes, update the `ARG` to match.
 | ----- | ---------- | ---- | ---------------- |
 | `GO_RUNTIME_VERSION` | google-cloud-go | [go.mod](https://github.com/googleapis/google-cloud-go/blob/main/go.mod) | `go` directive |
 | `RUST_VERSION` | google-cloud-rust | [rust-toolchain.toml](https://github.com/googleapis/google-cloud-rust/blob/main/rust-toolchain.toml) | `channel` (minor version) |
-| `PYTHON_VERSION` | google-cloud-python | [packages/gapic-generator/setup.py](https://github.com/googleapis/google-cloud-python/blob/main/packages/gapic-generator/setup.py) | `python_requires` (minimum) |
+| `PYTHON_VERSION` | google-cloud-python | [packages/gapic-generator/gapic/templates/setup.py.j2](https://github.com/googleapis/google-cloud-python/blob/main/packages/gapic-generator/gapic/templates/setup.py.j2) | `python_requires` (minimum) |
 | `JAVA_VERSION` | google-cloud-java | [librarian_generation_check.yaml](https://github.com/googleapis/google-cloud-java/blob/main/.github/workflows/librarian_generation_check.yaml) | `java-version` of the `actions/setup-java` step (major version) |
 | `NODEJS_NODE_VERSION` | google-cloud-node | [package.json](https://github.com/googleapis/google-cloud-node/blob/main/package.json) | `engines.node` (minimum) |
 | `NODEJS_PNPM_VERSION` | google-cloud-node | [package.json](https://github.com/googleapis/google-cloud-node/blob/main/package.json) | version after `pnpm@` in `packageManager` |
