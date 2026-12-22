@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -72,8 +73,8 @@ func RunTidyOnConfig(ctx context.Context, repoDir string, cfg *config.Config) er
 	if err := validateLibraries(cfg); err != nil {
 		return err
 	}
-	if cfg.Sources == nil || cfg.Sources.Googleapis == nil {
-		return errNoGoogleapiSourceInfo
+	if err := validateSources(cfg); err != nil {
+		return err
 	}
 	var err error
 	if cfg.Libraries, err = tidyLibraries(cfg); err != nil {
@@ -134,6 +135,26 @@ func isDerivableOutput(cfg *config.Config, lib *config.Library) bool {
 	}
 	derivedOutput := defaultOutput(cfg.Language, lib.Name, apiPath, defaultOut)
 	return normalizeOutputPath(lib.Output) == normalizeOutputPath(derivedOutput)
+}
+
+func validateSources(cfg *config.Config) error {
+	if cfg.Sources == nil || cfg.Sources.Googleapis == nil {
+		return errNoGoogleapiSourceInfo
+	}
+	var errs []error
+	for _, target := range slices.Sorted(maps.Keys(sourceRepos)) {
+		src := getSource(cfg, strings.TrimPrefix(target, "sources."))
+		if src == nil {
+			continue
+		}
+		if src.Commit != "" && src.Version != "" {
+			errs = append(errs, fmt.Errorf("%w: %s", errConflictingSourceRef, target))
+		}
+		if src.Version != "" && sourceRepos[target].Release == nil {
+			errs = append(errs, fmt.Errorf("%w: %s", errUnsupportedSourceVersion, target))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func validateTools(cfg *config.Config) error {

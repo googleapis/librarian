@@ -33,8 +33,18 @@ const (
 	showcaseRepo   = "github.com/googleapis/gapic-showcase"
 )
 
-// ErrMissingGoogleapisSource is returned when the googleapis source is missing.
-var ErrMissingGoogleapisSource = errors.New("must specify googleapis source")
+var (
+	// ErrMissingGoogleapisSource is returned when the googleapis source is missing.
+	ErrMissingGoogleapisSource  = errors.New("must specify googleapis source")
+	errConflictingSourceRef     = errors.New("source cannot specify both commit and version")
+	errUnsupportedSourceVersion = errors.New("source does not support release version")
+
+	showcaseRelease = fetch.Release{
+		AssetPattern: "gapic-showcase-%s-protos.tar.gz",
+		DestSubdir:   "schema",
+		StripTopDir:  false,
+	}
+)
 
 // LoadSources fetches all source repositories needed for generation in parallel.
 // It returns a *sources.Sources struct with all directories populated.
@@ -45,7 +55,7 @@ func LoadSources(ctx context.Context, src *config.Sources) (*sources.Sources, er
 	srcs := &sources.Sources{}
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
-		dir, err := fetchSource(ctx, src.Googleapis, googleapisRepo)
+		dir, err := fetchSource(ctx, src.Googleapis, googleapisRepo, nil)
 		if err != nil {
 			return err
 		}
@@ -56,7 +66,7 @@ func LoadSources(ctx context.Context, src *config.Sources) (*sources.Sources, er
 		return nil
 	})
 	g.Go(func() error {
-		dir, err := fetchSource(ctx, src.Conformance, protobufRepo)
+		dir, err := fetchSource(ctx, src.Conformance, protobufRepo, nil)
 		if err != nil {
 			return err
 		}
@@ -64,7 +74,7 @@ func LoadSources(ctx context.Context, src *config.Sources) (*sources.Sources, er
 		return nil
 	})
 	g.Go(func() error {
-		dir, err := fetchSource(ctx, src.Discovery, discoveryRepo)
+		dir, err := fetchSource(ctx, src.Discovery, discoveryRepo, nil)
 		if err != nil {
 			return err
 		}
@@ -72,7 +82,7 @@ func LoadSources(ctx context.Context, src *config.Sources) (*sources.Sources, er
 		return nil
 	})
 	g.Go(func() error {
-		dir, err := fetchSource(ctx, src.Showcase, showcaseRepo)
+		dir, err := fetchSource(ctx, src.Showcase, showcaseRepo, &showcaseRelease)
 		if err != nil {
 			return err
 		}
@@ -81,7 +91,7 @@ func LoadSources(ctx context.Context, src *config.Sources) (*sources.Sources, er
 	})
 	if src.ProtobufSrc != nil {
 		g.Go(func() error {
-			dir, err := fetchSource(ctx, src.ProtobufSrc, protobufRepo)
+			dir, err := fetchSource(ctx, src.ProtobufSrc, protobufRepo, nil)
 			if err != nil {
 				return err
 			}
@@ -95,7 +105,7 @@ func LoadSources(ctx context.Context, src *config.Sources) (*sources.Sources, er
 	return srcs, nil
 }
 
-func fetchSource(ctx context.Context, source *config.Source, repo string) (string, error) {
+func fetchSource(ctx context.Context, source *config.Source, repo string, release *fetch.Release) (string, error) {
 	if source == nil {
 		return "", nil
 	}
@@ -106,6 +116,19 @@ func fetchSource(ctx context.Context, source *config.Source, repo string) (strin
 			return "", fmt.Errorf("failed to resolve absolute path for %s: %w", source.Dir, err)
 		}
 		return absDir, nil
+	}
+	if source.Commit != "" && source.Version != "" {
+		return "", fmt.Errorf("%w: %s", errConflictingSourceRef, repo)
+	}
+	if source.Version != "" {
+		if release == nil {
+			return "", fmt.Errorf("%w: %s", errUnsupportedSourceVersion, repo)
+		}
+		dir, err := fetch.ReleaseArchive(ctx, repo, source.Version, source.SHA256, *release)
+		if err != nil {
+			return "", fmt.Errorf("failed to fetch %s release %s: %w", repo, source.Version, err)
+		}
+		return dir, nil
 	}
 	dir, err := fetch.Repo(ctx, repo, source.Commit, source.SHA256)
 	if err != nil {

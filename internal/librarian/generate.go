@@ -171,7 +171,7 @@ func loadGenerateSources(ctx context.Context, cfg *config.Config, libraries []*c
 	if cfg.Sources == nil || cfg.Sources.Googleapis == nil {
 		return nil, ErrMissingGoogleapisSource
 	}
-	dir, err := fetchSource(ctx, cfg.Sources.Googleapis, googleapisRepo)
+	dir, err := fetchSource(ctx, cfg.Sources.Googleapis, googleapisRepo, nil)
 	if err != nil {
 		return nil, err
 	}
