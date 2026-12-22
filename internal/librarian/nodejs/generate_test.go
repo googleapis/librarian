@@ -410,6 +410,29 @@ func TestBuildGeneratorArgs(t *testing.T) {
 			},
 		},
 		{
+			name: "api-level mixins override",
+			api: &config.API{
+				Path:   "google/cloud/secretmanager/v1",
+				Mixins: &[]string{"google.longrunning.Operations", "google.cloud.location.Locations"},
+			},
+			library: &config.Library{
+				Name: "google-cloud-secretmanager",
+			},
+			want: []string{
+				"gapic-generator-typescript",
+				"--protoc=" + customProtocPath,
+				"--common-proto-path=.",
+				"-I", ".",
+				"--output-dir", "staging",
+				"--grpc-service-config", "google/cloud/secretmanager/v1/secretmanager_grpc_service_config.json",
+				"--service-yaml", "google/cloud/secretmanager/v1/secretmanager_v1.yaml",
+				"--package-name", "@google-cloud/secretmanager",
+				"--metadata",
+				"--rest-numeric-enums",
+				"--mixins", "google.longrunning.Operations;google.cloud.location.Locations",
+			},
+		},
+		{
 			name: "apis[].nodejs mixin override without package-level nodejs",
 			api: &config.API{
 				Path: "google/cloud/secretmanager/v1",
@@ -536,6 +559,102 @@ func TestBuildGeneratorArgs_Error(t *testing.T) {
 			})
 			if !errors.Is(err, exec.ErrNotFound) {
 				t.Fatalf("buildGeneratorArgs() error = %v, want %v", err, exec.ErrNotFound)
+			}
+		})
+	}
+}
+
+func TestMixinsArg(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		api  *config.API
+		want string
+	}{
+		{
+			name: "no mixins",
+			api:  &config.API{Path: "google/cloud/secretmanager/v1"},
+			want: "",
+		},
+		{
+			name: "empty list",
+			api: &config.API{
+				Path:   "google/cloud/secretmanager/v1",
+				Mixins: &[]string{},
+			},
+			want: "none",
+		},
+		{
+			name: "list keeps configured order",
+			api: &config.API{
+				Path: "google/cloud/secretmanager/v1",
+				Mixins: &[]string{
+					"google.longrunning.Operations",
+					"google.cloud.location.Locations",
+					"google.iam.v1.IAMPolicy",
+				},
+			},
+			want: "google.longrunning.Operations;google.cloud.location.Locations;google.iam.v1.IAMPolicy",
+		},
+		{
+			name: "fallback to nodejs mixins",
+			api: &config.API{
+				Path: "google/cloud/secretmanager/v1",
+				Nodejs: &config.NodejsAPI{
+					Mixins: "google.cloud.location.Locations;google.longrunning.Operations",
+				},
+			},
+			want: "google.cloud.location.Locations;google.longrunning.Operations",
+		},
+		{
+			name: "nodejs config without mixins",
+			api: &config.API{
+				Path:   "google/cloud/secretmanager/v1",
+				Nodejs: &config.NodejsAPI{DIREGAPIC: true},
+			},
+			want: "",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := mixinsArg(test.api)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestMixinsArg_Error(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		api     *config.API
+		wantErr error
+	}{
+		{
+			name: "both mixins and nodejs mixins set",
+			api: &config.API{
+				Path:   "google/cloud/secretmanager/v1",
+				Mixins: &[]string{"google.cloud.location.Locations"},
+				Nodejs: &config.NodejsAPI{Mixins: "none"},
+			},
+			wantErr: ErrConflictingMixins,
+		},
+		{
+			name: "empty mixins and nodejs mixins set",
+			api: &config.API{
+				Path:   "google/cloud/secretmanager/v1",
+				Mixins: &[]string{},
+				Nodejs: &config.NodejsAPI{Mixins: "none"},
+			},
+			wantErr: ErrConflictingMixins,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, gotErr := mixinsArg(test.api)
+			if !errors.Is(gotErr, test.wantErr) {
+				t.Errorf("mixinsArg() error = %v, wantErr %v", gotErr, test.wantErr)
 			}
 		})
 	}
@@ -1657,21 +1776,6 @@ func TestResolveNodejsAPI(t *testing.T) {
 			},
 		},
 		{
-			name:    "mixins preserved",
-			library: &config.Library{},
-			api: &config.API{
-				Path: "google/cloud/secretmanager/v1",
-				Nodejs: &config.NodejsAPI{
-					Mixins: "none",
-				},
-			},
-			want: &config.NodejsAPI{
-				Path:             "google/cloud/secretmanager/v1",
-				AdditionalProtos: []string{cloudCommonResourcesProto},
-				Mixins:           "none",
-			},
-		},
-		{
 			name: "package-level and api-level with all fields",
 			library: &config.Library{
 				Nodejs: &config.NodejsPackage{
@@ -1691,7 +1795,6 @@ func TestResolveNodejsAPI(t *testing.T) {
 			want: &config.NodejsAPI{
 				Path:                "google/cloud/compute/v1",
 				DIREGAPIC:           true,
-				Mixins:              "none",
 				OmitCommonResources: true,
 				AdditionalProtos:    []string{"pkg.proto", "api.proto"},
 				ExcludeProtos:       []string{"exclude.proto"},

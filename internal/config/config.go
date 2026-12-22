@@ -507,8 +507,11 @@ type API struct {
 	// When omitted (nil), mixins are derived from service.yaml on generate.
 	// When explicitly set (including an empty list to suppress), the configured
 	// value overrides derivation.
-	// Only Java and PHP use this field. Other languages handle mixins from
-	// service.yaml inside their generators.
+	// Only Java, PHP and Node.js use this field. Other languages handle mixins
+	// from service.yaml inside their generators. For Node.js, librarian does
+	// not derive mixins: an explicit value is passed to the generator, and when
+	// omitted the generator reads service.yaml itself. Node.js also accepts
+	// "google.longrunning.Operations".
 	Mixins *[]string `yaml:"mixins,omitempty"`
 
 	// Go contains Go-specific API configuration.

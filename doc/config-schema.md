@@ -217,7 +217,7 @@ This document describes the schema for the librarian.yaml.
 | Field | Type | Description |
 | :--- | :--- | :--- |
 | `path` | string | Specifies which googleapis Path to generate from (for generated libraries). |
-| `mixins` | []string (optional) | Specifies proto service names of mixin APIs to include during generation (e.g., "google.cloud.location.Locations", "google.iam.v1.IAMPolicy"). When omitted (nil), mixins are derived from service.yaml on generate. When explicitly set (including an empty list to suppress), the configured value overrides derivation. Only Java and PHP use this field. Other languages handle mixins from service.yaml inside their generators. |
+| `mixins` | []string (optional) | Specifies proto service names of mixin APIs to include during generation (e.g., "google.cloud.location.Locations", "google.iam.v1.IAMPolicy"). When omitted (nil), mixins are derived from service.yaml on generate. When explicitly set (including an empty list to suppress), the configured value overrides derivation. Only Java, PHP and Node.js use this field. Other languages handle mixins from service.yaml inside their generators. For Node.js, librarian does not derive mixins: an explicit value is passed to the generator, and when omitted the generator reads service.yaml itself. Node.js also accepts "google.longrunning.Operations". |
 | `go` | [GoAPI](#goapi-configuration) (optional) | Contains Go-specific API configuration. |
 | `java` | [JavaAPI](#javaapi-configuration) (optional) | Contains Java-specific API configuration. |
 | `nodejs` | [NodejsAPI](#nodejsapi-configuration) (optional) | Contains Node.js-specific API configuration. |
@@ -439,7 +439,7 @@ This document describes the schema for the librarian.yaml.
 | `additional_protos` | list of string | Is a list of additional proto files to include in generation. |
 | `diregapic` | bool | Indicates whether generation uses DIREGAPIC (Discovery REST GAPICs). This is typically false. Used for the GCE (compute) client. |
 | `exclude_protos` | list of string | Is a list of proto files to exclude from generation. It expects the full path starting from the root of the googleapis directory (e.g., "google/cloud/aiplatform/v1/schema/io_format.proto"). |
-| `mixins` | string | Controls mixin behavior for this API (e.g., "none" to disable). When set, this overrides the package-level mixins setting. |
+| `mixins` | string | Controls mixin behavior for this API (e.g., "none" to disable). When set, this overrides the package-level mixins setting. This field is deprecated in favor of the API-level mixins field and will be removed. TODO(https://github.com/googleapis/librarian/issues/8052): remove once google-cloud-node uses the API-level mixins field. |
 | `omit_common_resources` | bool | Indicates whether to omit the default inclusion of google/cloud/common_resources.proto. |
 | `path` | string | Is the source path. |
 
