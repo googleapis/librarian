@@ -43,9 +43,22 @@ const (
 	cloudCommonResourcesProto = "google/cloud/common_resources.proto"
 	protosPathPrefix          = "protos/"
 	stagingDirName            = ".librarian-staging"
+
+	// mixinsNone is the generator's --mixins value for an empty mixins list.
+	mixinsNone = "none"
+	// mixinsSeparator separates service names in the generator's --mixins
+	// value.
+	mixinsSeparator = ";"
 )
 
 var (
+	// ErrConflictingMixins is returned when an API sets both the API-level
+	// mixins field and the deprecated nodejs.mixins field.
+	//
+	// TODO(https://github.com/googleapis/librarian/issues/8052): remove with
+	// the deprecated nodejs.mixins field.
+	ErrConflictingMixins = errors.New("both mixins and nodejs.mixins are set; remove the deprecated nodejs.mixins")
+
 	errToolNotInstalled    = errors.New("tool not installed in librarian cache")
 	errProtoNotFound       = errors.New("no proto is found in api")
 	errPackageNameRequired = errors.New("nodejs.package_name is required; non-cloud libraries must be configured in librarian.yaml or populated during librarian add")
@@ -214,9 +227,6 @@ func resolveNodejsAPI(library *config.Library, api *config.API) *config.NodejsAP
 		res.ExcludeProtos = append(res.ExcludeProtos, api.Nodejs.ExcludeProtos...)
 		omitCommon = api.Nodejs.OmitCommonResources
 		res.DIREGAPIC = api.Nodejs.DIREGAPIC
-		if api.Nodejs.Mixins != "" {
-			res.Mixins = api.Nodejs.Mixins
-		}
 		res.OmitCommonResources = api.Nodejs.OmitCommonResources
 	}
 	var protos []string
@@ -337,10 +347,42 @@ func buildGeneratorArgs(params buildGeneratorArgsParams) ([]string, error) {
 			args = append(args, "--main-service", params.library.Nodejs.MainService)
 		}
 	}
-	if params.nodejsAPI.Mixins != "" {
-		args = append(args, "--mixins", params.nodejsAPI.Mixins)
+	mixins, err := mixinsArg(params.api)
+	if err != nil {
+		return nil, err
+	}
+	if mixins != "" {
+		args = append(args, "--mixins", mixins)
 	}
 	return args, nil
+}
+
+// mixinsArg returns the value of the generator's --mixins flag for api, or
+// the empty string when the flag should be omitted so that the generator
+// derives the mixins from service.yaml. The generator replaces the
+// service.yaml mixins with the flag's semicolon-separated service names, and
+// treats "none" as an empty list.
+//
+// Unlike Java and PHP, librarian does not derive mixins for Node.js: an unset
+// api.Mixins means no flag.
+func mixinsArg(api *config.API) (string, error) {
+	// TODO(https://github.com/googleapis/librarian/issues/8052): remove the
+	// legacy nodejs.mixins handling below (fallback and conflict check) once
+	// google-cloud-node uses the API-level mixins field.
+	var legacy string
+	if api.Nodejs != nil {
+		legacy = api.Nodejs.Mixins
+	}
+	if api.Mixins == nil {
+		return legacy, nil
+	}
+	if legacy != "" {
+		return "", fmt.Errorf("%w: %s", ErrConflictingMixins, api.Path)
+	}
+	if len(*api.Mixins) == 0 {
+		return mixinsNone, nil
+	}
+	return strings.Join(*api.Mixins, mixinsSeparator), nil
 }
 
 // runPostProcessor combines versioned API outputs from the staging directory into

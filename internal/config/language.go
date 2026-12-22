@@ -876,6 +876,10 @@ type NodejsAPI struct {
 
 	// Mixins controls mixin behavior for this API (e.g., "none" to disable).
 	// When set, this overrides the package-level mixins setting.
+	// This field is deprecated in favor of the API-level mixins field and will
+	// be removed.
+	// TODO(https://github.com/googleapis/librarian/issues/8052): remove once
+	// google-cloud-node uses the API-level mixins field.
 	Mixins string `yaml:"mixins,omitempty"`
 
 	// OmitCommonResources indicates whether to omit the default inclusion of
