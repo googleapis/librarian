@@ -821,10 +821,6 @@ type NodejsDefault struct {
 
 // NodejsPackage contains Node.js-specific library configuration.
 type NodejsPackage struct {
-	// AdditionalProtos lists extra proto files to bundle into every API in this
-	// package. They are combined with NodejsAPI.AdditionalProtos.
-	AdditionalProtos []string `yaml:"additional_protos,omitempty"`
-
 	// BundleConfig is the path to a GAPIC bundle config file.
 	BundleConfig string `yaml:"bundle_config,omitempty"`
 
@@ -884,7 +880,6 @@ type NodejsAPI struct {
 	ExcludeProtos []string `yaml:"exclude_protos,omitempty"`
 
 	// Mixins controls mixin behavior for this API (e.g., "none" to disable).
-	// When set, this overrides the package-level mixins setting.
 	// This field is deprecated in favor of the API-level mixins field and will
 	// be removed.
 	// TODO(https://github.com/googleapis/librarian/issues/8052): remove once
