@@ -610,6 +610,24 @@ func TestGenerateLibrary_Error(t *testing.T) {
 			},
 			wantErr: errUnrecognizedAPI,
 		},
+		{
+			name: "mixin proto in additional_protos",
+			library: &config.Library{
+				Name:   "secretmanager",
+				Output: t.TempDir(),
+				APIs: []*config.API{
+					{
+						Path: "google/cloud/secretmanager/v1",
+						Java: &config.JavaAPI{
+							AdditionalProtos: []*config.AdditionalProto{
+								{Path: "google/cloud/location/locations.proto"},
+							},
+						},
+					},
+				},
+			},
+			wantErr: serviceconfig.ErrRedundantMixinProto,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if _, err := Fill(test.library); err != nil {
@@ -800,6 +818,46 @@ func TestProcessAdditionalProtos(t *testing.T) {
 			}
 			if diff := cmp.Diff(test.wantCopy, gotCopy); diff != "" {
 				t.Errorf("mismatch copy (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestCheckAndAppendMixinProtos(t *testing.T) {
+	commonAbs := filepath.Join(googleapisDir, commonResourcesProto)
+	locationsAbs := filepath.Join(googleapisDir, "google/cloud/location/locations.proto")
+	got, err := checkAndAppendMixinProtos([]string{commonAbs}, &config.JavaAPI{}, []string{"google/cloud/location/locations.proto"}, googleapisDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{commonAbs, locationsAbs}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestCheckAndAppendMixinProtos_Error(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		proto *config.AdditionalProto
+	}{
+		{
+			name:  "plain entry",
+			proto: &config.AdditionalProto{Path: "google/cloud/location/locations.proto"},
+		},
+		{
+			name: "entry with generate_proto_classes",
+			proto: &config.AdditionalProto{
+				Path:                 "google/cloud/location/locations.proto",
+				GenerateProtoClasses: true,
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			javaAPI := &config.JavaAPI{AdditionalProtos: []*config.AdditionalProto{test.proto}}
+			_, gotErr := checkAndAppendMixinProtos(nil, javaAPI, []string{"google/cloud/location/locations.proto"}, googleapisDir)
+			if !errors.Is(gotErr, serviceconfig.ErrRedundantMixinProto) {
+				t.Errorf("checkAndAppendMixinProtos() error = %v, wantErr %v", gotErr, serviceconfig.ErrRedundantMixinProto)
 			}
 		})
 	}

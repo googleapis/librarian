@@ -196,15 +196,10 @@ func generateGAPIC(ctx context.Context, params *generateAPIParams, pc *config.Pr
 	if err != nil {
 		return err
 	}
-	additionalProtos := slices.Clone(params.api.PHP.AdditionalProtos)
-	for _, p := range mixinProtos {
-		// Skip mixins already listed in additional_protos.
-		// TODO(https://github.com/googleapis/librarian/issues/8052): remove
-		// mixin entries from additional_protos so this skip is no longer needed.
-		if !slices.Contains(additionalProtos, p) {
-			additionalProtos = append(additionalProtos, p)
-		}
+	if err := serviceconfig.CheckRedundantMixinProtos(mixinProtos, params.api.PHP.AdditionalProtos); err != nil {
+		return err
 	}
+	additionalProtos := append(slices.Clone(params.api.PHP.AdditionalProtos), mixinProtos...)
 	includeCommonResources := *params.api.PHP.CommonResources
 	gapicProtos, err := gatherGAPICProtos(googleapisDir, params.api.Path, additionalProtos, params.api.PHP.ExcludedProtos, includeCommonResources)
 	if err != nil {

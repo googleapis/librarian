@@ -663,3 +663,40 @@ func TestResolveMixinProtos_Error(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckRedundantMixinProtos(t *testing.T) {
+	for _, test := range []struct {
+		name             string
+		mixinProtos      []string
+		additionalProtos []string
+	}{
+		{
+			name:             "no mixins",
+			additionalProtos: []string{"google/cloud/location/locations.proto"},
+		},
+		{
+			name:        "no additional protos",
+			mixinProtos: []string{"google/cloud/location/locations.proto"},
+		},
+		{
+			name:             "no duplicates",
+			mixinProtos:      []string{"google/cloud/location/locations.proto"},
+			additionalProtos: []string{"google/cloud/common_resources.proto"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := CheckRedundantMixinProtos(test.mixinProtos, test.additionalProtos); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCheckRedundantMixinProtos_Error(t *testing.T) {
+	mixinProtos := []string{"google/cloud/location/locations.proto", "google/iam/v1/iam_policy.proto"}
+	additionalProtos := []string{"google/cloud/common_resources.proto", "google/iam/v1/iam_policy.proto"}
+	gotErr := CheckRedundantMixinProtos(mixinProtos, additionalProtos)
+	if !errors.Is(gotErr, ErrRedundantMixinProto) {
+		t.Errorf("CheckRedundantMixinProtos() error = %v, wantErr %v", gotErr, ErrRedundantMixinProto)
+	}
+}

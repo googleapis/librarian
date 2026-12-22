@@ -379,7 +379,7 @@ This document describes the schema for the librarian.yaml.
 | Field | Type | Description |
 | :--- | :--- | :--- |
 | `monolithic` | bool | Indicates whether to merge all modules (proto, grpc, gapic) into a single directory. This is currently only used for the grafeas library to maintain its legacy code structure. |
-| `additional_protos` | list of [AdditionalProto](#additionalproto-configuration) (optional) | Is a list of additional proto files to include in generation. By default, these files are used purely as compilation dependencies for the GAPIC generator. Note: google/cloud/common_resources.proto is included by default unless OmitCommonResources is set to true. |
+| `additional_protos` | list of [AdditionalProto](#additionalproto-configuration) (optional) | Lists proto files outside the API directory to include in generation. By default, they are passed to the GAPIC generator only as dependencies. Set GenerateProtoClasses or CopyToOutput to bundle them into this library's proto module. Do not list the protos of the API's mixins (for example google/cloud/location/locations.proto). Generate adds them from Mixins and returns an error on duplicates. Note: google/cloud/common_resources.proto is included by default unless OmitCommonResources is set to true. |
 | `omit_common_resources` | bool | Indicates whether to omit the default inclusion of google/cloud/common_resources.proto. |
 | `excluded_protos` | list of string | Is a list of proto files to exclude from generation. It expects the full path starting from the root of the googleapis directory (e.g., "google/cloud/aiplatform/v1/schema/io_format.proto"). |
 | `gapic_artifact_id_override` | string | Overrides the artifact ID for the GAPIC module. It determines the module's directory name and is used to derive proto and gRPC artifact IDs if they are not explicitly overridden. |
@@ -470,7 +470,7 @@ This document describes the schema for the librarian.yaml.
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `additional_protos` | list of string | Is a list of additional proto files to include in generation. |
+| `additional_protos` | list of string | Lists proto files outside the API directory to pass to the GAPIC generator along with the API's protos. Do not list the protos of the API's mixins (for example google/cloud/location/locations.proto). Generate adds them from Mixins and returns an error on duplicates. |
 | `common_resources` | bool (optional) | Indicates whether to include common resources in generation. Must be configured either globally or per-API. |
 | `excluded_protos` | list of string | Is a list of proto files to exclude from generation. It expects the full path starting from the root of the googleapis directory (e.g., "google/cloud/aiplatform/v1/schema/io_format.proto"). |
 | `gapic_yaml` | string | Is the GAPIC YAML configuration file, if provided. It expects the path relative to the config root or the googleapis directory (e.g., "google/cloud/aiplatform/v1/aiplatform_gapic.yaml"). |

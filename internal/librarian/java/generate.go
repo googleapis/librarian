@@ -23,7 +23,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/googleapis/librarian/internal/config"
@@ -128,14 +127,9 @@ func generateAPI(ctx context.Context, params generateAPIParams) error {
 	if err != nil {
 		return err
 	}
-	for _, p := range mixinProtos {
-		// Skip mixins already listed in additional_protos.
-		// TODO(https://github.com/googleapis/librarian/issues/8052): remove
-		// mixin entries from additional_protos so this skip is no longer needed.
-		absPath := filepath.Join(googleapisDir, filepath.FromSlash(p))
-		if !slices.Contains(allAdditionalProtosAbs, absPath) {
-			allAdditionalProtosAbs = append(allAdditionalProtosAbs, absPath)
-		}
+	allAdditionalProtosAbs, err = checkAndAppendMixinProtos(allAdditionalProtosAbs, javaAPI, mixinProtos, googleapisDir)
+	if err != nil {
+		return err
 	}
 
 	postParams := postProcessParams{
@@ -233,6 +227,23 @@ func processAdditionalProtos(javaAPI *config.JavaAPI, googleapisDir string) (all
 		}
 	}
 	return
+}
+
+// checkAndAppendMixinProtos returns an error if any additional_protos entry
+// is a mixin proto. Otherwise, it appends the absolute paths of mixinProtos
+// to allAbs.
+func checkAndAppendMixinProtos(allAbs []string, javaAPI *config.JavaAPI, mixinProtos []string, googleapisDir string) ([]string, error) {
+	var additional []string
+	for _, proto := range javaAPI.AdditionalProtos {
+		additional = append(additional, proto.Path)
+	}
+	if err := serviceconfig.CheckRedundantMixinProtos(mixinProtos, additional); err != nil {
+		return nil, err
+	}
+	for _, p := range mixinProtos {
+		allAbs = append(allAbs, filepath.Join(googleapisDir, filepath.FromSlash(p)))
+	}
+	return allAbs, nil
 }
 
 // deriveProtosToCopy resolves absolute and relative paths for API and additional protos.

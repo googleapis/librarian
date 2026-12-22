@@ -654,8 +654,13 @@ type JavaAPI struct {
 	// to maintain its legacy code structure.
 	Monolithic bool `yaml:"monolithic,omitempty"`
 
-	// AdditionalProtos is a list of additional proto files to include in generation.
-	// By default, these files are used purely as compilation dependencies for the GAPIC generator.
+	// AdditionalProtos lists proto files outside the API directory to include
+	// in generation. By default, they are passed to the GAPIC generator only
+	// as dependencies. Set GenerateProtoClasses or CopyToOutput to bundle them
+	// into this library's proto module.
+	// Do not list the protos of the API's mixins (for example
+	// google/cloud/location/locations.proto). Generate adds them from Mixins
+	// and returns an error on duplicates.
 	// Note: google/cloud/common_resources.proto is included by default unless
 	// OmitCommonResources is set to true.
 	AdditionalProtos []*AdditionalProto `yaml:"additional_protos,omitempty"`
@@ -899,7 +904,11 @@ type PHPDefault struct {
 
 // PHPAPI represents configuration for a single API within a PHP package.
 type PHPAPI struct {
-	// AdditionalProtos is a list of additional proto files to include in generation.
+	// AdditionalProtos lists proto files outside the API directory to pass to
+	// the GAPIC generator along with the API's protos.
+	// Do not list the protos of the API's mixins (for example
+	// google/cloud/location/locations.proto). Generate adds them from Mixins
+	// and returns an error on duplicates.
 	AdditionalProtos []string `yaml:"additional_protos,omitempty"`
 
 	// CommonResources indicates whether to include common resources in generation.
