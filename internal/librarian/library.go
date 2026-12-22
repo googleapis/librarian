@@ -699,6 +699,9 @@ func mergeNodejs(dst, src *config.NodejsPackage) *config.NodejsPackage {
 	if src.BundleConfig != "" {
 		res.BundleConfig = src.BundleConfig
 	}
+	if src.DefaultVersion != "" {
+		res.DefaultVersion = src.DefaultVersion
+	}
 	if src.Dependencies != nil {
 		res.Dependencies = src.Dependencies
 	}

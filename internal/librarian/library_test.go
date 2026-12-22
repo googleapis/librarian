@@ -1658,6 +1658,7 @@ func TestMergeNodejs(t *testing.T) {
 			dst:  &config.NodejsPackage{PackageName: "foo"},
 			src: &config.NodejsPackage{
 				BundleConfig:                "bundle",
+				DefaultVersion:              "v1",
 				Dependencies:                map[string]string{"d": "v"},
 				ExtraProtocParameters:       []string{"p"},
 				AdditionalProtos:            []string{"proto"},
@@ -1668,6 +1669,7 @@ func TestMergeNodejs(t *testing.T) {
 			},
 			want: &config.NodejsPackage{
 				BundleConfig:                "bundle",
+				DefaultVersion:              "v1",
 				Dependencies:                map[string]string{"d": "v"},
 				ExtraProtocParameters:       []string{"p"},
 				AdditionalProtos:            []string{"proto"},
