@@ -191,7 +191,7 @@ func generateAPI(ctx context.Context, params generateAPIParams) error {
 	if err != nil {
 		return fmt.Errorf("failed to resolve googleapis directory path: %w", err)
 	}
-	nodejsAPI := resolveNodejsAPI(params.library, params.api)
+	nodejsAPI := resolveNodejsAPI(params.api)
 	protos, err := collectProtos(absGoogleapisDir, nodejsAPI)
 	if err != nil {
 		return err
@@ -217,8 +217,8 @@ func generateAPI(ctx context.Context, params generateAPIParams) error {
 }
 
 // resolveNodejsAPI returns the Node.js-specific configuration for the given API,
-// applying default values if no explicit configuration is found in the library.
-func resolveNodejsAPI(library *config.Library, api *config.API) *config.NodejsAPI {
+// adding google/cloud/common_resources.proto unless OmitCommonResources is set.
+func resolveNodejsAPI(api *config.API) *config.NodejsAPI {
 	res := &config.NodejsAPI{
 		Path: api.Path,
 	}
@@ -232,10 +232,6 @@ func resolveNodejsAPI(library *config.Library, api *config.API) *config.NodejsAP
 	var protos []string
 	if !omitCommon {
 		protos = append(protos, cloudCommonResourcesProto)
-	}
-	// Add package-level additional protos.
-	if library.Nodejs != nil {
-		protos = append(protos, library.Nodejs.AdditionalProtos...)
 	}
 	if api.Nodejs != nil {
 		protos = append(protos, api.Nodejs.AdditionalProtos...)

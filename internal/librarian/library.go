@@ -705,9 +705,6 @@ func mergeNodejs(dst, src *config.NodejsPackage) *config.NodejsPackage {
 	if src.Dependencies != nil {
 		res.Dependencies = src.Dependencies
 	}
-	if src.AdditionalProtos != nil {
-		res.AdditionalProtos = src.AdditionalProtos
-	}
 	if src.ESM {
 		res.ESM = src.ESM
 	}

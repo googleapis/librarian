@@ -440,7 +440,7 @@ This document describes the schema for the librarian.yaml.
 | `additional_protos` | list of string | Lists extra proto files to bundle into this package (e.g., "grafeas/v1/grafeas.proto"). Paths are relative to the googleapis root. Do not list mixin protos. |
 | `diregapic` | bool | Indicates whether generation uses DIREGAPIC (Discovery REST GAPICs). This is typically false. Used for the GCE (compute) client. |
 | `exclude_protos` | list of string | Is a list of proto files to exclude from generation. It expects the full path starting from the root of the googleapis directory (e.g., "google/cloud/aiplatform/v1/schema/io_format.proto"). |
-| `mixins` | string | Controls mixin behavior for this API (e.g., "none" to disable). When set, this overrides the package-level mixins setting. This field is deprecated in favor of the API-level mixins field and will be removed. TODO(https://github.com/googleapis/librarian/issues/8052): remove once google-cloud-node uses the API-level mixins field. |
+| `mixins` | string | Controls mixin behavior for this API (e.g., "none" to disable). This field is deprecated in favor of the API-level mixins field and will be removed. TODO(https://github.com/googleapis/librarian/issues/8052): remove once google-cloud-node uses the API-level mixins field. |
 | `omit_common_resources` | bool | Indicates whether to omit the default inclusion of google/cloud/common_resources.proto. |
 | `path` | string | Is the source path. |
 
@@ -454,7 +454,6 @@ This document describes the schema for the librarian.yaml.
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `additional_protos` | list of string | Lists extra proto files to bundle into every API in this package. They are combined with NodejsAPI.AdditionalProtos. |
 | `bundle_config` | string | Is the path to a GAPIC bundle config file. |
 | `default_version` | string | Is the default version of the API to use. When omitted, the version in the first API path is used. |
 | `dependencies` | map[string]string | Maps npm package names to version constraints. |

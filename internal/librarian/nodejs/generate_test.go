@@ -460,7 +460,7 @@ func TestBuildGeneratorArgs(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			lib := Fill(test.library)
-			nodejsAPI := resolveNodejsAPI(lib, test.api)
+			nodejsAPI := resolveNodejsAPI(test.api)
 			got, err := buildGeneratorArgs(buildGeneratorArgsParams{
 				generatorPath: "gapic-generator-typescript",
 				protoc:        defaultProtoc,
@@ -488,7 +488,7 @@ func TestBuildGeneratorArgs_SystemProtocFallback(t *testing.T) {
 	fakeSystemProtoc := createFakeSystemExecutable(t, "protoc")
 	api := &config.API{Path: "google/cloud/secretmanager/v1"}
 	library := Fill(&config.Library{Name: "google-cloud-secretmanager"})
-	nodejsAPI := resolveNodejsAPI(library, api)
+	nodejsAPI := resolveNodejsAPI(api)
 
 	for _, test := range []struct {
 		name   string
@@ -532,7 +532,7 @@ func TestBuildGeneratorArgs_Error(t *testing.T) {
 	}
 	api := &config.API{Path: "google/cloud/secretmanager/v1"}
 	library := Fill(&config.Library{Name: "google-cloud-secretmanager"})
-	nodejsAPI := resolveNodejsAPI(library, api)
+	nodejsAPI := resolveNodejsAPI(api)
 
 	for _, test := range []struct {
 		name   string
@@ -1571,23 +1571,20 @@ func TestRunPostProcessor_CustomScripts_RootRelativePath(t *testing.T) {
 
 func TestResolveNodejsAPI(t *testing.T) {
 	for _, test := range []struct {
-		name    string
-		library *config.Library
-		api     *config.API
-		want    *config.NodejsAPI
+		name string
+		api  *config.API
+		want *config.NodejsAPI
 	}{
 		{
-			name:    "not found, returns defaults",
-			library: &config.Library{},
-			api:     &config.API{Path: "google/cloud/secretmanager/v1"},
+			name: "not found, returns defaults",
+			api:  &config.API{Path: "google/cloud/secretmanager/v1"},
 			want: &config.NodejsAPI{
 				Path:             "google/cloud/secretmanager/v1",
 				AdditionalProtos: []string{cloudCommonResourcesProto},
 			},
 		},
 		{
-			name:    "found in config, appends to defaults",
-			library: &config.Library{},
+			name: "found in config, appends to defaults",
 			api: &config.API{
 				Path: "google/cloud/secretmanager/v1",
 				Nodejs: &config.NodejsAPI{
@@ -1600,34 +1597,11 @@ func TestResolveNodejsAPI(t *testing.T) {
 			},
 		},
 		{
-			name: "found in config, package and api level union",
-			library: &config.Library{
-				Nodejs: &config.NodejsPackage{
-					AdditionalProtos: []string{"pkg.proto"},
-				},
-			},
-			api: &config.API{
-				Path: "google/cloud/secretmanager/v1",
-				Nodejs: &config.NodejsAPI{
-					AdditionalProtos: []string{"api.proto"},
-				},
-			},
-			want: &config.NodejsAPI{
-				Path:             "google/cloud/secretmanager/v1",
-				AdditionalProtos: []string{cloudCommonResourcesProto, "pkg.proto", "api.proto"},
-			},
-		},
-		{
 			name: "deduplicates protos",
-			library: &config.Library{
-				Nodejs: &config.NodejsPackage{
-					AdditionalProtos: []string{cloudCommonResourcesProto, "other.proto"},
-				},
-			},
 			api: &config.API{
 				Path: "google/cloud/secretmanager/v1",
 				Nodejs: &config.NodejsAPI{
-					AdditionalProtos: []string{"other.proto", "more.proto"},
+					AdditionalProtos: []string{cloudCommonResourcesProto, "other.proto", "other.proto", "more.proto"},
 				},
 			},
 			want: &config.NodejsAPI{
@@ -1636,8 +1610,7 @@ func TestResolveNodejsAPI(t *testing.T) {
 			},
 		},
 		{
-			name:    "DIREGAPIC support",
-			library: &config.Library{},
+			name: "DIREGAPIC support",
 			api: &config.API{
 				Path: "google/cloud/secretmanager/v1",
 				Nodejs: &config.NodejsAPI{
@@ -1651,8 +1624,7 @@ func TestResolveNodejsAPI(t *testing.T) {
 			},
 		},
 		{
-			name:    "omit common resources is true",
-			library: &config.Library{},
+			name: "omit common resources is true",
 			api: &config.API{
 				Path: "google/api/cloudquotas/v1",
 				Nodejs: &config.NodejsAPI{
@@ -1666,27 +1638,7 @@ func TestResolveNodejsAPI(t *testing.T) {
 			},
 		},
 		{
-			name: "omit common resources is true, package-level additional protos preserved",
-			library: &config.Library{
-				Nodejs: &config.NodejsPackage{
-					AdditionalProtos: []string{"pkg.proto"},
-				},
-			},
-			api: &config.API{
-				Path: "google/cloud/secretmanager/v1",
-				Nodejs: &config.NodejsAPI{
-					OmitCommonResources: true,
-				},
-			},
-			want: &config.NodejsAPI{
-				Path:                "google/cloud/secretmanager/v1",
-				OmitCommonResources: true,
-				AdditionalProtos:    []string{"pkg.proto"},
-			},
-		},
-		{
-			name:    "omit common resources is true, api-level additional protos preserved",
-			library: &config.Library{},
+			name: "omit common resources is true, api-level additional protos preserved",
 			api: &config.API{
 				Path: "google/cloud/secretmanager/v1",
 				Nodejs: &config.NodejsAPI{
@@ -1701,32 +1653,7 @@ func TestResolveNodejsAPI(t *testing.T) {
 			},
 		},
 		{
-			name: "omit common resources is true, package-level and api-level protos combined",
-			library: &config.Library{
-				Nodejs: &config.NodejsPackage{
-					AdditionalProtos: []string{"pkg.proto"},
-				},
-			},
-			api: &config.API{
-				Path: "google/cloud/secretmanager/v1",
-				Nodejs: &config.NodejsAPI{
-					OmitCommonResources: true,
-					AdditionalProtos:    []string{"api.proto"},
-				},
-			},
-			want: &config.NodejsAPI{
-				Path:                "google/cloud/secretmanager/v1",
-				OmitCommonResources: true,
-				AdditionalProtos:    []string{"pkg.proto", "api.proto"},
-			},
-		},
-		{
 			name: "omit common resources is false, all preserved",
-			library: &config.Library{
-				Nodejs: &config.NodejsPackage{
-					AdditionalProtos: []string{"pkg.proto"},
-				},
-			},
 			api: &config.API{
 				Path: "google/cloud/secretmanager/v1",
 				Nodejs: &config.NodejsAPI{
@@ -1737,21 +1664,16 @@ func TestResolveNodejsAPI(t *testing.T) {
 			want: &config.NodejsAPI{
 				Path:                "google/cloud/secretmanager/v1",
 				OmitCommonResources: false,
-				AdditionalProtos:    []string{cloudCommonResourcesProto, "pkg.proto", "api.proto"},
+				AdditionalProtos:    []string{cloudCommonResourcesProto, "api.proto"},
 			},
 		},
 		{
 			name: "duplicated protos",
-			library: &config.Library{
-				Nodejs: &config.NodejsPackage{
-					AdditionalProtos: []string{"pkg.proto", "dup.proto"},
-				},
-			},
 			api: &config.API{
 				Path: "google/cloud/secretmanager/v1",
 				Nodejs: &config.NodejsAPI{
 					OmitCommonResources: true,
-					AdditionalProtos:    []string{"dup.proto", "api.proto"},
+					AdditionalProtos:    []string{"pkg.proto", "dup.proto", "dup.proto", "api.proto"},
 				},
 			},
 			want: &config.NodejsAPI{
@@ -1761,8 +1683,7 @@ func TestResolveNodejsAPI(t *testing.T) {
 			},
 		},
 		{
-			name:    "exclude protos preserved",
-			library: &config.Library{},
+			name: "exclude protos preserved",
 			api: &config.API{
 				Path: "google/cloud/secretmanager/v1",
 				Nodejs: &config.NodejsAPI{
@@ -1775,34 +1696,9 @@ func TestResolveNodejsAPI(t *testing.T) {
 				ExcludeProtos:    []string{"exclude1.proto", "exclude2.proto"},
 			},
 		},
-		{
-			name: "package-level and api-level with all fields",
-			library: &config.Library{
-				Nodejs: &config.NodejsPackage{
-					AdditionalProtos: []string{"pkg.proto"},
-				},
-			},
-			api: &config.API{
-				Path: "google/cloud/compute/v1",
-				Nodejs: &config.NodejsAPI{
-					DIREGAPIC:           true,
-					Mixins:              "none",
-					OmitCommonResources: true,
-					AdditionalProtos:    []string{"api.proto"},
-					ExcludeProtos:       []string{"exclude.proto"},
-				},
-			},
-			want: &config.NodejsAPI{
-				Path:                "google/cloud/compute/v1",
-				DIREGAPIC:           true,
-				OmitCommonResources: true,
-				AdditionalProtos:    []string{"pkg.proto", "api.proto"},
-				ExcludeProtos:       []string{"exclude.proto"},
-			},
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := resolveNodejsAPI(test.library, test.api)
+			got := resolveNodejsAPI(test.api)
 			if diff := cmp.Diff(test.want, got); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
