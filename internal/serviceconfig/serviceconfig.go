@@ -41,6 +41,10 @@ var (
 	// ErrUnknownMixin is returned when a mixin service name is not recognized.
 	ErrUnknownMixin = errors.New("unknown mixin service name")
 
+	// ErrRedundantMixinProto is returned when an additional_protos entry is
+	// a mixin proto that generate already adds.
+	ErrRedundantMixinProto = errors.New("additional_protos entry duplicates a mixin proto")
+
 	mixinProtoFiles = map[string]string{
 		"google.cloud.location.Locations": "google/cloud/location/locations.proto",
 		"google.iam.v1.IAMPolicy":         "google/iam/v1/iam_policy.proto",
@@ -345,6 +349,18 @@ func ResolveMixinProtos(primaryRoot string, api *config.API, language string) ([
 		return nil, err
 	}
 	return mixinProtoFilesFor(mixins)
+}
+
+// CheckRedundantMixinProtos returns an error wrapping ErrRedundantMixinProto
+// if any of additionalProtos is also in mixinProtos. Both are
+// googleapis-relative proto files.
+func CheckRedundantMixinProtos(mixinProtos, additionalProtos []string) error {
+	for _, p := range additionalProtos {
+		if slices.Contains(mixinProtos, p) {
+			return fmt.Errorf("%w: %s is added from the API's mixins; remove it from additional_protos", ErrRedundantMixinProto, p)
+		}
+	}
+	return nil
 }
 
 // extractMixins finds the service config for the given API path and language,

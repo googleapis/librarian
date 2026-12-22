@@ -380,6 +380,24 @@ func TestGenerate_Error(t *testing.T) {
 			},
 			wantErr: errCommonResourcesUnconfigured,
 		},
+		{
+			name: "mixin proto in additional_protos",
+			lib: &config.Library{
+				Name:   "SecretManager",
+				Output: "SecretManager",
+				APIs: []*config.API{
+					{
+						Path: "google/cloud/secretmanager/v1",
+						PHP: &config.PHPAPI{
+							AdditionalProtos: []string{"google/cloud/location/locations.proto"},
+							CommonResources:  new(true),
+							StagingSubdir:    "v1",
+						},
+					},
+				},
+			},
+			wantErr: serviceconfig.ErrRedundantMixinProto,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := &config.Config{
