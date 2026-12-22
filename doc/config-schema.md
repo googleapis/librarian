@@ -351,7 +351,7 @@ This document describes the schema for the librarian.yaml.
 | `enabled_generator_features` | list of string | Provides a mechanism for enabling generator features at the API level. |
 | `import_path` | string | Is the Go import path for the API. |
 | `internal_copies` | list of [GoInternalCopy](#gointernalcopy-configuration) (optional) | Lists private copies of the API's messages to generate into internal Go packages, so that an additional protoc plugin can run on each copy without its output becoming part of the public API surface. Each copy is generated from the proto files in the API directory, without services, under a renamed proto package so that it can be linked beside the public package. Copies require the open protobuf API level. A copy directory holds generated code only and is removed entirely before regeneration, so handwritten code must live outside it. |
-| `nested_protos` | list of string | Is a list of nested proto files. |
+| `nested_protos` | list of string | Lists proto files in subdirectories of the API directory to generate into this module (e.g., "grafeas/grafeas.proto"). Paths are relative to the API directory. |
 | `no_metadata` | bool | Indicates whether to skip generating gapic_metadata.json. This is typically false. |
 | `no_snippets` | bool | Indicates whether to skip generating snippets. This is typically false. |
 | `proto_api_level` | string | Allows direct control of protobuf plugin's code generation level. Values allowed are API_OPEN, API_HYBRID, and API_OPAQUE. The default is unset, which relies on proto file annotations. More info: https://protobuf.dev/reference/go/opaque-migration/ |
@@ -437,7 +437,7 @@ This document describes the schema for the librarian.yaml.
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `additional_protos` | list of string | Is a list of additional proto files to include in generation. |
+| `additional_protos` | list of string | Lists extra proto files to bundle into this package (e.g., "grafeas/v1/grafeas.proto"). Paths are relative to the googleapis root. Do not list mixin protos. |
 | `diregapic` | bool | Indicates whether generation uses DIREGAPIC (Discovery REST GAPICs). This is typically false. Used for the GCE (compute) client. |
 | `exclude_protos` | list of string | Is a list of proto files to exclude from generation. It expects the full path starting from the root of the googleapis directory (e.g., "google/cloud/aiplatform/v1/schema/io_format.proto"). |
 | `mixins` | string | Controls mixin behavior for this API (e.g., "none" to disable). When set, this overrides the package-level mixins setting. This field is deprecated in favor of the API-level mixins field and will be removed. TODO(https://github.com/googleapis/librarian/issues/8052): remove once google-cloud-node uses the API-level mixins field. |
@@ -454,7 +454,7 @@ This document describes the schema for the librarian.yaml.
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `additional_protos` | list of string | Is a list of additional proto files to include in generation. This can be overridden at the API level. |
+| `additional_protos` | list of string | Lists extra proto files to bundle into every API in this package. They are combined with NodejsAPI.AdditionalProtos. |
 | `bundle_config` | string | Is the path to a GAPIC bundle config file. |
 | `default_version` | string | Is the default version of the API to use. When omitted, the version in the first API path is used. |
 | `dependencies` | map[string]string | Maps npm package names to version constraints. |
@@ -510,7 +510,7 @@ This document describes the schema for the librarian.yaml.
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `additional_protos` | list of string | Is a list of additional proto files to include in generation. |
+| `additional_protos` | list of string | Lists extra proto files to bundle into this gem (e.g., "google/cloud/orgpolicy/v1/orgpolicy.proto"). Paths are relative to the googleapis root. Do not list mixin protos. |
 | `delete_generation_output_paths` | list of string | Is a list of directory paths relative to the output directory to delete after generation. |
 | `ruby_cloud_opts` | [RubyCloudOpts](#rubycloudopts-configuration) (optional) | Contains options passed to the Ruby Cloud GAPIC generator as the `--ruby_cloud_opt` option. |
 

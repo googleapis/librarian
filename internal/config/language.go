@@ -112,7 +112,9 @@ type GoAPI struct {
 	// level. A copy directory holds generated code only and is removed
 	// entirely before regeneration, so handwritten code must live outside it.
 	InternalCopies []*GoInternalCopy `yaml:"internal_copies,omitempty"`
-	// NestedProtos is a list of nested proto files.
+	// NestedProtos lists proto files in subdirectories of the API directory to
+	// generate into this module (e.g., "grafeas/grafeas.proto"). Paths are
+	// relative to the API directory.
 	NestedProtos []string `yaml:"nested_protos,omitempty"`
 	// NoMetadata indicates whether to skip generating gapic_metadata.json.
 	// This is typically false.
@@ -819,8 +821,8 @@ type NodejsDefault struct {
 
 // NodejsPackage contains Node.js-specific library configuration.
 type NodejsPackage struct {
-	// AdditionalProtos is a list of additional proto files to include in generation.
-	// This can be overridden at the API level.
+	// AdditionalProtos lists extra proto files to bundle into every API in this
+	// package. They are combined with NodejsAPI.AdditionalProtos.
 	AdditionalProtos []string `yaml:"additional_protos,omitempty"`
 
 	// BundleConfig is the path to a GAPIC bundle config file.
@@ -867,7 +869,9 @@ type NodejsPackage struct {
 
 // NodejsAPI represents configuration for a single API within a Node.js package.
 type NodejsAPI struct {
-	// AdditionalProtos is a list of additional proto files to include in generation.
+	// AdditionalProtos lists extra proto files to bundle into this package
+	// (e.g., "grafeas/v1/grafeas.proto"). Paths are relative to the googleapis
+	// root. Do not list mixin protos.
 	AdditionalProtos []string `yaml:"additional_protos,omitempty"`
 
 	// DIREGAPIC indicates whether generation uses DIREGAPIC (Discovery REST GAPICs).
@@ -1005,7 +1009,9 @@ type RubyCloudOpts struct {
 
 // RubyAPI represents configuration for a single API within a Ruby package.
 type RubyAPI struct {
-	// AdditionalProtos is a list of additional proto files to include in generation.
+	// AdditionalProtos lists extra proto files to bundle into this gem
+	// (e.g., "google/cloud/orgpolicy/v1/orgpolicy.proto"). Paths are relative
+	// to the googleapis root. Do not list mixin protos.
 	AdditionalProtos []string `yaml:"additional_protos,omitempty"`
 
 	// DeleteGenerationOutputPaths is a list of directory paths relative to the output directory to delete after generation.
