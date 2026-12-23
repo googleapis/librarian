@@ -45,6 +45,6 @@ Before writing or reviewing code, read the relevant guides directly from the
 repository:
 - [`doc/howwewritego.md`](/doc/howwewritego.md) (REQUIRED before writing or reviewing Go code)
 - [`doc/howwewritesoftware.md`](/doc/howwewritesoftware.md)
-- [`doc/styleguide/markdown-style-guide.md`](/doc/styleguide/markdown-style-guide.md) (when editing or reviewing Markdown)
+- [Google Markdown Style Guide](https://google.github.io/styleguide/docguide/style.html) (when editing or reviewing Markdown)
 - [`CONTRIBUTING.md`](/CONTRIBUTING.md) (PR process and commit message conventions)
 - [`doc/decision-records/`](/doc/decision-records/) (ADRs for related changes or new designs/features)
