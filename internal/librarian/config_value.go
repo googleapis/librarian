@@ -54,6 +54,17 @@ func setConfigValue(cfg *config.Config, path string, value string) (*config.Conf
 			}
 			src := getOrCreateSource(cfg, sourceName)
 			src.Commit = commit
+			src.Version = ""
+			src.SHA256 = sha256
+			return cfg, nil
+		case "version":
+			version, sha256, err := fetchSourceReleaseAndChecksum("sources."+sourceName, value)
+			if err != nil {
+				return nil, err
+			}
+			src := getOrCreateSource(cfg, sourceName)
+			src.Version = version
+			src.Commit = ""
 			src.SHA256 = sha256
 			return cfg, nil
 		case "sha256":
@@ -102,6 +113,8 @@ func getConfigValue(cfg *config.Config, path string) (string, error) {
 			return src.Dir, nil
 		case "subpath":
 			return src.Subpath, nil
+		case "version":
+			return src.Version, nil
 		default:
 			return "", fmt.Errorf("%w: %s", errUnsupportedPath, path)
 		}
@@ -166,4 +179,24 @@ func fetchSourceCommitAndChecksum(sourceName string, branch string) (string, str
 		Download: githubDownload,
 	}
 	return fetch.LatestCommitAndChecksum(endpoints, &repo)
+}
+
+// fetchSourceReleaseAndChecksum resolves the normalized release version and
+// asset checksum for a release-backed source repository.
+func fetchSourceReleaseAndChecksum(sourceName, version string) (string, string, error) {
+	repo, ok := sourceRepos[sourceName]
+	if !ok {
+		return "", "", fmt.Errorf("%w: %s", errUnknownSource, sourceName)
+	}
+	if repo.Release == nil {
+		return "", "", fmt.Errorf("%w: %s", errUnsupportedSourceVersion, sourceName)
+	}
+	endpoints := &fetch.Endpoints{
+		API:      githubAPI,
+		Download: githubDownload,
+	}
+	if version == "latest" {
+		return fetch.LatestReleaseAndChecksum(endpoints, &repo)
+	}
+	return fetch.ReleaseChecksum(endpoints, &repo, version)
 }

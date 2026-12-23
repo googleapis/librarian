@@ -48,8 +48,9 @@ func updateCommand() *cli.Command {
 		Name:  "update",
 		Usage: "update sources or version to the latest version",
 		Description: `update refreshes the upstream source repositories declared in
-librarian.yaml to their latest commits and updates the recorded commit
-SHAs in librarian.yaml accordingly. It also supports updating the librarian version.
+librarian.yaml to their latest commits or releases and updates the recorded
+commit SHAs or release versions in librarian.yaml accordingly. It also supports
+updating the librarian version.
 
 Supported targets:
 
@@ -57,7 +58,7 @@ Supported targets:
   - sources.discovery: googleapis/discovery-artifact-manager
   - sources.googleapis: googleapis/googleapis (the API definitions)
   - sources.protobuf: protocolbuffers/protobuf
-  - sources.showcase: googleapis/gapic-showcase
+  - sources.showcase: googleapis/gapic-showcase (release archive)
   - version: the librarian tool version
 
 At least one target must be specified.
@@ -121,8 +122,12 @@ func runUpdate(ctx context.Context, cfg *config.Config, targets []string) (*conf
 			if !ok {
 				return nil, fmt.Errorf("%w: %s", errUnknownSource, target)
 			}
+			field, value := ".commit", repo.Branch
+			if repo.Release != nil {
+				field, value = ".version", "latest"
+			}
 			var err error
-			cfg, err = setConfigValue(cfg, target+".commit", repo.Branch)
+			cfg, err = setConfigValue(cfg, target+field, value)
 			if err != nil {
 				return nil, err
 			}
