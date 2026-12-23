@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.0](https://github.com/googleapis/librarian/compare/v1.1.0...v1.2.0) (2026-12-23)
+
+
+### Features
+
+* **internal/librarian:** reject mixin protos listed in additional_protos ([#8102](https://github.com/googleapis/librarian/issues/8102)) ([30d8eed](https://github.com/googleapis/librarian/commit/30d8eed2617c2025c2a90ea7c6f6c173d86733d6))
+* **internal/librarian:** use API-level mixins for Node.js ([#8101](https://github.com/googleapis/librarian/issues/8101)) ([416e9d2](https://github.com/googleapis/librarian/commit/416e9d29260a2043708e0c4a4d132b68af95e5cc)), refs [#8052](https://github.com/googleapis/librarian/issues/8052)
+* **librarian:** load showcase release archive ([#8093](https://github.com/googleapis/librarian/issues/8093)) ([4fcee47](https://github.com/googleapis/librarian/commit/4fcee470ed54abb2e7a3eded48c7bc03fb7f915b))
+* **librarian:** update showcase via releases ([#8107](https://github.com/googleapis/librarian/issues/8107)) ([606064b](https://github.com/googleapis/librarian/commit/606064b59ca6d4bc46816181803d83a7ac4a5be1))
+
+
+### Bug Fixes
+
+* **cmd/librarian/Dockerfile:** update Python to 3.11.18 ([#8096](https://github.com/googleapis/librarian/issues/8096)) ([efdc328](https://github.com/googleapis/librarian/commit/efdc3288dfa9dc54e66444c1c9baf580231640d3))
+* **internal/librarian:** merge nodejs default_version from preview config ([#8105](https://github.com/googleapis/librarian/issues/8105)) ([cdf3b8d](https://github.com/googleapis/librarian/commit/cdf3b8d4f1e3689d905b2d39419d475cbe1ea5b8)), refs [#8106](https://github.com/googleapis/librarian/issues/8106)
+
 ## [1.1.0](https://github.com/googleapis/librarian/compare/v0.58.0...v1.1.0) (2026-12-18)
 
 
