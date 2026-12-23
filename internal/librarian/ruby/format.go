@@ -103,7 +103,10 @@ func rubocopConfigPath(tools *config.Tools) (string, error) {
 }
 
 func collectRubyFiles(library *config.Library) ([]string, error) {
-	keepSet := buildKeepSet(library.Name, library.Keep)
+	keepSet := make(map[string]bool, len(library.Keep))
+	for _, keepPath := range library.Keep {
+		keepSet[filepath.ToSlash(filepath.Clean(keepPath))] = true
+	}
 	var files []string
 	err := filepath.WalkDir(library.Output, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
