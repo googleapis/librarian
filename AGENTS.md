@@ -46,5 +46,5 @@ repository:
 - [`doc/howwewritego.md`](/doc/howwewritego.md) (REQUIRED before writing or reviewing Go code)
 - [`doc/howwewritesoftware.md`](/doc/howwewritesoftware.md)
 - [`doc/styleguide/markdown-style-guide.md`](/doc/styleguide/markdown-style-guide.md) (when editing or reviewing Markdown)
-- [`CONTRIBUTING.md`](/CONTRIBUTING.md) (PR process and commit message conventions)
+- [`.agents/skills/commit-message/SKILL.md`](/.agents/skills/commit-message/SKILL.md) (commit message and PR title/body conventions)
 - [`doc/decision-records/`](/doc/decision-records/) (ADRs for related changes or new designs/features)
