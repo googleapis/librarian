@@ -12,7 +12,7 @@ from general service definitions to language-specific overrides.
   libraries for a specific language
 
 This document outlines the principles for managing the
-[sdk.yaml](internal/serviceconfig/sdk.yaml) file. This file primarily contains
+[sdk.yaml](../internal/serviceconfig/sdk.yaml) file. This file primarily contains
 exceptions to the default behavior of Librarian.
 
 ## Purpose
@@ -27,7 +27,7 @@ are the principles that librarian follows:
 - Any API that does not meet the above criteria must be explicitly listed
   in the `sdk.yaml` file to be onboarded.
 
-See the [sdk.yaml documentation](https://github.com/googleapis/librarian/blob/main/doc/api-allowlist-schema.md)
+See the [sdk.yaml documentation](sdk-yaml-schema.md)
 for additional information.
 
 However, some APIs require deviations from these defaults. `sdk.yaml` serves as

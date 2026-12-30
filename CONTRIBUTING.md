@@ -276,7 +276,7 @@ applied.
 Please don’t use alternate GitHub-supported aliases like Close or Resolves
 instead of Fixes.
 
-You can also use the AI Agent [/commit-message skill](#commit-message) to draft commit messages automatically. See [AI Agent skills](#ai-agent-skills) for details.
+You can also use the AI Agent [`/commit-message` skill](.agents/skills/commit-message/SKILL.md) to draft commit messages automatically. See [AI Agent skills](#ai-agent-skills) for details.
 
 ## The review process
 
@@ -442,7 +442,7 @@ Running `go test ./...` on a fresh clone of this repository should always pass,
 without requiring anything besides `go` installed. Tests that depend on other
 tools or services (e.g., docker, protoc, etc.) should be skipped when those
 tools are not available in the development environment. See
-[doc/onboarding.md](https://github.com/googleapis/librarian/blob/main/doc/onboarding.md)
+[doc/developer-guide.md](doc/developer-guide.md)
 for information on how to configure your development environment.
 
 ### Testdata
@@ -465,5 +465,5 @@ with an issue in this repository.
 Presubmit jobs are expected to take less than 5 minutes. This keeps the feedback
 loop fast for contributors and reviewers. Tests that take longer than 5 minutes
 should run as postsubmit jobs (triggered only on push to main) instead. See the
-[Rust workflow's `integration` job](https://github.com/googleapis/librarian/blob/2e22539c6dbab1a786d51054136e28a7218d9d7e/.github/workflows/rust.yaml#L72)
+[Sidekick workflow's `integration` job](.github/workflows/sidekick.yaml)
 for an example.
