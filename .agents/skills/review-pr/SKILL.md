@@ -53,7 +53,7 @@ Check the diff rigorously against the project's standards defined in `doc/howwew
 - **Markdown:** Ensure Markdown changes follow the Google Markdown Style Guide (`doc/styleguide/markdown-style-guide.md`).
 - **Commits and PR Body:** If reviewing an existing PR, evaluate the PR title and body (which become the squashed commit message) against `.agents/skills/commit-message/SKILL.md`.
 
-**CRITICAL RULE:** NEVER automatically push commits to GitHub. Always create commits or apply changes locally. ALWAYS use the `ask_user` tool at the end to allow the user to select which specific changes they want applied locally.
+**CRITICAL RULE:** NEVER automatically push commits to GitHub. Always create commits or apply changes locally. Always ask the user which specific findings they want applied locally before making edits.
 
 ## Output Format
 
@@ -69,4 +69,4 @@ Present the findings from the analysis clearly. **ONLY include findings that sug
 2. **File/Line:** [Description of actionable change]
 ```
 
-After presenting the findings, use the `ask_user` tool. Provide a multiple-choice question (`type: 'choice'`, `multiSelect: true`) listing each of the numbered findings as an option. Ask the user: "Which of these changes would you like me to apply locally?"
+After presenting the findings, ask the user which numbered findings they want applied locally (using your environment's interactive multi-select question tool if available, or by listing the numbered findings in plain text).
