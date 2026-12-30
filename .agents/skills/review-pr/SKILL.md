@@ -31,10 +31,10 @@ Determine if you are reviewing an open PR or local changes.
   directly from the repository:
   - [`doc/howwewritego.md`](/doc/howwewritego.md) whenever `.go` files are modified.
   - [`doc/styleguide/markdown-style-guide.md`](/doc/styleguide/markdown-style-guide.md) whenever `.md` files are modified.
-  - [`CONTRIBUTING.md`](/CONTRIBUTING.md) (especially `## Commit messages`) for PR descriptions and commit conventions.
+  - [`.agents/skills/commit-message/SKILL.md`](/.agents/skills/commit-message/SKILL.md) for PR title/body and commit conventions.
 
 ### 2. Analyze the Changes
-Check the diff rigorously against the project's standards defined in `doc/howwewritego.md` and `CONTRIBUTING.md`:
+Check the diff rigorously against the project's standards defined in `doc/howwewritego.md` and `.agents/skills/commit-message/SKILL.md`:
 
 **General & Go Idioms:**
 - "Clear is better than clever." "Write simple, boring, readable code."
@@ -46,12 +46,12 @@ Check the diff rigorously against the project's standards defined in `doc/howwew
 **Project-Specific Rules:**
 - `internal/command`: Ensure `command.Run` is used for execution.
 - `internal/testhelper`: Ensure existing utilities are used before creating new test tools.
-- `internal/yaml`: Ensure this package is used instead of `gopkg.in/yaml.v3`.
+- `internal/yaml`: Ensure this package is used instead of `go.yaml.in/yaml/v3`.
 
 **Testing & Documentation:**
 - **Testing Quality:** Ensure tests are added or updated for new logic, following `doc/styleguide/go-test-comments.md`.
 - **Markdown:** Ensure Markdown changes follow the Google Markdown Style Guide (`doc/styleguide/markdown-style-guide.md`).
-- **Commits and PR Body:** If reviewing an existing PR, evaluate the PR body (which will become the commit message) using the conventions from the `/commit-message` skill. It must follow `CONTRIBUTING.md`, be written in complete sentences, and use the imperative mood.
+- **Commits and PR Body:** If reviewing an existing PR, evaluate the PR title and body (which become the squashed commit message) using `.agents/skills/commit-message/SKILL.md`: the summary line must be `<type>(<package>): <lowercase imperative fragment>` with no trailing period, and the body must be written in complete sentences.
 
 **CRITICAL RULE:** NEVER automatically push commits to GitHub. Always create commits or apply changes locally. ALWAYS use the `ask_user` tool at the end to allow the user to select which specific changes they want applied locally.
 
