@@ -20,12 +20,15 @@ After modifying code, you MUST run these commands:
 - **Format:** `gofmt -s -w .`
 - **Imports:** `go tool goimports -w .`
 - **Lint:** `go tool golangci-lint run`
-- **Tests:** `go test -short ./...` (for fast feedback)
-- **YAML:** `yamlfmt` (if YAML files were touched)
+- **Tests:** `go test -short ./internal/... ./cmd/... ./tool/...` (for fast feedback on uncommitted changes; root `all_test.go` runs `TestGoGenerate`, which fails if `git status --porcelain` is non-empty)
+- **Generated docs:** `go generate ./...` (required when modifying `internal/config/`, `internal/serviceconfig/`, or `cmd/librarian/`)
+- **License headers:** `go tool addlicense -c "Google LLC" -l apache -ignore "**/*pom.xml" .`
+- **Dependencies:** `go mod tidy`
+- **YAML:** `go tool yamlfmt -w .` (if YAML files were touched)
 - **Git:** Never use force push (`git push -f` or `git push --force`). 
   If a branch needs updating, always pull/rebase or merge instead.
 
-Before submitting changes, run the full test suite:
+Before submitting changes (on a clean committed tree), run the full test suite:
 - **Full Tests:** `go test -race ./...`
 
 ## Codebase Map
