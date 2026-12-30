@@ -169,7 +169,7 @@ Flags:
 A typical librarian workflow for regenerating every library against the
 latest API definitions is:
 
-	librarian update googleapis
+	librarian update sources.googleapis
 	librarian generate --all
 
 # Install tool dependencies for a language
