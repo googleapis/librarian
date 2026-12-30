@@ -72,7 +72,7 @@ Examples:
 A typical librarian workflow for regenerating every library against the
 latest API definitions is:
 
-	librarian update googleapis
+	librarian update sources.googleapis
 	librarian generate --all`,
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
