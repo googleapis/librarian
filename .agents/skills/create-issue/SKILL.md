@@ -11,7 +11,7 @@ Use this skill when asked to write or draft a GitHub issue. It ensures issues fo
 
 ## Instructions
 
-When the user asks you to create a GitHub issue, follow these steps to draft the issue title, body, assignee, and labels. **You MUST ALWAYS ask for explicit confirmation before creating the issue using the `gh` CLI.** You should output the drafted issue to the terminal so the user can review it first.
+When the user asks you to create a GitHub issue, follow these steps to draft the issue title, body, assignee, labels, and milestone. **You MUST ALWAYS ask for explicit confirmation before creating the issue using the `gh` CLI.** You should output the drafted issue to the terminal so the user can review it first.
 
 ### 1. Issue Title
 
@@ -51,6 +51,10 @@ Match the user's specific writing style based on the type of issue:
     - Use `:rotating_light: critical` for immediate attention (e.g., broken build on main).
     - Use `:exclamation: needs fix soon` for high-priority items.
 
+### 4. Milestone
+
+Default to "Unplanned" unless the issue belongs on an active roadmap milestone. To list available milestones, run `gh api repos/googleapis/librarian/milestones --jq '.[].title'`.
+
 ## Output Format
 
 Present the drafted issue clearly:
@@ -58,6 +62,7 @@ Present the drafted issue clearly:
 **Title:** `prefix: issue description`
 **Assignee:** `@username` (or Unassigned)
 **Labels:** `:rotating_light: critical`, `:exclamation: needs fix soon`, or None
+**Milestone:** `Unplanned` (or another milestone title)
 
 **Body:**
 ```markdown
