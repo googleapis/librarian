@@ -19,7 +19,7 @@ All issues must have a path prefix indicating the relevant domain, followed by a
 
 **Path Prefixes:**
 - Use package names or tool paths (e.g., `librarian:`, `cli:`, `tool/cmd/migrate:`).
-- For language-specific code under `internal/librarian/<language>`, use the lowercase language name (e.g., `java:`, `dotnet:`).
+- For language-specific code under `internal/librarian/<language>`, use the lowercase language name (e.g., `java:`, `rust:`).
 - For systemic proposals, chain prefixes (e.g., `proposal: config:`).
 - Aside from proper nouns, the rest of the issue title **must use lowercase**.
 
@@ -29,7 +29,7 @@ Match the user's specific writing style based on the type of issue:
 
 #### Implementation/Tracking Issues
 - **Opening:** Start with "This issue tracks the implementation of..." or "This issue tracks integrating..."
-- **Architecture Awareness:** Explicitly call out the exact packages and files that need to be created or modified (e.g., "The implementation in `internal/librarian/dotnet/publish.go` (and wired into `internal/librarian/publish.go`)").
+- **Architecture Awareness:** Explicitly call out the exact packages and files that need to be created or modified (e.g., "The implementation in `internal/librarian/rust/generate.go` (and wired into `internal/librarian/generate.go`)").
 - **Action-Oriented Steps:** Use a numbered list to break down the required logic into precise, ordered steps.
 
 #### Systemic Proposals
@@ -47,14 +47,13 @@ Match the user's specific writing style based on the type of issue:
 ### 3. Assignee & Labels
 
 - **Assignee:** Default to assigning if there's a clear owner; otherwise, leave unassigned.
-- **Labels:** 
-    - Use `critical` for immediate attention (e.g., broken build on main).
-    - Use `needs fix soon` for high-priority items.
+- **Labels:**
+    - Use `:rotating_light: critical` for immediate attention (e.g., broken build on main).
+    - Use `:exclamation: needs fix soon` for high-priority items.
 
 ### 4. Milestone
 
-- Run `gh milestone list` to retrieve available milestones.
-- Ask the user to choose one, or suggest "Unplanned" if not on the roadmap.
+Default to "Unplanned" unless the issue belongs on an active roadmap milestone. To list available milestones, run `gh api repos/googleapis/librarian/milestones --jq '.[].title'`.
 
 ## Output Format
 
@@ -62,8 +61,8 @@ Present the drafted issue clearly:
 
 **Title:** `prefix: issue description`
 **Assignee:** `@username` (or Unassigned)
-**Labels:** `critical`, `needs fix soon`, or None
-**Milestone:** `milestone_name`
+**Labels:** `:rotating_light: critical`, `:exclamation: needs fix soon`, or None
+**Milestone:** `Unplanned` (or another milestone title)
 
 **Body:**
 ```markdown
