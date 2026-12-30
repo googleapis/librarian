@@ -51,7 +51,7 @@ Check the diff rigorously against the project's standards defined in `doc/howwew
 **Testing & Documentation:**
 - **Testing Quality:** Ensure tests are added or updated for new logic, following `doc/styleguide/go-test-comments.md`.
 - **Markdown:** Ensure Markdown changes follow the Google Markdown Style Guide (`doc/styleguide/markdown-style-guide.md`).
-- **Commits and PR Body:** If reviewing an existing PR, evaluate the PR title and body (which become the squashed commit message) using `.agents/skills/commit-message/SKILL.md`: the summary line must be `<type>(<package>): <lowercase imperative fragment>` with no trailing period, and the body must be written in complete sentences.
+- **Commits and PR Body:** If reviewing an existing PR, evaluate the PR title and body (which become the squashed commit message) against `.agents/skills/commit-message/SKILL.md`.
 
 **CRITICAL RULE:** NEVER automatically push commits to GitHub. Always create commits or apply changes locally. ALWAYS use the `ask_user` tool at the end to allow the user to select which specific changes they want applied locally.
 
