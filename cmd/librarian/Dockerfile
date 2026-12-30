@@ -57,9 +57,9 @@ ARG GO_RUNTIME_CHECKSUM=aac1b08a0fb0c4e0a7c1555beb7b59180b05dfc5a3d62e40e9de90cd
 # Node 22 release when pinned.
 ARG NODEJS_NODE_VERSION=22.23.5
 ARG NODEJS_NODE_CHECKSUM=c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1
-# Matches google-cloud-node's packageManager (pnpm@10.0.0). Otherwise pnpm
+# Matches google-cloud-node's packageManager (pnpm@10.34.9). Otherwise pnpm
 # downloads that version itself.
-ARG NODEJS_PNPM_VERSION=10.0.0
+ARG NODEJS_PNPM_VERSION=10.34.9
 
 # Java dependency versions
 # Generating google-cloud-java needs JDK 17, which its CI uses, and Maven
