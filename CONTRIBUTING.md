@@ -276,7 +276,7 @@ applied.
 Please don’t use alternate GitHub-supported aliases like Close or Resolves
 instead of Fixes.
 
-You can also use the AI Agent [`/commit-message` skill](/.agents/skills/commit-message/SKILL.md) to draft commit messages automatically. See [AI Agent skills](#ai-agent-skills) for details.
+You can also use the AI Agent [`/commit-message` skill](.agents/skills/commit-message/SKILL.md) to draft commit messages automatically. See [AI Agent skills](#ai-agent-skills) for details.
 
 ## The review process
 
