@@ -178,32 +178,15 @@ func topLevelTypeName(pkg, name string) string {
 	return name
 }
 
-func httpPathFmt(pathInfo *api.PathInfo) string {
-	var builder strings.Builder
-	t := pathInfo.Bindings()[0].PathTemplate()
-	for _, segment := range t.Segments() {
-		switch {
-		case segment.Literal() != "":
-			builder.WriteString("/")
-			builder.WriteString(segment.Literal())
-		case segment.Variable() != nil:
-			// Form '${request.foo!.bar!.baz}'.
-			builder.WriteString("/${request")
-			deref := "."
-			for _, f := range segment.Variable().FieldPath() {
-				builder.WriteString(deref)
-				builder.WriteString(strcase.ToLowerCamel(f))
-				deref = "!."
-			}
-			builder.WriteString("}")
-		}
-	}
-	if t.Verb() != "" {
-		builder.WriteString(":")
-		builder.WriteString(t.Verb())
-	}
-
-	return builder.String()
+// isMultiSegment returns whether a path variable can span several URL path
+// segments, such as `{name=projects/*/secrets/*}` or `{name=**}`, rather than
+// exactly one, such as `{name}` or `{name=*}`. A variable without segments is
+// `{name}`, with its `*` implied.
+//
+// See the rules for path variables in `google/api/http.proto`.
+func isMultiSegment(v *api.PathVariable) bool {
+	segments := v.Segments()
+	return len(segments) > 1 || (len(segments) == 1 && segments[0] == api.MultiSegmentWildcard)
 }
 
 // commentRefsRegex matches Google API documentation reference links; it supports
