@@ -96,7 +96,7 @@ latest API definitions is:
 			if err != nil {
 				return err
 			}
-			return yaml.Write(config.LibrarianYAML, updatedCfg)
+			return writeConfig(config.LibrarianYAML, updatedCfg)
 		},
 	}
 }

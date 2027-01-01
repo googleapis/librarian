@@ -221,7 +221,7 @@ func TestBump_NothingChanged(t *testing.T) {
 		t.Fatalf("Bump failed: %v", err)
 	}
 
-	if err := yaml.Write("librarian.yaml", cfg); err != nil {
+	if err := yaml.Write("librarian.yaml", cfg, cfg.CopyrightYear); err != nil {
 		t.Fatal(err)
 	}
 
@@ -273,7 +273,7 @@ func TestBump_APIChange(t *testing.T) {
 		t.Fatalf("Bump failed: %v", err)
 	}
 
-	if err := yaml.Write("librarian.yaml", cfg); err != nil {
+	if err := yaml.Write("librarian.yaml", cfg, cfg.CopyrightYear); err != nil {
 		t.Fatal(err)
 	}
 
@@ -325,7 +325,7 @@ func TestBump_FileChanged_APIUnchanged(t *testing.T) {
 		t.Fatalf("Bump failed: %v", err)
 	}
 
-	if err := yaml.Write("librarian.yaml", cfg); err != nil {
+	if err := yaml.Write("librarian.yaml", cfg, cfg.CopyrightYear); err != nil {
 		t.Fatal(err)
 	}
 
@@ -377,7 +377,7 @@ func TestBump_UnpublishedLibrary(t *testing.T) {
 		t.Fatalf("Bump failed: %v", err)
 	}
 
-	if err := yaml.Write("librarian.yaml", cfg); err != nil {
+	if err := yaml.Write("librarian.yaml", cfg, cfg.CopyrightYear); err != nil {
 		t.Fatal(err)
 	}
 
@@ -430,7 +430,7 @@ func TestBump_UnpublishedLibraryDefaultVersion(t *testing.T) {
 		t.Fatalf("Bump failed: %v", err)
 	}
 
-	if err := yaml.Write("librarian.yaml", cfg); err != nil {
+	if err := yaml.Write("librarian.yaml", cfg, cfg.CopyrightYear); err != nil {
 		t.Fatal(err)
 	}
 

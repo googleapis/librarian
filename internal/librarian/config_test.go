@@ -210,7 +210,7 @@ libraries:
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := yaml.Write("librarian.yaml", cfg); err != nil {
+			if err := writeConfig("librarian.yaml", cfg); err != nil {
 				t.Fatal(err)
 			}
 			var buf bytes.Buffer
@@ -406,6 +406,7 @@ func TestRunConfigSet(t *testing.T) {
 		path       string
 		value      string
 		configYAML string
+		wantPrefix string
 		wantYAML   string
 	}{
 		{
@@ -414,6 +415,14 @@ func TestRunConfigSet(t *testing.T) {
 			value:      "1.2.4",
 			configYAML: "version: 1.2.3\n",
 			wantYAML:   "version: 1.2.4\n",
+		},
+		{
+			name:       "preserves configured copyright year",
+			path:       "version",
+			value:      "1.2.4",
+			configYAML: "copyright_year: \"2024\"\nversion: 1.2.3\n",
+			wantPrefix: "# Copyright 2024 Google LLC\n",
+			wantYAML:   "version: 1.2.4\ncopyright_year: \"2024\"\n",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -429,6 +438,9 @@ func TestRunConfigSet(t *testing.T) {
 			gotYAML, err := os.ReadFile("librarian.yaml")
 			if err != nil {
 				t.Fatal(err)
+			}
+			if test.wantPrefix != "" && !strings.HasPrefix(string(gotYAML), test.wantPrefix) {
+				t.Errorf("got YAML =\n%s\nwant prefix %q", string(gotYAML), test.wantPrefix)
 			}
 			if !strings.HasSuffix(string(gotYAML), test.wantYAML) {
 				t.Errorf("got YAML =\n%s\nwant ending with %q", string(gotYAML), test.wantYAML)

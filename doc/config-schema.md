@@ -9,6 +9,7 @@ This document describes the schema for the librarian.yaml.
 | `language` | string | Is the language for this workspace (go, python, rust). |
 | `version` | string | Is the librarian tool version to use. |
 | `repo` | string | Is the repository name, such as "googleapis/google-cloud-python". It is used for:<br>- Providing to the Java GAPIC generator for observability features.<br>- Generating the .repo-metadata.json. |
+| `copyright_year` | string | Is the copyright year for the librarian.yaml license header comments. If omitted, the current year is used. |
 | `sources` | [Sources](#sources-configuration) (optional) | References external source repositories. |
 | `tools` | [Tools](#tools-configuration) (optional) | Defines required tools. |
 | `default` | [Default](#default-configuration) (optional) | Contains default settings for all libraries. They apply to all libraries unless overridden. |

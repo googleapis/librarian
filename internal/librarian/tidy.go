@@ -83,7 +83,7 @@ func RunTidyOnConfig(ctx context.Context, repoDir string, cfg *config.Config) er
 	if cfg, err = tidyConfig(cfg); err != nil {
 		return err
 	}
-	return yaml.Write(filepath.Join(repoDir, config.LibrarianYAML), formatConfig(cfg))
+	return writeConfig(filepath.Join(repoDir, config.LibrarianYAML), formatConfig(cfg))
 }
 
 func tidyLibraries(cfg *config.Config) ([]*config.Library, error) {

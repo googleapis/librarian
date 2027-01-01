@@ -21,7 +21,6 @@ import (
 
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/testhelper"
-	"github.com/googleapis/librarian/internal/yaml"
 )
 
 func TestPublishCommand_UnsupportedLanguage(t *testing.T) {
@@ -31,7 +30,7 @@ func TestPublishCommand_UnsupportedLanguage(t *testing.T) {
 	cfg := &config.Config{
 		Language: "python",
 	}
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 
@@ -62,7 +61,7 @@ func TestPublishCommand_Swift(t *testing.T) {
 			},
 		},
 	}
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 	testhelper.RunGit(t, "add", ".")
