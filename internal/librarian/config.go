@@ -113,7 +113,11 @@ func runConfigSet(path, value string) error {
 	if err != nil {
 		return err
 	}
-	return yaml.Write(config.LibrarianYAML, updated)
+	return writeConfig(config.LibrarianYAML, updated)
+}
+
+func writeConfig(path string, cfg *config.Config) error {
+	return yaml.Write(path, cfg, cfg.CopyrightYear)
 }
 
 // libraryName returns the name of the library in cfg that configures apiPath,

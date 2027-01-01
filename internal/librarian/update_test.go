@@ -22,6 +22,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -127,7 +128,7 @@ func setupTestConfig(t *testing.T, conf *config.Config) string {
 	tempDir := t.TempDir()
 	t.Chdir(tempDir)
 	configPath := filepath.Join(tempDir, config.LibrarianYAML)
-	if err := yaml.Write(configPath, conf); err != nil {
+	if err := writeConfig(configPath, conf); err != nil {
 		t.Fatal(err)
 	}
 	return configPath
@@ -291,6 +292,24 @@ func TestUpdateCommand(t *testing.T) {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestUpdateCommand_PreservesCopyrightYear(t *testing.T) {
+	initialConfig := updateTestConfig()
+	initialConfig.CopyrightYear = "2024"
+	setup := setupUpdateTest(t, initialConfig)
+	defer setup.server.Close()
+	if err := Run(t.Context(), "librarian", "update", "sources.googleapis"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(setup.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantPrefix = "# Copyright 2024 Google LLC\n"
+	if !strings.HasPrefix(string(got), wantPrefix) {
+		t.Errorf("got YAML =\n%s\nwant prefix %q", string(got), wantPrefix)
 	}
 }
 

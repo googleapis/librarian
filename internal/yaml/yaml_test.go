@@ -66,7 +66,7 @@ func TestMarshal(t *testing.T) {
 func TestReadWrite(t *testing.T) {
 	want := &testConfig{Name: "test", Version: "v1.0.0"}
 	path := filepath.Join(t.TempDir(), "test.yaml")
-	if err := Write(path, want); err != nil {
+	if err := Write(path, want, ""); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Read[testConfig](path)
@@ -94,21 +94,38 @@ const copyright = `# Copyright %s Google LLC
 `
 
 func TestWrite(t *testing.T) {
-	// Construct expected header
-	header := fmt.Sprintf(copyright, strconv.Itoa(time.Now().Year()))
-	want := header + `name: test
+	for _, test := range []struct {
+		name     string
+		year     string
+		wantYear string
+	}{
+		{
+			name:     "explicit year",
+			year:     "2024",
+			wantYear: "2024",
+		},
+		{
+			name:     "empty year defaults to current year",
+			year:     "",
+			wantYear: strconv.Itoa(time.Now().Year()),
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			want := fmt.Sprintf(copyright, test.wantYear) + `name: test
 version: v1.0.0
 `
-	path := filepath.Join(t.TempDir(), "test.yaml")
-	if err := Write(path, &testConfig{Name: "test", Version: "v1.0.0"}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if diff := cmp.Diff(want, string(got)); diff != "" {
-		t.Errorf("mismatch (-want +got):\n%s", diff)
+			path := filepath.Join(t.TempDir(), "test.yaml")
+			if err := Write(path, &testConfig{Name: "test", Version: "v1.0.0"}, test.year); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(want, string(got)); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 
@@ -120,7 +137,7 @@ func TestReadError(t *testing.T) {
 }
 
 func TestWriteError(t *testing.T) {
-	err := Write("/nonexistent/path/file.yaml", &testConfig{Name: "test"})
+	err := Write("/nonexistent/path/file.yaml", &testConfig{Name: "test"}, "")
 	if err == nil {
 		t.Error("Write() expected error for invalid path")
 	}

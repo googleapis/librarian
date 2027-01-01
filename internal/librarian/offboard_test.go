@@ -487,7 +487,7 @@ func TestOffboardCommand_Error(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			if test.writeConfig {
-				if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+				if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -566,7 +566,7 @@ func TestOffboardCommand_ErrorNoMutation(t *testing.T) {
 func writeOffboardConfig(t *testing.T, cfg *config.Config) {
 	t.Helper()
 	t.Chdir(t.TempDir())
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 }

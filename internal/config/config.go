@@ -43,6 +43,10 @@ type Config struct {
 	// - Generating the .repo-metadata.json.
 	Repo string `yaml:"repo,omitempty"`
 
+	// CopyrightYear is the copyright year for the librarian.yaml license header
+	// comments. If omitted, the current year is used.
+	CopyrightYear string `yaml:"copyright_year,omitempty"`
+
 	// Sources references external source repositories.
 	Sources *Sources `yaml:"sources,omitempty"`
 

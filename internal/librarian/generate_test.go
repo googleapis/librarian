@@ -27,7 +27,6 @@ import (
 	"github.com/googleapis/librarian/internal/config"
 	"github.com/googleapis/librarian/internal/sample"
 	"github.com/googleapis/librarian/internal/testhelper"
-	"github.com/googleapis/librarian/internal/yaml"
 )
 
 func TestGenerateCommand(t *testing.T) {
@@ -145,7 +144,7 @@ func TestGenerateCommand(t *testing.T) {
 					},
 				},
 			}
-			if err := yaml.Write(filepath.Join(tempDir, config.LibrarianYAML), cfg); err != nil {
+			if err := writeConfig(filepath.Join(tempDir, config.LibrarianYAML), cfg); err != nil {
 				t.Fatal(err)
 			}
 
@@ -577,7 +576,7 @@ func TestGenerate_OffboardedNonTombstone(t *testing.T) {
 				Sources:   test.sources,
 				Libraries: test.libraries,
 			}
-			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
 
@@ -692,7 +691,7 @@ func TestGenerate_OffboardedNonTombstone_Error(t *testing.T) {
 				Language:  config.LanguageFake,
 				Libraries: test.libraries,
 			}
-			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
 
@@ -737,7 +736,7 @@ func TestGenerate_OffboardedRust(t *testing.T) {
 				},
 			},
 		}
-		if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+		if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 			t.Fatal(err)
 		}
 
@@ -797,7 +796,7 @@ func TestGenerate_OffboardedRust(t *testing.T) {
 				},
 			},
 		}
-		if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+		if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 			t.Fatal(err)
 		}
 
@@ -823,7 +822,7 @@ func TestGenerate_OffboardedRust(t *testing.T) {
 				},
 			},
 		}
-		if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+		if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 			t.Fatal(err)
 		}
 		gotErr := Run(t.Context(), "librarian", "generate", "google-cloud-beyondcorp-appconnections-v1")
@@ -843,7 +842,7 @@ func TestGenerate_OffboardedRust(t *testing.T) {
 				{Name: "google-cloud-secretmanager-v1"},
 			},
 		}
-		if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+		if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 			t.Fatal(err)
 		}
 		gotErr := Run(t.Context(), "librarian", "generate", "google-cloud-beyondcorp-appconnections-v1")
@@ -879,7 +878,7 @@ func TestGenerate_OffboardedRust(t *testing.T) {
 				},
 			},
 		}
-		if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+		if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 			t.Fatal(err)
 		}
 
@@ -930,7 +929,7 @@ func TestGenerate_OffboardedSwift(t *testing.T) {
 			},
 		},
 	}
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 

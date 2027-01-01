@@ -20,10 +20,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
+	"github.com/googleapis/librarian/internal/yaml"
 )
 
 func wantConfig(libs []*config.Library) *config.Config {
@@ -384,6 +388,26 @@ func TestRunDotnetMigration(t *testing.T) {
 			err := runDotnetMigration(t.Context(), dir)
 			if !errors.Is(err, test.wantErr) {
 				t.Fatalf("expected error %v, got %v", test.wantErr, err)
+			}
+			if test.wantErr != nil {
+				return
+			}
+			wantYear := strconv.Itoa(time.Now().Year())
+			cfgPath := filepath.Join(dir, config.LibrarianYAML)
+			raw, err := os.ReadFile(cfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantPrefix := "# Copyright " + wantYear + " Google LLC\n"
+			if !strings.HasPrefix(string(raw), wantPrefix) {
+				t.Errorf("got YAML =\n%s\nwant prefix %q", string(raw), wantPrefix)
+			}
+			gotCfg, err := yaml.Read[config.Config](cfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(wantYear, gotCfg.CopyrightYear); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

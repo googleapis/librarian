@@ -96,7 +96,7 @@ func TestAddLibraryCommand(t *testing.T) {
 			cfg.Default.Output = "output"
 			cfg.Libraries = test.initialLibraries
 			cfg.Sources.Googleapis.Dir = googleapisDir
-			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
 			if err := runAdd(t.Context(), cfg, test.apiPath); err != nil {
@@ -168,7 +168,7 @@ func TestAddLibraryCommand_Error(t *testing.T) {
 			tmpDir := t.TempDir()
 			t.Chdir(tmpDir)
 
-			if err := yaml.Write(config.LibrarianYAML, test.cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, test.cfg); err != nil {
 				t.Fatal(err)
 			}
 			err = runAdd(t.Context(), test.cfg, test.apiPath)
@@ -207,7 +207,7 @@ func TestAddCommand(t *testing.T) {
 			cfg.Default.Output = "output"
 			cfg.Libraries = nil
 			cfg.Sources.Googleapis.Dir = googleapisDir
-			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
 			args := append([]string{"librarian", "add"}, test.args...)
@@ -267,7 +267,7 @@ func TestAddCommand_Error(t *testing.T) {
 			cfg.Default.Output = "output"
 			cfg.Libraries = nil
 			cfg.Sources.Googleapis.Dir = googleapisDir
-			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
 			args := append([]string{"librarian", "add"}, test.args...)
@@ -361,7 +361,7 @@ func TestAddLibrary(t *testing.T) {
 					Output: "output/existinglib",
 				},
 			}
-			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
 			gotName, cfg, err := addLibrary(cfg, "", test.apiPath)
@@ -591,7 +591,7 @@ func TestAddLibrary_ExistingLibrary(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(tmpDir, "versions.txt"), nil, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := yaml.Write(config.LibrarianYAML, test.cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, test.cfg); err != nil {
 				t.Fatal(err)
 			}
 			gotName, gotCfg, err := addLibrary(test.cfg, googleapisDir, test.apiPath)
@@ -670,7 +670,7 @@ func TestAddLibrary_ExistingLibrary_Error(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(tmpDir, "versions.txt"), nil, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := yaml.Write(config.LibrarianYAML, test.cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, test.cfg); err != nil {
 				t.Fatal(err)
 			}
 			_, _, err = addLibrary(test.cfg, googleapisDir, test.apiPath)
@@ -842,7 +842,7 @@ func TestAddLibraryCommand_Java(t *testing.T) {
 	cfg.Default.Output = "output"
 	cfg.Libraries = []*config.Library{{Name: "google-cloud-java", Version: "1.0.0"}, {Name: "google-cloud-pom-parent", Version: "1.0.0"}}
 	cfg.Sources.Googleapis.Dir = googleapisDir
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 	// developerconnect has Locations mixin in its service.yaml
@@ -890,7 +890,7 @@ func TestAddLibraryCommand_Php(t *testing.T) {
 	cfg.Default.Output = "output"
 	cfg.Libraries = []*config.Library{}
 	cfg.Sources.Googleapis.Dir = googleapisDir
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 	// developerconnect has Locations mixin in its service.yaml
@@ -974,7 +974,7 @@ func TestAddLibrary_Swift(t *testing.T) {
 					},
 				},
 			}
-			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
 			err = runAdd(t.Context(), cfg, "google/cloud/secretmanager/v1")
@@ -1184,7 +1184,7 @@ func TestAddLibraryCommand_Ruby(t *testing.T) {
 			cfg.Default.Output = "output"
 			cfg.Libraries = test.initialLibraries
 			cfg.Sources.Googleapis.Dir = googleapisDir
-			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
 			args := append([]string{"librarian", "add"}, test.args...)
@@ -1290,7 +1290,7 @@ func TestAddLibraryCommand_Ruby_Error(t *testing.T) {
 			cfg.Default.Output = "output"
 			cfg.Libraries = test.initialLibraries
 			cfg.Sources.Googleapis.Dir = googleapisDir
-			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
 			args := append([]string{"librarian", "add"}, test.args...)
@@ -1327,7 +1327,7 @@ func TestAddLibraryCommand_GoogleapisCache(t *testing.T) {
 			SHA256: "fake-sha",
 		},
 	}
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 	err = runAdd(t.Context(), cfg, "google/cloud/secretmanager/v1")
@@ -1381,7 +1381,7 @@ func TestAddLibraryCommand_Python_ExistingLibraryReleasePlease(t *testing.T) {
 			},
 		},
 	}
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1445,7 +1445,7 @@ func TestAddLibraryCommand_Python_NewLibraryReleasePlease(t *testing.T) {
 	cfg.Default.Output = "output"
 	cfg.Sources.Googleapis.Dir = googleapisDir
 	cfg.Libraries = nil
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1547,7 +1547,7 @@ func TestAddLibrary_Offboarded(t *testing.T) {
 					},
 				},
 			}
-			if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+			if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 				t.Fatal(err)
 			}
 			wantYAML, err := os.ReadFile(config.LibrarianYAML)

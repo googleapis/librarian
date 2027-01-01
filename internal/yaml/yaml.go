@@ -77,17 +77,20 @@ func Read[T any](path string) (*T, error) {
 }
 
 // Write marshals a value to YAML, formats it with yamlfmt, adds a copyright header
-// and writes it to a file.
-func Write(path string, v any) error {
+// with the given year, and writes it to a file. If copyrightYear is empty, the
+// current year is used.
+func Write(path string, v any, copyrightYear string) error {
 	data, err := Marshal(v)
 	if err != nil {
 		return err
 	}
 
+	if copyrightYear == "" {
+		copyrightYear = strconv.Itoa(time.Now().Year())
+	}
 	// Add # comment prefix to each line of the license header.
 	var b strings.Builder
-	year := time.Now().Year()
-	for _, line := range license.Header(strconv.Itoa(year)) {
+	for _, line := range license.Header(copyrightYear) {
 		b.WriteString("#")
 		b.WriteString(line)
 		b.WriteString("\n")

@@ -1707,7 +1707,7 @@ func TestOffboardBumpLifecycle_Rust(t *testing.T) {
 			},
 		},
 	}
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 	testhelper.RunGit(t, "add", ".")
@@ -1807,7 +1807,7 @@ func TestOffboardBumpLifecycle_Swift(t *testing.T) {
 			},
 		},
 	}
-	if err := yaml.Write(config.LibrarianYAML, cfg); err != nil {
+	if err := writeConfig(config.LibrarianYAML, cfg); err != nil {
 		t.Fatal(err)
 	}
 	testhelper.RunGit(t, "add", ".")

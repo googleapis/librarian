@@ -23,7 +23,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
-	"github.com/googleapis/librarian/internal/yaml"
 )
 
 func TestInstallCommand_WithLanguage(t *testing.T) {
@@ -45,7 +44,7 @@ func TestInstallCommand_FromConfig(t *testing.T) {
 			cfg := &config.Config{
 				Language: lang,
 			}
-			if err := yaml.Write(filepath.Join(tmpDir, config.LibrarianYAML), cfg); err != nil {
+			if err := writeConfig(filepath.Join(tmpDir, config.LibrarianYAML), cfg); err != nil {
 				t.Fatal(err)
 			}
 			if err := Run(t.Context(), "librarian", "install"); err != nil {

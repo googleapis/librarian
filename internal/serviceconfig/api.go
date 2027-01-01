@@ -189,7 +189,7 @@ var (
 	// the file in tooling:
 	// 1. Access serviceconfig.APIs to implicitly load the existing file.
 	// 2. Modify the data in memory.
-	// 3. Call yaml.Write("internal/serviceconfig/sdk.yaml", serviceconfig.APIs)
+	// 3. Call yaml.Write("internal/serviceconfig/sdk.yaml", serviceconfig.APIs, "2026")
 	//    within the tool.
 	// 4. Run `go tool yamlfmt .` from the root of the repository to reformat
 	//    the file as per repository conventions.

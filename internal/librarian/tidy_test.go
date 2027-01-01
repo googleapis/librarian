@@ -19,7 +19,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/googleapis/librarian/internal/config"
@@ -1175,6 +1178,75 @@ Line 3: third line with UTF-8 characters: café, résumé, åäö, 中文.`,
 				t.Fatal(err)
 			}
 			if diff := cmp.Diff(test.cfg, got); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestTidy_CopyrightYear(t *testing.T) {
+	for _, test := range []struct {
+		name              string
+		inputYAML         string
+		wantHeaderLine    string
+		wantCopyrightYear string
+	}{
+		{
+			name: "configured copyright year",
+			inputYAML: `# Copyright 2024 Google LLC
+language: rust
+copyright_year: "2024"
+sources:
+  googleapis:
+    commit: 94ccedca05acb0bb60780789e93371c9e4100ddc
+    sha256: fff40946e897d96bbdccd566cb993048a87029b7e08eacee3fe99eac792721ba
+`,
+			wantHeaderLine:    "# Copyright 2024 Google LLC\n",
+			wantCopyrightYear: "2024",
+		},
+		{
+			name: "omitted copyright year defaults to current year",
+			inputYAML: `language: rust
+sources:
+  googleapis:
+    commit: 94ccedca05acb0bb60780789e93371c9e4100ddc
+    sha256: fff40946e897d96bbdccd566cb993048a87029b7e08eacee3fe99eac792721ba
+`,
+			wantHeaderLine:    fmt.Sprintf("# Copyright %s Google LLC\n", strconv.Itoa(time.Now().Year())),
+			wantCopyrightYear: "",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tempDir := t.TempDir()
+			t.Chdir(tempDir)
+			if err := os.WriteFile(config.LibrarianYAML, []byte(test.inputYAML), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := Run(t.Context(), "librarian", "tidy"); err != nil {
+				t.Fatal(err)
+			}
+			first, err := os.ReadFile(config.LibrarianYAML)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(string(first), test.wantHeaderLine) {
+				t.Errorf("got YAML =\n%s\nwant prefix %q", string(first), test.wantHeaderLine)
+			}
+			cfg, err := yaml.Read[config.Config](config.LibrarianYAML)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(test.wantCopyrightYear, cfg.CopyrightYear); diff != "" {
+				t.Errorf("mismatch (-want +got):\n%s", diff)
+			}
+			if err := Run(t.Context(), "librarian", "tidy"); err != nil {
+				t.Fatal(err)
+			}
+			second, err := os.ReadFile(config.LibrarianYAML)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(string(first), string(second)); diff != "" {
 				t.Errorf("mismatch (-want +got):\n%s", diff)
 			}
 		})
